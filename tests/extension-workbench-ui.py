@@ -56,6 +56,10 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();panel.get_by_label('目标网站').select_option('1')
  # Check every plugin surface at sidebar widths, with domain-only options and compact navigation.
  expect(panel.get_by_label('目标网站').locator('option[value="1"]')).to_have_text('example.test')
+ # An old service may have filled the 24-hour cache with full domain objects.
+ worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');sites.items=sites.items.map(site=>({...site,name:'Legacy private title',domains:site.domains.map(domain=>({domain,is_primary:1})),current_income:[{amount:123}]}));await chrome.storage.local.set({sites})}")
+ panel.reload();expect(panel.get_by_label('目标网站').locator('option[value="1"]')).to_have_text('example.test');panel.get_by_label('目标网站').select_option('1')
+ assert worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');return sites.items.every(site=>typeof site.domains[0]==='string'&&!('name' in site)&&!('current_income' in site))}")
  assert panel.get_by_role('navigation',name='收集入口').bounding_box()['height']<=84
  import io
  from PIL import Image,ImageDraw

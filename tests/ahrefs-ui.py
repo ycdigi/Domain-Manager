@@ -29,7 +29,7 @@ def card(domain,keywords=28,loaded=True,mode='subdomains',target=None):
  return '<section><h3><a href="'+link+'">'+domain+'</a></h3><a href="/site-explorer/organic-keywords?target='+domain+'">Organic keywords</a>'+values+'<div id="test-HealthScore">Health Score <a href="/site-audit/1/overview">60</a></div><svg><text>99999</text></svg></section>'
 def fixture(keywords=28):return '<html><body>'+card('www.example.test',keywords)+card('lazy.test',loaded=False)+card('path.test',target='path.test%2Fblog%2F')+card('wrong.test',mode='exact')+'</body></html>'
 with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
- unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://app.ahrefs.com/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
+ unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
  context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000})
  context.route('https://app.ahrefs.com/**',lambda route:route.fulfill(content_type='text/html',body=fixture()))
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker');panel=context.new_page();panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
@@ -39,8 +39,26 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  page=context.new_page();page.goto('https://app.ahrefs.com/dashboard?tab=overview');page.add_script_tag(content=reader);captured=page.evaluate('AhrefsReader.readAhrefsPage()');assert len(captured['items'])==1 and len(captured['skipped'])==3,captured;assert captured['items'][0]['metrics']==dict(dr=3,referring_domains=1100,organic_traffic=404,organic_keywords=28,health_score=60,crawl_status=None)
  page.set_content(fixture().replace('>3</span>','>0.5</span>'));assert page.evaluate('AhrefsReader.readAhrefsPage().items[0].metrics.dr')==0.5
  page.set_content(fixture())
+ # No activeTab grant or Ahrefs host permission: denied access must stop before reading D1.
+ scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True)
+ assert not panel.evaluate("chrome.permissions.contains({origins:['https://app.ahrefs.com/*']})")
+ panel.evaluate("()=>{window.requestedOrigins=[];chrome.permissions.request=async request=>{window.requestedOrigins.push(request.origins);return false}}")
  page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()")
- scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True);expect(scope.get_by_role('button',name='确认保存 1 个域名')).to_be_enabled();assert len(reads)==1 and not writes
+ expect(scope.get_by_role('alert')).to_contain_text('未允许读取 Ahrefs')
+ assert panel.evaluate('window.requestedOrigins')==[['https://app.ahrefs.com/*']]
+ assert not reads and not writes
+ # Headless cannot accept Chrome's native bubble. Reopen the same fixture profile with
+ # only Ahrefs granted for real injection; the ungranted/denied path above stays covered.
+ context.close();manifest['host_permissions'].append('https://app.ahrefs.com/*');(unpacked/'manifest.json').write_text(json.dumps(manifest))
+ context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000})
+ context.route('https://app.ahrefs.com/**',lambda route:route.fulfill(content_type='text/html',body=fixture()))
+ worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker');panel=context.new_page();panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html');panel.on('pageerror',lambda error:errors.append(str(error)))
+ expect(panel.get_by_label('录入内容')).to_have_value('ahrefs');scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True)
+ page=context.new_page();page.goto('https://app.ahrefs.com/dashboard?tab=overview');page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()")
+ try:expect(scope.get_by_role('button',name='确认保存 1 个域名')).to_be_enabled()
+ except Exception:
+  print('Ahrefs capture state:',scope.inner_text());print('Granted:',panel.evaluate("chrome.permissions.contains({origins:['https://app.ahrefs.com/*']})"));raise
+ assert len(reads)==1 and not writes
  for width in [320,430,640]:
   panel.set_viewport_size({'width':width,'height':900});assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
   assert len(set(panel.get_by_role('navigation',name='收集入口').locator('button').evaluate_all('(nodes)=>nodes.map(n=>Math.round(n.getBoundingClientRect().top))')))==2
@@ -50,4 +68,4 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  panel.reload();expect(panel.get_by_label('录入内容')).to_have_value('ahrefs');page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()");expect(scope.get_by_role('button',name='读取 Ahrefs 当前页')).to_be_enabled();expect(scope.get_by_text('未超过 15 天',exact=False)).to_be_visible();assert len(reads)==1 and len(writes)==1
  panel.screenshot(path='/tmp/domain-ahrefs-plugin.png',full_page=True);assert not errors,errors
  context.close()
-http.shutdown();print('Ahrefs MV3 passed: DOM current metrics, lazy/scope/path rejection, domain matching, preview before save, persistent local 15-day/keywords no-request gate, 320/430/640px')
+http.shutdown();print('Ahrefs MV3 passed: denied optional host access without API reads, granted injection, DOM current metrics, lazy/scope/path rejection, domain matching, preview before save, persistent local 15-day/keywords no-request gate, 320/430/640px')

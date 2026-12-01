@@ -6,6 +6,20 @@ const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true
 after(()=>server.close())
 const metrics={dr:3,referring_domains:389,organic_traffic:404,organic_keywords:28,health_score:null,crawl_status:'Crawl error'}
 const captured_at='2026-11-01T00:00:00.000Z'
+test('Ahrefs capture rejects other hosts before injection and explains revoked host access',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts')
+ let url='https://example.test/dashboard',injections=0
+ const browser={storage:{local:{}},tabs:{query:async()=>[{id:12,url}]},scripting:{executeScript:async()=>{injections++;throw new Error('Cannot access contents of the page. Extension manifest must request permission to access the respective host.')}}}
+ const bridge=createBridge(browser,async()=>{throw new Error('Capture must not call the API')})
+ await assert.rejects(bridge({type:'CAPTURE_AHREFS'}),/Ahrefs Dashboard/)
+ assert.equal(injections,0)
+ url='https://app.ahrefs.com.evil.test/dashboard'
+ await assert.rejects(bridge({type:'CAPTURE_AHREFS'}),/Ahrefs Dashboard/)
+ assert.equal(injections,0)
+ url='https://app.ahrefs.com/dashboard?tab=overview'
+ await assert.rejects(bridge({type:'CAPTURE_AHREFS'}),/Ahrefs.*权限|权限.*Ahrefs/)
+ assert.equal(injections,1)
+})
 test('Ahrefs gate requires both changed keywords and strictly more than 15 days; zero is a valid baseline',async()=>{
  const {ahrefsDecision,ahrefsIntervalMs,validateAhrefsItem,matchAhrefsDomain}=await server.ssrLoadModule('/shared/ahrefs.ts')
  const latest={saved_at:captured_at,organic_keywords:28},time=Date.parse(captured_at)

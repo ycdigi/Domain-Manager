@@ -1,7 +1,7 @@
 import { readAhrefsPage } from './ahrefs-reader'
 import { ahrefsDecision, validateAhrefsItem } from '../../shared/ahrefs'
 import { readApiResponse } from '../../shared/api-response'
-import { defaultOrigin, serviceOrigin } from './model'
+import { defaultOrigin, serviceOrigin, siteOptions } from './model'
 import { gscCanUpdate, gscNextUpdate, gscIntervalMs } from '../../shared/gsc'
 import { readContentCounts } from './content-reader'
 import { readGscPage } from './gsc-reader'
@@ -111,7 +111,10 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   }
   if(message.type==='CAPTURE_AHREFS'){
    const [tab]=await browser.tabs.query({active:true,currentWindow:true});if(!tab?.id)throw new Error('未找到当前标签页')
-   const result=await browser.scripting.executeScript({target:{tabId:tab.id},func:readAhrefsPage})
+   if(!/^https:\/\/app\.ahrefs\.com\/dashboard(?:[?#]|$)/.test(tab.url||''))throw new Error('请切换到 Ahrefs Dashboard 概览页后重新读取')
+   let result
+   try{result=await browser.scripting.executeScript({target:{tabId:tab.id},func:readAhrefsPage})}
+   catch(error){const message=error instanceof Error?error.message:String(error);if(/Cannot access contents|permission to access|Missing host permission/i.test(message))throw new Error('Ahrefs 页面访问权限已失效，请再次点击读取并允许访问 app.ahrefs.com。');throw error}
    const data=result[0]?.result;if(!data)throw new Error('页面未返回内容');if(data.error)throw new Error(data.error);return data
   }
   if(message.type==='CURRENT_PAGE'){
@@ -155,8 +158,12 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   if(message.type==='CONSUME_CAPTURE'){await store.remove('pendingCapture');return null}
   if(message.type==='SITES'){
    const {sites,connection}=await state();if(!connection?.token)throw new Error('请先登录')
-   if(!message.force&&sites?.origin===connection.origin&&Date.now()-sites.saved_at<86400000)return sites.items
-   const version=generation,items=await api('/api/websites?view=extension');await change(async latest=>{if(latest.connection?.token!==connection.token||generation!==version)throw new Error('资料已变化，请重新读取');await store.set({sites:{origin:connection.origin,saved_at:Date.now(),items}})});return items
+   if(!message.force&&sites?.origin===connection.origin&&Date.now()-sites.saved_at<86400000){
+    const items=siteOptions(sites.items)
+    if(JSON.stringify(items)!==JSON.stringify(sites.items))await change(async latest=>{if(latest.connection?.token!==connection.token||latest.sites?.saved_at!==sites.saved_at)throw new Error('资料已变化，请重新读取');await store.set({sites:{...sites,items}})})
+    return items
+   }
+   const version=generation,items=siteOptions(await api('/api/websites?view=extension'));await change(async latest=>{if(latest.connection?.token!==connection.token||generation!==version)throw new Error('资料已变化，请重新读取');await store.set({sites:{origin:connection.origin,saved_at:Date.now(),items}})});return items
   }
   if(message.type==='API')return api(message.path,message.method,message.body)
   if(message.type==='CAPTURE_GSC'||message.type==='CAPTURE_PAGE'||message.type==='CAPTURE_TEXT'||message.type==='CAPTURE_COUNTS'){

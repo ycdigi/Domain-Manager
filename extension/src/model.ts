@@ -1,5 +1,18 @@
 import { isValidDate } from '../../functions/utils/domain-validation'
 export interface SiteOption { id:number;domains:string[];gsc_saved_at?:string|null }
+// Older services cached full domain objects; expose only picker fields to the sidebar.
+export const siteOptions=(value:unknown):SiteOption[]=>{
+ if(!Array.isArray(value))throw new Error('网站列表格式无效，请刷新网站资料')
+ return value.map(site=>{
+  if(!site||!Number.isSafeInteger(site.id)||site.id<1||!Array.isArray(site.domains))throw new Error('网站列表格式无效，请刷新网站资料')
+  const domains=site.domains.map((entry:any)=>{
+   const domain=typeof entry==='string'?entry:entry?.domain
+   if(typeof domain!=='string'||!domain.trim())throw new Error('网站域名格式无效，请刷新网站资料')
+   return {domain,primary:typeof entry==='object'&&entry?.is_primary===1}
+  }).sort((a:any,b:any)=>Number(b.primary)-Number(a.primary)).map((entry:any)=>entry.domain)
+  return {id:site.id,domains,...(site.gsc_saved_at===null||typeof site.gsc_saved_at==='string'?{gsc_saved_at:site.gsc_saved_at}:{})}
+ })
+}
 export const defaultOrigin='https://domain-manager-4j0.pages.dev'
 export const serviceOrigin=(value:string)=>{const url=new URL(value);if(url.username||url.password||url.pathname!=='/'||url.search||url.hash||!(url.protocol==='https:'||url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname)))throw new Error('请输入 HTTPS 服务根地址，本地测试可使用 localhost');return url.origin}
 export const matchWebsite=(sites:SiteOption[],resource:string):number|null=>{

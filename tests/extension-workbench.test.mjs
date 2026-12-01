@@ -10,6 +10,26 @@ const transport=()=>{
  const browser={storage:{local:{get:async()=>state,set:async values=>Object.assign(state,values),remove:async keys=>{for(const key of Array.isArray(keys)?keys:[keys])delete state[key]}}},tabs:{query:async()=>[{id:1,url:'https://example.test/article',title:'Example article'}]}}
  return {state,reads,browser,fetcher:async(url,options)=>{reads.push([url,options]);return Response.json({status:200,data:{id:1,name:'Example',tasks:[],domains:[]}})}}
 }
+test('legacy full website cache becomes domain-only options without a server read',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),{matchWebsite}=await server.ssrLoadModule('/extension/src/model.ts'),t=transport()
+ t.state.sites={origin:'https://example.test',saved_at:Date.now(),items:[{id:1,name:'Private website name',domains:[{domain:'alias.test',is_primary:0},{domain:'example.test',is_primary:1}],current_income:[{amount:123}]},{id:2,domains:['other.test']}]}
+ const bridge=createBridge(t.browser,t.fetcher),items=await bridge({type:'SITES'})
+ assert.deepEqual(items,[{id:1,domains:['example.test','alias.test']},{id:2,domains:['other.test']}])
+ assert.equal(items.sort((a,b)=>(a.domains[0]||'').localeCompare(b.domains[0]||''))[0].id,1)
+ assert.equal(matchWebsite(items,'https://alias.test/page'),1)
+ assert.deepEqual(t.state.sites.items,items)
+ assert.equal(t.reads.length,0)
+})
+test('website options normalize old API domain objects before caching and reject malformed domains',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ let domains=[{domain:'example.test',is_primary:1}],reads=0
+ const bridge=createBridge(t.browser,async()=>{reads++;return Response.json({data:[{id:1,name:'Legacy',domains}]})})
+ assert.deepEqual(await bridge({type:'SITES',force:true}),[{id:1,domains:['example.test']}])
+ domains=[42]
+ await assert.rejects(bridge({type:'SITES',force:true}),/网站.*格式|域名.*格式/)
+ assert.deepEqual(t.state.sites.items,[{id:1,domains:['example.test']}])
+ assert.equal(reads,2)
+})
 test('current site context is cached across sidebar reopen and refreshed only after its edits',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
  assert.equal((await bridge({type:'CONTEXT',id:1})).name,'Example')

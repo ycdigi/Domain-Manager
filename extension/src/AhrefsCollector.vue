@@ -13,19 +13,22 @@
 </template>
 <script setup lang="ts">
 import ActionIcon from './components/ActionIcon.vue'
-import IconButton from './components/IconButton.vue'
 import { computed,ref } from 'vue'
 import { rpc } from './rpc'
 import { matchAhrefsDomain, type AhrefsItem } from '../../shared/ahrefs'
 import InlineNotice from './components/InlineNotice.vue'
 const rows=ref<any[]>([]),skipped=ref<any[]>([]),busy=ref(false),error=ref(''),notice=ref('')
 const emit=defineEmits<{busy:[value:boolean]}>()
+declare const chrome:any
 const eligible=computed(()=>rows.value.filter(row=>row.domain_id&&['new','changed'].includes(row.reason)))
 const reasonLabel=(reason:string)=>({new:'首次记录',changed:'可更新',unchanged:'关键词未变',interval:'未超过 15 天',saved:'已保存',domain_changed:'域名已变更',stale:'采集时间较旧'}[reason]||reason)
 const formatDate=(value:string)=>value?new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'short'}).format(new Date(value)):''
 async function run(action:()=>Promise<void>){if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await action()}catch(cause){error.value=(cause as Error).message}finally{busy.value=false;emit('busy',false)}}
 const capture=()=>run(async()=>{
- const page=await rpc({type:'CAPTURE_AHREFS'});rows.value=[];skipped.value=page.skipped||[]
+ rows.value=[];skipped.value=[]
+ // Request from the sidebar click, before a runtime message loses its user gesture.
+ if(!await chrome.permissions.request({origins:['https://app.ahrefs.com/*']}))throw new Error('未允许读取 Ahrefs，请再次点击读取并允许访问 app.ahrefs.com。')
+ const page=await rpc({type:'CAPTURE_AHREFS'});skipped.value=page.skipped||[]
  if(!page.items?.length){error.value='未找到已加载的核心指标，请先在 Ahrefs 页面滚动查看项目，再重新读取。';return}
  const domains=await rpc({type:'CATALOG',kind:'domains'}),items:AhrefsItem[]=[],seen=new Set<number>()
  for(const row of page.items){const domain=matchAhrefsDomain(domains,row.domain)

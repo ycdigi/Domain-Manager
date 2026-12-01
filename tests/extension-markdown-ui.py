@@ -19,7 +19,7 @@ class Handler(BaseHTTPRequestHandler):
 http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_address[1])
 with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_playwright() as p:
  unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
- assert manifest['version']=='0.4.0' and 'clipboardWrite' in manifest['optional_permissions'] and 'clipboardWrite' not in manifest['permissions']
+ assert 'clipboardWrite' in manifest['optional_permissions'] and 'clipboardWrite' not in manifest['permissions']
  context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000},accept_downloads=True)
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
  base='chrome-extension://'+worker.url.split('/')[2];panel=context.new_page();errors=[];assets=[]
