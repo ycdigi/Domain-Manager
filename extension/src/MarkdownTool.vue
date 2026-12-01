@@ -22,7 +22,7 @@
    </details>
   </div>
   </div><div class="md-output"><InlineNotice v-model="notice" /><div class="md-output-buttons"><IconButton icon="copy" label="复制 Markdown" description="双击编辑器也可复制" :disabled="!canOutput||working" @click="copy('markdown')">MD</IconButton><IconButton icon="copy" label="复制 HTML" description="双击预览或 HTML 也可复制" :disabled="!canOutput||working" @click="copy('html')">HTML</IconButton><button type="button" :disabled="!canOutput||working" title="导出 PDF（页面图像）" @click="exportDocument('pdf')"><ActionIcon name="download" />{{ exporting==='pdf'?'导出中…':'PDF' }}</button><button type="button" :disabled="!canOutput||working" title="导出 Word（.doc）" @click="exportDocument('word')"><ActionIcon name="download" />Word</button></div>
-   <details class="md-options"><summary>选项</summary><label class="check"><input type="checkbox" :checked="autoCopyHtml" :disabled="!ready||working" @change="toggleAutoCopy" />粘贴／导入 ≥300 字符时自动复制 HTML</label></details>
+   <div class="md-options"><label class="check"><input type="checkbox" :checked="autoCopyHtml" :disabled="!ready||working" @change="toggleAutoCopy" />粘贴／导入 ≥300 字符时自动复制 HTML</label></div>
    <button v-if="canOutput&&result?.markdown!==source" class="quiet" type="button" :disabled="working" @click="source=result!.markdown;notice='处理结果已同步到编辑器'"><ActionIcon name="download" />替换原文</button>
   </div>
  </section>

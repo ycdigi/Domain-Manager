@@ -36,6 +36,10 @@ export const onRequestGet: PagesFunction<Env> = async context => {
                  FROM website_resources wr JOIN provider_resources r ON r.id=wr.resource_id WHERE wr.website_id=w.id AND wr.role='代码仓库' AND wr.is_primary=1 AND r.provider='github') AS repository_json,
                 (SELECT json_group_array(json_object('id', d.id, 'domain', d.domain, 'domain_role', d.domain_role, 'is_primary', d.is_primary, 'registrar', d.registrar, 'registrar_link', d.registrar_link, 'registrar_date', d.registrar_date, 'expiry_date', d.expiry_date, 'service_type', d.service_type, 'status', d.status, 'memo', d.memo, 'last_status_check_at', d.last_status_check_at, 'seo_dr', json_extract(seo.metrics_json,'$.dr'), 'seo_referring_domains', json_extract(seo.metrics_json,'$.referring_domains'), 'seo_keywords', seo.organic_keywords, 'seo_saved_at', seo.saved_at))
                  FROM domains d LEFT JOIN domain_seo_snapshots seo ON seo.id=(SELECT id FROM domain_seo_snapshots WHERE domain_id=d.id AND domain=lower(rtrim(d.domain,'.')) ORDER BY saved_at DESC,id DESC LIMIT 1) WHERE d.website_id = w.id ORDER BY d.is_primary DESC, d.domain) AS domains_json,
+                (SELECT json_object('estimated_count',s.estimated_count,'domain',s.domain,'query',s.query,'captured_at',s.captured_at,'source_url',s.source_url,
+                    'previous_count',(SELECT p.estimated_count FROM website_search_snapshots p WHERE p.website_id=s.website_id AND p.domain=s.domain AND p.scope=s.scope AND (p.captured_at,p.id)<(s.captured_at,s.id) ORDER BY p.captured_at DESC,p.id DESC LIMIT 1))
+                 FROM website_search_snapshots s JOIN domains d ON d.website_id=s.website_id AND (s.domain=lower(rtrim(d.domain,'.')) OR s.domain='www.'||lower(rtrim(d.domain,'.')) OR 'www.'||s.domain=lower(rtrim(d.domain,'.')))
+                 WHERE s.website_id=w.id AND d.id=(SELECT id FROM domains WHERE website_id=w.id ORDER BY is_primary DESC,domain LIMIT 1) ORDER BY s.captured_at DESC,s.id DESC LIMIT 1) AS site_search_json,
                 (SELECT COUNT(*) FROM website_tasks t WHERE t.website_id = w.id AND t.task_type <> 'SEO复查' AND t.status <> '已完成') AS open_task_count,
                 (SELECT COUNT(*) FROM website_tasks t WHERE t.website_id = w.id AND t.task_type = 'SEO复查' AND t.status IN ('待做', '待跟进')) AS review_count,
                 (SELECT json_object('week_start', e.week_start, 'hours', e.hours) FROM website_effort e WHERE e.website_id=w.id ORDER BY e.week_start DESC LIMIT 1) AS latest_effort_json,
@@ -77,7 +81,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
         }
         for (const item of incomeTotals.results || []) incomeTotalsByWebsite.set(item.website_id, [...(incomeTotalsByWebsite.get(item.website_id) || []), { currency: item.currency, amount: Number(item.amount) }])
         return json((rows.results || []).map(row => {
-            const { hosting_json: hostingJson, repository_json: repositoryJson, domains_json: domainsJson, latest_effort_json: effortJson, resource_ids_json: resourceIds, batch_ids_json: batchIds, direct_account_ids_json: directAccountIds, provider_account_ids_json: accountIds, provider_accounts_json: accountsJson, ...site } = row
+            const { site_search_json: siteSearchJson, hosting_json: hostingJson, repository_json: repositoryJson, domains_json: domainsJson, latest_effort_json: effortJson, resource_ids_json: resourceIds, batch_ids_json: batchIds, direct_account_ids_json: directAccountIds, provider_account_ids_json: accountIds, provider_accounts_json: accountsJson, ...site } = row
             const domains = JSON.parse(String(domainsJson || '[]'))
             const siteIncomes = incomeByWebsite.get(Number(site.id)) || []
             const currentIncome = siteIncomes.filter(item => item.income_month === currentMonth)
@@ -86,6 +90,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
             const presentIncome = ({ income_month: _month, website_id: _websiteId, ...item }: typeof siteIncomes[number]) => item
             return {
                 ...site,
+                site_search: siteSearchJson ? JSON.parse(String(siteSearchJson)) : null,
                 hosting: hostingJson ? JSON.parse(String(hostingJson)) : null,
                 repository: repositoryJson ? JSON.parse(String(repositoryJson)) : null,
                 industry: site.industry,

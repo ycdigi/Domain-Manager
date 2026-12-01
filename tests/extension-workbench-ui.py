@@ -100,8 +100,9 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  for width in [320,430,640]:
   panel.set_viewport_size({'width':width,'height':900})
   for nav in ['当前网站','GSC 采集','快捷录入','提示词','域名续费','维护地址','月收入','Markdown']:
-   navigate(panel,nav);expect(panel.get_by_role('button',name='切换工具',exact=True)).to_be_enabled();expect_tool(panel,nav)
+   navigate(panel,nav);expect(panel.get_by_role('button',name='更多工具',exact=True)).to_be_enabled();expect_tool(panel,nav)
    assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth'),(width,nav)
+   small_controls=panel.locator('input:not([type=checkbox]):not([type=file]),select,textarea').evaluate_all("nodes=>nodes.filter(el=>el.getClientRects().length&&parseFloat(getComputedStyle(el).fontSize)<16).map(el=>[el.id,getComputedStyle(el).fontSize])");assert not small_controls,(nav,small_controls)
    missing=panel.locator('button').evaluate_all("nodes=>nodes.filter(b=>b.offsetParent!==null&&!b.closest('nav,.md-views')&&!b.classList.contains('prompt-title')&&!b.classList.contains('context-gsc')&&!b.querySelector('svg,img')).map(b=>b.textContent.trim())");assert not missing,(nav,missing)
    assert panel.get_by_role('navigation',name='收集入口').bounding_box()['height']<=44
    footer=panel.get_by_role('contentinfo');more=footer.get_by_role('button',name='更多操作',exact=True)

@@ -6,3 +6,8 @@
 .site-search-scroll th,.site-search-scroll td {padding:8px 12px;text-align:start;white-space:nowrap;font-variant-numeric:tabular-nums;}
 
 .site-table .site-search-scroll th,.site-table .site-search-scroll td {position:static;box-shadow:none;border-inline:0;block-size:auto;background:var(--el-bg-color);}
+
+.site-search-cell {font-variant-numeric:tabular-nums;white-space:nowrap;}
+.site-search-trend {margin-inline-start:4px;font-weight:600;}
+.site-search-trend.is-rising {color:#1b6c45;}
+.site-search-trend.is-falling {color:#b33b36;}

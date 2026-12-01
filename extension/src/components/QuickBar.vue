@@ -49,6 +49,7 @@ function barKey(event:KeyboardEvent){
 }
 function position(){
  if(!expanded.value||CSS.supports('position-area','block-start'))return
+ menu.value?.style.setProperty('position-area','none');menu.value?.style.setProperty('position-anchor','auto');menu.value?.style.setProperty('margin-block','0')
  const t=trigger()?.getBoundingClientRect(),m=menu.value?.getBoundingClientRect()
  if(t&&m){menu.value!.style.left=Math.max(8,Math.min(t.right-m.width,innerWidth-m.width-8))+'px';menu.value!.style.top=Math.max(8,t.top-m.height-8)+'px'}
 }

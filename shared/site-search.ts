@@ -1,6 +1,10 @@
 export interface SiteSearchSnapshot {
  domain:string;query:string;estimated_count:number;source_url:string;captured_at:string
 }
+export const siteSearchIntervalMs=20*86400000
+export const siteSearchNextUpdate=(savedAt:string|null|undefined)=>savedAt&&Number.isFinite(Date.parse(savedAt))?new Date(Date.parse(savedAt)+siteSearchIntervalMs+1).toISOString():null
+export const siteSearchCanUpdate=(savedAt:string|null|undefined,now=Date.now())=>!siteSearchNextUpdate(savedAt)||now>=Date.parse(siteSearchNextUpdate(savedAt)!)
+export const siteSearchChange=(current:number|null|undefined,previous:number|null|undefined)=>typeof current==='number'&&typeof previous==='number'&&current>0&&previous>0?current-previous:null
 export function siteSearchTarget(value:string):{domain:string;query:string;scope:string}|null {
  try {
   const url=new URL(value)

@@ -1,5 +1,6 @@
 """Website context and tool drafts in isolated MV3 profiles with local fixture APIs."""
 import json,pathlib,shutil,tempfile,threading,re,sys,traceback,time
+from datetime import datetime,timezone,timedelta
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from playwright.sync_api import sync_playwright,expect
@@ -23,10 +24,9 @@ class Handler(BaseHTTPRequestHandler):
   elif path=='/api/websites' and self.command=='POST':created.append({'id':3,'domains':[body['domain']['domain']]});data={'website':{'id':3},'domains':[{'id':9,'domain':body['domain']['domain'],'website_id':3}]}
   elif path=='/api/domains' and self.command=='POST':data={'id':9,'website_id':body['website_id'],'domain':body['domain']}
   elif self.command=='POST' and path.endswith('/top-pages'):
-   from datetime import datetime,timezone
    gsc_saved_at=datetime.now(timezone.utc).isoformat();data={**body,'gsc_saved_at':gsc_saved_at}
   elif path.endswith('/site-search') and self.command=='POST':
-   data={'saved':True,'history':[{**body,'id':1,'scope':json.dumps(['https://www.google.com',body['query'],'','','','','',''],separators=(',',':'))}]}
+   saved=datetime.now(timezone.utc);data={'saved':True,'next_update_at':(saved+timedelta(days=20,milliseconds=1)).isoformat(),'history':[{**body,'id':1,'saved_at':saved.isoformat(),'scope':json.dumps(['https://www.google.com',body['query'],'','','','','',''],separators=(',',':'))}]}
   elif path.startswith('/api/prompts/'):unfavorited=True;data={'id':21,'is_favorite':0}
   elif path=='/api/extension-catalog?kind=domains':data=[{'id':7,'domain':'example.test','website_id':1}]
   elif path=='/api/extension-catalog?kind=accounts':data=[{'id':1,'name':'GH','provider':'github','status':'正常'}]
@@ -313,7 +313,7 @@ def gsc_prepare_cancel(p):
  with fixture(p) as (context,worker,panel,page):
   visit(page);interactive_gsc(page);expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
   page.evaluate("document.addEventListener('click',e=>{if(e.target.id==='switch-report')document.body.innerHTML='<div role=progressbar>Loading</div>'})")
-  panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(page.get_by_role('progressbar')).to_be_visible();expect(panel.get_by_role('navigation').get_by_role('button',name='切换工具',exact=True)).to_be_disabled()
+  panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(page.get_by_role('progressbar')).to_be_visible();expect(panel.get_by_role('navigation').get_by_role('button',name='更多工具',exact=True)).to_be_disabled()
   other=context.new_page();other.goto('https://second.test/');other.bring_to_front();expect(panel.get_by_role('alert')).to_contain_text(re.compile('切换|变化'));assert not writes
   page.bring_to_front();expect(picker(panel)).to_have_value('1');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2)
 
@@ -347,11 +347,11 @@ def empty_actions(p):
 
 def navigation_and_explicit_capture(p):
  with fixture(p) as (context,worker,panel,page):
-  trigger=panel.get_by_role('button',name='切换工具',exact=True);expect(trigger).to_be_visible();expect_tool(panel,'当前网站')
-  expect(panel.locator('nav button:visible')).to_have_count(1)
-  trigger.focus();panel.keyboard.press('ArrowDown');menu=panel.get_by_role('menu',name='工具');expect(menu.get_by_role('menuitemradio',name='网站',exact=True)).to_be_focused();panel.keyboard.press('End');expect(menu.get_by_role('menuitemradio',name='MD',exact=True)).to_be_focused();panel.keyboard.press('Escape');expect(trigger).to_be_focused();expect(menu).not_to_be_visible()
+  trigger=panel.get_by_role('button',name='更多工具',exact=True);expect(trigger).to_be_visible();expect_tool(panel,'当前网站')
+  expect(panel.locator('nav button:visible')).to_have_count(5)
+  trigger.focus();panel.keyboard.press('ArrowDown');menu=panel.get_by_role('menu',name='工具');expect(menu.get_by_role('menuitemradio',name='提示词',exact=True)).to_be_focused();panel.keyboard.press('End');expect(menu.get_by_role('menuitemradio',name='MD',exact=True)).to_be_focused();panel.keyboard.press('Escape');expect(trigger).to_be_focused();expect(menu).not_to_be_visible()
   for width in [320,390,430,640]:
-   panel.set_viewport_size({'width':width,'height':900});trigger.click();box=menu.bounding_box();assert box['x']>=8 and box['x']+box['width']<=width-8;expect(menu.get_by_role('menuitemradio')).to_have_count(9);panel.keyboard.press('Escape');assert panel.locator('nav').bounding_box()['height']<=44
+   panel.set_viewport_size({'width':width,'height':900});trigger.click();box=menu.bounding_box();assert box['x']>=8 and box['x']+box['width']<=width-8;expect(menu.get_by_role('menuitemradio')).to_have_count(5);panel.keyboard.press('Escape');assert panel.locator('nav').bounding_box()['height']<=44
   card=panel.get_by_role('region',name='当前网站工作台');expect(card.locator('.context-actions')).to_have_count(0);expect(card.get_by_text('暂无待办',exact=True)).to_have_count(1);expect(card.get_by_text('0 项待办',exact=False)).to_have_count(0);expect(card.get_by_role('button',name='添加想法',exact=True)).to_have_count(0)
   panel.evaluate("()=>{window.captures=0;window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=async msg=>{if(msg.type.startsWith('CAPTURE_'))window.captures++;return window.realSend(msg)}}")
   page.goto('https://example.test/article');page.bring_to_front();page.locator('#selection').evaluate('el=>{const range=document.createRange();range.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(range)}')
@@ -436,12 +436,13 @@ def ahrefs_pending_domain_confirmation(p):
 
 def tool_menu_fallback(p):
  with fixture(p,legacy_menu=True) as (context,worker,panel,page):
-  trigger=panel.get_by_role('button',name='切换工具',exact=True);expect(trigger).to_have_attribute('popovertarget',re.compile('tool-menu-'));assert trigger.get_attribute('commandfor') is None
-  trigger.focus();panel.keyboard.press('Enter');menu=panel.get_by_role('menu',name='工具',exact=True);expect(menu.get_by_role('menuitemradio',name='网站',exact=True)).to_be_focused();panel.keyboard.press('ArrowDown');expect(menu.get_by_role('menuitemradio',name='GSC',exact=True)).to_be_focused();panel.keyboard.press('Home');panel.keyboard.press('End');expect(menu.get_by_role('menuitemradio',name='MD',exact=True)).to_be_focused()
-  box=menu.bounding_box();assert box['y']>=trigger.bounding_box()['y']+trigger.bounding_box()['height'] and box['x']>=8 and box['x']+box['width']<=422
+  trigger=panel.get_by_role('button',name='更多工具',exact=True);expect(trigger).to_have_attribute('popovertarget',re.compile('tool-menu-'));assert trigger.get_attribute('commandfor') is None
+  trigger.focus();panel.keyboard.press('Enter');menu=panel.get_by_role('menu',name='工具',exact=True);expect(menu.get_by_role('menuitemradio',name='提示词',exact=True)).to_be_focused();panel.keyboard.press('ArrowDown');expect(menu.get_by_role('menuitemradio',name='续费',exact=True)).to_be_focused();panel.keyboard.press('Home');panel.keyboard.press('End');expect(menu.get_by_role('menuitemradio',name='MD',exact=True)).to_be_focused()
+  box=menu.bounding_box();assert box['y']>=trigger.bounding_box()['y']+trigger.bounding_box()['height'] and box['x']>=8 and box['x']+box['width']<=422,(box,trigger.bounding_box())
   panel.keyboard.press('Tab');expect(menu).not_to_be_visible();expect(panel.get_by_label('目标网站',exact=True)).to_be_focused()
   trigger.click();expect(menu).to_be_visible();trigger.click();expect(menu).not_to_be_visible();trigger.click();panel.locator('nav').click(position={'x':250,'y':1});expect(menu).not_to_be_visible()
   trigger.click();panel.get_by_label('目标网站',exact=True).focus();expect(menu).not_to_be_visible();assert not writes
+  footer_more=panel.get_by_role('button',name='更多操作',exact=True);footer_more.click();footer_menu=panel.locator('#quick-more-menu');box=footer_menu.bounding_box();assert box['x']>=8 and box['x']+box['width']<=422 and box['y']+box['height']<=footer_more.bounding_box()['y'];panel.keyboard.press('Escape')
 
 def login_initialization(p):
  with fixture(p,delay_init=True) as (context,worker,panel,page):
@@ -480,10 +481,52 @@ def site_search(p):
   panel.reload();expect(scope.get_by_text('约 35',exact=True)).to_be_visible();assert not writes
   scope.get_by_role('button',name='保存 Site 数量',exact=True).click();expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_have_count(0);expect(scope.get_by_text('数量未变，已跳过',exact=True)).to_be_visible()
   assert len(writes)==1 and writes[0][0]=='/api/websites/2/site-search' and writes[0][1]['estimated_count']==35,writes
-  page.evaluate("document.querySelector('#result-stats').textContent='About 40 results (0.13s)'");expect(scope.get_by_text('+5',exact=True)).to_be_visible();assert len(writes)==1
+  page.evaluate("document.querySelector('#result-stats').textContent='About 40 results (0.13s)'");expect(scope.get_by_text('+5',exact=True)).to_be_visible();expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_have_count(0);expect(scope.get_by_text('下次可更新：',exact=False)).to_be_visible();assert len(writes)==1
+  panel.reload();expect(scope.get_by_text('约 40',exact=True)).to_be_visible();expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_have_count(0);assert reads==before
   scope.locator('summary').click();panel.screenshot(path='/tmp/domain-site-search-plugin.png',full_page=True)
   page.evaluate("document.querySelector('#result-stats').remove()");expect(scope.get_by_text('约 40',exact=True)).to_be_visible();assert len(writes)==1
   page.goto('https://www.google.com/search?q=site%3Aexample.test');page.bring_to_front();expect(picker(panel)).to_have_value('1');expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_have_count(0)
+
+def site_search_receipt_gate(p):
+ with fixture(p) as (context,worker,panel,page):
+  context.route('https://www.google.com/**',lambda route:route.fulfill(content_type='text/html',body='<html><body><div id="result-stats">About 40 results (0.12s)</div></body></html>'))
+  page.goto('https://www.google.com/search?q=site%3Asecond.test');page.bring_to_front();expect_tool(panel,'Site')
+  scope=panel.get_by_role('region',name='Google Site 查询',exact=True);save=scope.get_by_role('button',name='保存 Site 数量',exact=True);expect(save).to_be_enabled();before=list(reads)
+  panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage.bind(chrome.runtime);chrome.runtime.sendMessage=async message=>message.type==='API'&&message.path.endsWith('/site-search')?{ok:true,data:{saved:false,reason:'interval',next_update_at:new Date(Date.now()+20*86400000).toISOString(),history:[]}}:window.realSend(message)}")
+  save.click();expect(save).to_have_count(0);expect(scope.get_by_text('已跳过，更新间隔须超过 20 天',exact=True)).to_be_visible();expect(scope.get_by_role('alert')).to_have_count(0)
+  panel.reload();expect(scope.get_by_text('约 40',exact=True)).to_be_visible();expect(save).to_have_count(0)
+  page.goto('https://www.google.com/search?q=site%3Asecond.test&hl=de');page.bring_to_front();expect(save).to_have_count(0);assert not writes and reads==before
+  # A persisted receipt expires locally without another remote eligibility read.
+  nav(panel,'Markdown');worker.evaluate("async()=>{const {toolDrafts}=await chrome.storage.local.get('toolDrafts');toolDrafts['site-search:2'].next_update_at=new Date(Date.now()+1500).toISOString();await chrome.storage.local.set({toolDrafts})}")
+  page.bring_to_front();nav(panel,'Site');expect(save).to_be_enabled();assert not writes and reads==before
+
+
+def compact_header_forms(p):
+ with fixture(p) as (context,worker,panel,page):
+  navroot=panel.get_by_role('navigation',name='收集入口',exact=True)
+  expect(navroot.get_by_role('button',name='网站',exact=True)).to_be_visible()
+  expect(navroot.get_by_role('button',name='GSC',exact=True)).to_be_visible()
+  expect(navroot.get_by_role('button',name='Site',exact=True)).to_be_visible()
+  expect(navroot.get_by_role('button',name='录入',exact=True)).to_be_visible()
+  expect(navroot.get_by_role('button',name='更多工具',exact=True)).to_be_visible()
+  nav(panel,'GSC 采集')
+  for width in [320,390,430,640]:
+   panel.set_viewport_size({'width':width,'height':900})
+   picker_box=picker(panel).bounding_box();stage=panel.get_by_label('阶段',exact=True);stage_box=stage.bounding_box();refresh=panel.get_by_role('button',name='刷新网站列表',exact=True).bounding_box()
+   assert picker_box['x']+picker_box['width']<=stage_box['x'] and stage_box['x']+stage_box['width']<=refresh['x']
+   assert abs(picker_box['y']-stage_box['y'])<=1
+   assert not panel.locator('label[for="website-stage"]').count()
+   assert float(stage.evaluate('el=>parseFloat(getComputedStyle(el).fontSize)'))>=16
+   stage.select_option('下降');expect(panel.get_by_role('button',name='保存阶段',exact=True)).to_be_visible()
+   assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+   tops=navroot.locator('button:visible').evaluate_all('(nodes)=>nodes.map(el=>Math.round(el.getBoundingClientRect().top))');assert len(set(tops))==1,tops
+   assert navroot.bounding_box()['height']<=44
+  panel.set_viewport_size({'width':430,'height':900});panel.screenshot(path='/tmp/domain-0417-stage.png',full_page=True)
+  nav(panel,'Markdown');tool=panel.get_by_role('region',name='Markdown 工具');expect(tool.get_by_role('checkbox',name='粘贴／导入')).to_be_visible();expect(tool.locator('.md-options>summary')).to_have_count(0)
+  panel.screenshot(path='/tmp/domain-0417-markdown.png',full_page=True)
+  for label in ['原始 Markdown']:
+   assert float(panel.get_by_label(label,exact=True).evaluate('el=>parseFloat(getComputedStyle(el).fontSize)'))>=16
+  assert not writes
 
 cases={'gsc-prepare-pages':gsc_prepare_pages,'gsc-prepare-daily-granularity':gsc_prepare_daily_granularity,'gsc-prepare-clipped-options':gsc_prepare_clipped_options,'gsc-saved-gate':gsc_saved_gate,'gsc-prepare-custom':gsc_prepare_custom,'gsc-prepare-cancel':gsc_prepare_cancel,'gsc-cooldown':gsc_cooldown,'gsc-prepare':gsc_prepare,'empty-actions':empty_actions,'spa-ahrefs':spa_ahrefs,'spa-gsc':spa_gsc,'login-initialization':login_initialization,'follow':follow,'gsc':gsc_isolation,'income':income_scopes,'maintenance':maintenance_kinds,'ahrefs':ahrefs_restore,'draft-failure':draft_failure,'prompts':prompt_restore,'counts':counts_source,'stale':stale_capture,'windows':windows,'pending':pending_race,'created':created_site,'favorite-last':favorite_last,'save-target':save_target,'legacy':legacy,'tool-draft-failure':tool_draft_failure,'legacy-gsc':legacy_gsc,'workbench-shortcut-failure':workbench_shortcut_failure}
 cases['navigation-explicit-capture']=navigation_and_explicit_capture
@@ -497,6 +540,8 @@ cases['ahrefs-pending-domain-confirmation']=ahrefs_pending_domain_confirmation
 cases['stage-editor']=stage_editor
 cases['ahrefs-filtered']=ahrefs_filtered
 cases['site-search']=site_search
+cases['compact-header-forms']=compact_header_forms
+cases['site-search-receipt-gate']=site_search_receipt_gate
 failed=[]
 with sync_playwright() as p:
  for name in sys.argv[1:] or cases:

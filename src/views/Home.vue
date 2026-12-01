@@ -183,6 +183,7 @@
                 </button>
               </td>
               <td v-for="key in seoKeys" :key="key" class="site-seo-cell" :title="primaryDomain(site)?.seo_saved_at ? `Ahrefs · ${primaryDomain(site)!.domain} · ${primaryDomain(site)!.seo_saved_at}` : '主域名尚无 Ahrefs 记录'">{{ primaryDomain(site)?.[key] ?? '—' }}</td>
+              <td class="site-search-cell" :title="siteSearchTitle(site)"><span>{{ site.site_search?.estimated_count ?? '—' }}</span><span v-if="siteSearchTrend(site)" class="site-search-trend" :class="{ 'is-rising': siteSearchTrend(site)!>0, 'is-falling': siteSearchTrend(site)!<0 }" :aria-label="siteSearchTrend(site)!>0?'较上次上升 '+siteSearchTrend(site):'较上次下降 '+Math.abs(siteSearchTrend(site)!)">{{ siteSearchTrend(site)!>0?'↑':'↓' }}</span></td>
               <td>
                 <button type="button" class="site-cell site-choice-trigger" :aria-label="`服务商：${site.name}`" :data-choice-key="`${site.id}-service`" :aria-expanded="isChoice(site, 'service')" aria-controls="website-choice-panel" :title="'点击修改服务账号'" :disabled="busy || loading || !!accountError || Boolean(metricEdit)" @click="openChoice(site, 'service', $event)">
                   <ProviderIdentity v-if="directAccounts(site, false).length === 1" :provider="directAccounts(site, false)[0]!.provider" :provider-name="directAccounts(site, false)[0]!.provider_name" :name="directAccounts(site, false)[0]!.name" compact />
@@ -314,6 +315,7 @@ import ComputerIdentity from '../components/ComputerIdentity.vue'
 import ProviderIdentity from '../components/ProviderIdentity.vue'
 import WebsiteChoiceEditor, { type ChoiceValue, type WebsiteChoiceOption } from '../components/WebsiteChoiceEditor.vue'
 import type { ProviderAccount } from '../../functions/types'
+import {siteSearchChange} from '../../shared/site-search'
 import WebsiteSiteSearch from '../components/WebsiteSiteSearch.vue'
 import { providerIdentity } from '../utils/provider-identity'
 import {
@@ -350,6 +352,7 @@ const columns = [
   { key: 'seo_dr', label: 'DR', width: 56 },
   { key: 'seo_referring_domains', label: '引用域', width: 82 },
   { key: 'seo_keywords', label: '自然关键词', width: 100 },
+  { key: 'site_search', label: 'Site', width: 80 },
   { key: 'provider', label: '服务商', width: 144, grow: 0.30 },
   { key: 'github', label: 'GitHub', width: 144, grow: 0.30 },
   { key: 'computer', label: '电脑', width: 120, grow: 0.15 },
@@ -469,6 +472,8 @@ const changeProviderFilter = (value: string) => {
   void router.push({ query })
 }
 const computerNames = computed(() => sortComputerNames(websites.value.map(site => site.computer_name)))
+const siteSearchTrend = (site:Website) => siteSearchChange(site.site_search?.estimated_count,site.site_search?.previous_count)
+const siteSearchTitle = (site:Website) => { const row=site.site_search,change=siteSearchTrend(site);return row ? `${row.query} · ${row.captured_at} · Google 搜索结果估算`+(change?` · 较上次${change>0?'上升':'下降'} ${Math.abs(change)}`:'') : '主域名尚无 Site 查询记录' }
 const primaryDomain = (site: Website) => site.domains.find((d) => d.is_primary) || site.domains[0]
 const platformLabel = (site: Website) => (site.platform === '其他' ? site.platform_other || '其他' : site.platform)
 const directAccounts = (site: Website, github: boolean) => (site.provider_accounts || []).filter(account => site.direct_account_ids?.includes(account.id) && (account.provider === 'github') === github)
@@ -495,6 +500,7 @@ const sortValue = (s: Website, key: string): string | number =>
               s.daily_clicks_range || ''
             ] ??
             -1,
+          site_search: s.site_search?.estimated_count ?? -1,
           seo_dr: primaryDomain(s)?.seo_dr ?? -1,
           seo_referring_domains: primaryDomain(s)?.seo_referring_domains ?? -1,
           seo_keywords: primaryDomain(s)?.seo_keywords ?? -1,

@@ -43,9 +43,9 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
  panel=context.new_page();errors=[];panel.on('pageerror',lambda e:errors.append(str(e)));panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
  panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();panel.get_by_label('目标网站').select_option('1')
  # The compact tool trigger stays legible through hover, press and busy states.
- selected=panel.get_by_role('button',name='切换工具',exact=True)
- selected.hover();expect(selected).to_have_css('background-color','rgb(237, 243, 255)');expect(selected).to_have_css('color','rgb(32, 36, 43)')
- panel.mouse.down();expect(selected).to_have_css('background-color','rgb(224, 235, 255)');expect(selected).to_have_css('color','rgb(32, 36, 43)');panel.mouse.up();panel.keyboard.press('Escape')
+ selected=panel.get_by_role('navigation',name='收集入口',exact=True).get_by_role('button',name='网站',exact=True)
+ selected.hover();expect(selected).to_have_css('background-color','rgb(25, 90, 201)');expect(selected).to_have_css('color','rgb(255, 255, 255)')
+ panel.mouse.down();expect(selected).to_have_css('background-color','rgb(19, 79, 174)');expect(selected).to_have_css('color','rgb(255, 255, 255)');panel.mouse.up();panel.keyboard.press('Escape')
  panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=async message=>{if(message.type==='SITES'&&message.force)await new Promise(resolve=>window.releaseRefresh=resolve);return window.realSend(message)}}")
  panel.get_by_role('button',name='刷新网站列表',exact=True).evaluate('el=>el.click()');expect(selected).to_be_disabled();selected.hover()
  expect(selected).to_have_css('color','rgb(97, 113, 139)');expect(selected).to_have_css('opacity','1')

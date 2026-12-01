@@ -72,6 +72,19 @@ test('extension picker exposes stage alongside domains without loading full webs
   const context=ctx();context.request=new Request('https://manager.test/api/websites?view=extension',{headers:context.request.headers})
   assert.deepEqual(await call(sites.onRequestGet,context),[{id:1,stage:'下降',domains:['example.com']}])
 })
+test('portfolio Site count follows the current primary domain and compares only the same query scope',async()=>{
+  await create()
+  store.sql("INSERT INTO domains(website_id,domain,registrar,registrar_date,expiry_date,service_type,is_primary) VALUES(1,'alias.test','r','2026-01-01','2027-01-01','网站',0)")
+  const insert=(domain,scope,count,date)=>store.sql('INSERT INTO website_search_snapshots(website_id,domain,query,scope,estimated_count,source_url,captured_at,saved_at) VALUES(1,?,?,?,?,?,?,?)',[domain,'site:'+domain,scope,count,'https://www.google.com/search?q=site:'+domain,date,date])
+  insert('example.com','us',70,'2026-09-01T00:00:00Z');insert('example.com','de',95,'2026-10-01T00:00:00Z');insert('example.com','us',80,'2026-11-01T00:00:00Z');insert('alias.test','us',999,'2026-12-01T00:00:00Z')
+  const [site]=await call(sites.onRequestGet,ctx());assert.equal(site.site_search.estimated_count,80);assert.equal(site.site_search.previous_count,70)
+  insert('example.com','us',0,'2026-12-02T00:00:00Z')
+  const [zero]=await call(sites.onRequestGet,ctx());assert.equal(zero.site_search.estimated_count,0)
+  store.sql("UPDATE domains SET is_primary=0 WHERE id=1; UPDATE domains SET is_primary=1 WHERE id=2;")
+  const [switched]=await call(sites.onRequestGet,ctx());assert.equal(switched.site_search.estimated_count,999);assert.equal(switched.site_search.previous_count,null)
+  store.sql("UPDATE domains SET domain='renamed.test' WHERE id=2")
+  const [renamed]=await call(sites.onRequestGet,ctx());assert.equal(renamed.site_search,null)
+})
 test('generic counts survive stack and domain changes, legacy writes share the same values', async () => {
   await create()
   await call(

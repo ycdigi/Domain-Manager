@@ -27,6 +27,7 @@ export interface WebsiteDomain {
 }
 
 export interface Website {
+  site_search?: { estimated_count:number; previous_count:number|null; domain:string; query:string; captured_at:string; source_url:string } | null
   calculator_count?: number | null
   article_count?: number | null
   computer_name?: string | null

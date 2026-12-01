@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
  base='chrome-extension://'+worker.url.split('/')[2];panel=context.new_page();errors=[];assets=[]
  panel.on('pageerror',lambda error:errors.append(str(error)));panel.on('request',lambda request:assets.append(request.url))
- panel.goto(base+'/sidepanel.html');panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect(panel.get_by_role('button',name='切换工具',exact=True)).to_be_enabled()
+ panel.goto(base+'/sidepanel.html');panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect(panel.get_by_role('button',name='更多工具',exact=True)).to_be_enabled()
  assert not any('MarkdownTool.js' in url or '/pdf.js' in url for url in assets)
  navigate(panel,'Markdown');tool=panel.get_by_role('region',name='Markdown 工具');source=tool.get_by_label('原始 Markdown',exact=False)
  expect(source).to_be_enabled();expect(panel.get_by_label('目标网站')).to_have_count(0)
@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  source.fill('# 待保存\n原文 [22]');navigate(panel,'快捷录入');navigate(panel,'Markdown');expect(source).to_have_value('# 待保存\n原文 [22]')
  panel.reload();expect(source).to_have_value('# 待保存\n原文 [22]');expect(tool.get_by_role('button',name='复制 Markdown',exact=True)).to_be_enabled()
  # Denied permission stays manual; the permission boundary is controlled for both outcomes.
- tool.locator('.md-options>summary').click()
+ expect(tool.locator('.md-options>summary')).to_have_count(0);expect(tool.get_by_role('checkbox',name='粘贴／导入')).to_be_visible()
  panel.evaluate("()=>{window.realRequest=chrome.permissions.request;chrome.permissions.request=async()=>false}")
  tool.get_by_role('checkbox',name='粘贴／导入').click();expect(tool.get_by_role('checkbox',name='粘贴／导入')).not_to_be_checked();expect(tool.get_by_role('alert')).to_contain_text('未允许')
  panel.evaluate("()=>{chrome.permissions.request=async()=>true;window.realContains=chrome.permissions.contains;chrome.permissions.contains=async()=>true;window.copies=[];navigator.clipboard.writeText=async text=>{window.copies.push(text)}}")
