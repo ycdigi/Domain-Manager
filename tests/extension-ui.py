@@ -58,16 +58,22 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
   error=gsc.evaluate('(()=>{try{Reader.readGscPage();return null}catch(e){return e.message}})()');assert error,error
  gsc.set_content(fixture());gsc.bring_to_front()
  # Invoke the same capture button without moving the active GSC tab out of the side panel's context.
- panel.evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='读取当前 GSC 页面').click()")
+ panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
  expect(panel.get_by_role('heading',name='检查后保存')).to_be_visible();expect(panel.get_by_label('目标网站')).to_have_value('1');assert not snapshots;expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_disabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
  gsc.goto(gsc_url.replace('breakdown=page','breakdown=date'));gsc.add_script_tag(content=reader);daily=gsc.evaluate('Reader.readGscPage("daily").daily');assert len(daily)==92 and daily[0]['date']=='2026-08-29' and daily[-1]['clicks']==91 and daily[0]['ctr']==2
  gsc.set_content(re.sub(r' data-string-value="[^"]*"','',daily_fixture(True)));gsc.add_script_tag(content=reader);assert len(gsc.evaluate('Reader.readGscPage("daily").daily'))==92
  gsc.set_content(daily_fixture().replace('第 1-92 行，共 92 行','第 1-92 行，共 93 行'));gsc.add_script_tag(content=reader);assert gsc.evaluate('(()=>{try{Reader.readGscPage("daily");return false}catch(e){return true}})()')
  # A different resource/period cannot silently be combined with the captured Top 10.
- gsc.set_content(daily_fixture().replace('2026年11月28日','2026年11月29日'));gsc.bring_to_front();panel.evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='读取每日明细').click()")
+ gsc.set_content(daily_fixture().replace('2026年11月28日','2026年11月29日'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
  expect(panel.get_by_role('alert')).to_contain_text('不同');expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_disabled()
- gsc.set_content(daily_fixture());gsc.bring_to_front();panel.evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='读取每日明细').click()")
- expect(panel.get_by_text('每日数据：92 天',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_enabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
+ gsc.set_content(daily_fixture());gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
+ panel.get_by_text('检查整站每日数据',exact=True).click();panel.set_viewport_size({'width':320,'height':900})
+ daily_table=panel.get_by_role('region',name='GSC 整站每日数据预览',exact=True);expect(daily_table).to_be_visible();daily_table.focus();expect(daily_table).to_be_focused()
+ assert daily_table.evaluate('node=>node.scrollWidth>node.clientWidth')
+ assert daily_table.locator('tbody td').first.evaluate('node=>getComputedStyle(node).whiteSpace')=='nowrap'
+ assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ panel.set_viewport_size({'width':430,'height':1000})
+ expect(panel.get_by_text('92 天',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_enabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
  panel.get_by_role('button',name='确认保存 GSC 记录',exact=True).click();expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();assert len(snapshots)==1 and len(snapshots[0]['gsc']['daily'])==92
  request_count=len(requests)
  rejection=panel.evaluate("async()=>chrome.runtime.sendMessage({type:'API',path:'/api/websites/1/top-pages',method:'POST',body:{gsc:{}}})")

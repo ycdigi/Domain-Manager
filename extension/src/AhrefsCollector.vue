@@ -1,6 +1,6 @@
 <template>
  <section class="ahrefs-collector" aria-label="Ahrefs 指标">
-  <button type="button" @click="capture" :disabled="busy"><ActionIcon name="read" />{{ busy?'正在读取…':'读取 Ahrefs 当前页' }}</button>
+  <div class="field-heading"><span class="field-meta">{{ busy?'正在读取…':'已加载项目' }}</span><IconButton icon="read" label="读取 Ahrefs 当前页" @click="capture" :disabled="busy" /></div>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <template v-if="rows.length">
    <div class="scroll ahrefs-preview" tabindex="0" role="region" aria-label="Ahrefs 预览"><table><thead><tr><th>域名</th><th>DR</th><th>引用域</th><th>自然流量</th><th>关键词</th></tr></thead><tbody><tr v-for="row in rows" :key="row.domain"><td><span class="url domain-name" :title="row.domain">{{ row.domain }}</span><small>{{ reasonLabel(row.reason) }}</small><small v-if="row.reason==='interval'">{{ formatDate(row.next_update_at) }}</small></td><td>{{ row.metrics.dr }}</td><td>{{ row.metrics.referring_domains }}</td><td>{{ row.metrics.organic_traffic }}</td><td><template v-if="row.latest&&row.latest.organic_keywords!==row.metrics.organic_keywords">{{ row.latest.organic_keywords }} → </template>{{ row.metrics.organic_keywords }}</td></tr></tbody></table></div>
@@ -12,6 +12,7 @@
 </template>
 <script setup lang="ts">
 import ActionIcon from './components/ActionIcon.vue'
+import IconButton from './components/IconButton.vue'
 import { computed,ref } from 'vue'
 import { rpc } from './rpc'
 import { matchAhrefsDomain, type AhrefsItem } from '../../shared/ahrefs'

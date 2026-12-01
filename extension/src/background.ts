@@ -18,7 +18,7 @@ chrome.action.onClicked.addListener((tab:any)=>{
  void chrome.sidePanel.open({windowId:tab.windowId}).catch(()=>{})
  if(!tab.id||!/^https?:/.test(tab.url||''))return
  void chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||''})}).then((results:any)=>{
-  if(results[0]?.result)return chrome.storage.local.set({pendingCapture:{...results[0].result,id:crypto.randomUUID(),mode:'quick'}})
+  if(results[0]?.result?.text?.trim())return chrome.storage.local.set({pendingCapture:{...results[0].result,id:crypto.randomUUID(),mode:'quick'}})
  }).catch(()=>{}) // Protected browser pages remain unavailable; the sidebar still supports paste.
 })
 chrome.contextMenus.onClicked.addListener((info:any,tab:any)=>{

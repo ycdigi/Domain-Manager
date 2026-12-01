@@ -5,8 +5,8 @@
         <template v-if="!editingId">
           <el-radio-group v-model="entryMode" aria-label="收集方式"><el-radio-button value="paste">粘贴识别</el-radio-button><el-radio-button value="manual">手动填写</el-radio-button></el-radio-group>
           <div v-if="entryMode==='paste'" class="prompt-paste">
-            <label :for="editorId+'-paste'">粘贴原始内容</label><el-input ref="pasteInput" :id="editorId+'-paste'" v-model="pasteText" type="textarea" :rows="7" placeholder="【提示词标题】运营.重复任务自动化&#10;&#10;在这里放提示词正文" />
-            <p class="page-muted">例如：运营.重复任务自动化。识别后可分别修改分类、标题和正文。</p><el-button type="primary" plain @click="recognize">识别</el-button>
+            <div class="prompt-paste-heading"><label :for="editorId+'-paste'">粘贴原始内容</label><UiIconButton icon="search" label="识别" @click="recognize" /></div><el-input ref="pasteInput" :id="editorId+'-paste'" v-model="pasteText" type="textarea" :rows="7" placeholder="【提示词标题】运营.重复任务自动化&#10;&#10;在这里放提示词正文" />
+            <p class="page-muted">例如：运营.重复任务自动化。识别后可分别修改分类、标题和正文。</p>
           </div>
         </template>
         <p v-if="formError" class="prompt-editor-error" role="alert">{{ formError }}</p>

@@ -11,7 +11,7 @@
   <template v-else-if="view==='preview'"><article class="md-document" tabindex="0" aria-label="Markdown 预览" @dblclick="copy('html')" @error.capture="error='图片无法加载，请检查链接或导入本机图片'" v-html="result?.html||''" /></template>
   <template v-else-if="view==='html'"><label class="sr-only" for="markdown-html">处理后的 HTML</label><textarea id="markdown-html" :value="result?.html||''" readonly spellcheck="false" @dblclick="copy('html')" /></template>
   <div v-else class="md-rules">
-   <div class="section-heading"><span class="hint">{{ rules.filter(rule=>rule.enabled).length }}/{{ rules.length }} 启用</span><IconButton icon="plus" label="添加规则" @click="addRule" /></div>
+   <div class="section-heading"><span class="hint">{{ rules.filter(rule=>rule.enabled).length }}/{{ rules.length }} 启用</span><div class="inline"><IconButton icon="reset" label="恢复默认规则" @click="resetRules" /><IconButton icon="plus" label="添加规则" @click="addRule" /></div></div>
    <details v-for="(rule,index) in rules" :key="rule.id" :open="rule.id===newRuleId"><summary>{{ index+1 }}. {{ rule.name||'未命名规则' }} <span class="hint">{{ rule.enabled?'':'已停用' }}</span></summary>
     <label class="check"><input v-model="rule.enabled" type="checkbox" />启用</label>
     <label :for="'rule-name-'+rule.id">规则名称</label><input :id="'rule-name-'+rule.id" v-model="rule.name" />
@@ -20,7 +20,6 @@
     <label :for="'rule-description-'+rule.id">说明</label><input :id="'rule-description-'+rule.id" v-model="rule.description" />
     <div class="rule-actions"><IconButton icon="up" label="上移" :disabled="index===0" @click="rules=moveRegexRule(rules,index,index-1)" /><IconButton icon="down" label="下移" :disabled="index===rules.length-1" @click="rules=moveRegexRule(rules,index,index+1)" /><IconButton icon="delete" label="删除规则" @click="rules.splice(index,1)" /></div>
    </details>
-   <button type="button" @click="resetRules"><ActionIcon name="reset" />恢复默认规则</button>
   </div>
   </div><div class="md-output"><InlineNotice v-model="notice" /><div class="md-output-buttons"><IconButton icon="copy" label="复制 Markdown" description="双击编辑器也可复制" :disabled="!canOutput||working" @click="copy('markdown')">MD</IconButton><IconButton icon="copy" label="复制 HTML" description="双击预览或 HTML 也可复制" :disabled="!canOutput||working" @click="copy('html')">HTML</IconButton><button type="button" :disabled="!canOutput||working" title="导出 PDF（页面图像）" @click="exportDocument('pdf')"><ActionIcon name="download" />{{ exporting==='pdf'?'导出中…':'PDF' }}</button><button type="button" :disabled="!canOutput||working" title="导出 Word（.doc）" @click="exportDocument('word')"><ActionIcon name="download" />Word</button></div>
    <details class="md-options"><summary>选项</summary><label class="check"><input type="checkbox" :checked="autoCopyHtml" :disabled="!ready||working" @change="toggleAutoCopy" />粘贴／导入 ≥300 字符时自动复制 HTML</label></details>

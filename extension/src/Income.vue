@@ -15,11 +15,12 @@ import InlineNotice from './components/InlineNotice.vue'
 import { onMounted,reactive,ref,watch } from 'vue'
 import { rpc } from './rpc'
 import { recognizeIncome } from './recognize'
-const props=defineProps<{websiteId:number}>(),emit=defineEmits<{busy:[value:boolean]}>()
+const props=defineProps<{websiteId:number}>(),emit=defineEmits<{busy:[value:boolean];scope:[value:string]}>()
 const draft=reactive({scope:'website',account_id:'',income_month:'',source:'',currency:'USD',amount:'',raw:'',confirmed:false}),busy=ref(false),error=ref(''),notice=ref(''),accounts=ref<any[]>([]),siteName=ref(''),preview=ref<any>(null);let ready=false
+watch(()=>draft.scope,value=>emit('scope',value),{immediate:true,flush:'sync'})
 watch(draft,()=>{preview.value=null;if(ready)void rpc({type:'TOOL_DRAFT',key:`income:${props.websiteId||'all'}`,value:{...draft}}).catch(()=>{error.value='本机草稿保存失败'})},{deep:true,flush:'sync'})
 const run=async(fn:()=>Promise<void>|void)=>{if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=(e as Error).message}finally{busy.value=false;emit('busy',false)}}
-const recognize=()=>{try{const data=recognizeIncome(draft.raw);if(draft.scope==='adsense'&&data.currency!=='USD')throw new Error('AdSense 账号月收入须为 USD');Object.assign(draft,{...data,amount:String(data.amount),confirmed:false})}catch(e){error.value=(e as Error).message}}
+const recognize=()=>{error.value='';notice.value='';preview.value=null;try{const data=recognizeIncome(draft.raw);if(draft.scope==='adsense'&&data.currency!=='USD')throw new Error('AdSense 账号月收入须为 USD');Object.assign(draft,{...data,amount:String(data.amount),confirmed:false})}catch(e){error.value=(e as Error).message}}
 const capture=()=>run(async()=>{const page=await rpc({type:'CAPTURE_TEXT'});draft.raw=page.text||page.visible_text;recognize()})
 const check=()=>run(async()=>{
  if(!draft.confirmed)throw new Error('请确认收入主体、月份和金额口径')

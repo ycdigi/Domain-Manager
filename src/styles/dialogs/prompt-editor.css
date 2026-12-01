@@ -4,7 +4,8 @@
 .prompt-editor-error { color:var(--color-error); white-space:pre-wrap; overflow-wrap:anywhere; }
 .prompt-editor-preview { white-space:pre-wrap; overflow-wrap:anywhere; font: .9375rem/1.85 var(--font-body); margin:0; tab-size:4; }
 .prompt-paste { margin:var(--space-md) 0 var(--space-lg); padding:var(--space-md); background:var(--color-paper-2); border-radius:var(--radius-panel); }
-.prompt-paste label { display:block; margin-bottom:var(--space-xs); font-weight:500; }
+.prompt-paste-heading { display:flex; align-items:center; justify-content:space-between; gap:var(--space-xs); margin-bottom:var(--space-xs); }
+.prompt-paste label { display:block; font-weight:500; }
 .prompt-paste .page-muted { font-size:.875rem; line-height:1.6; }
 .prompt-editor .el-select { width:100%; }
 .prompt-editor .el-radio-group { margin-bottom:var(--space-xs); }

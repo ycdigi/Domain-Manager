@@ -31,6 +31,9 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  # The editor must leave output actions visible in a shorter sidebar.
  panel.set_viewport_size({'width':320,'height':600})
  assert tool.locator('.md-output-buttons').bounding_box()['y']+tool.locator('.md-output-buttons').bounding_box()['height']<=600
+ logout=panel.get_by_role('contentinfo').get_by_role('button',name='退出',exact=True)
+ assert logout.bounding_box()['x']>=264,logout.bounding_box()
+ assert logout.bounding_box()['y']>=tool.locator('.md-output').bounding_box()['y']+tool.locator('.md-output').bounding_box()['height']
  short_editor_height=source.bounding_box()['height'];assert short_editor_height>=160
  panel.set_viewport_size({'width':430,'height':1000})
  assert source.bounding_box()['height']>=short_editor_height+300

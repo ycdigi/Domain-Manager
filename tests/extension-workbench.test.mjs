@@ -208,3 +208,28 @@ test('website creation invalidates the catalog containing its newly created firs
  await bridge({type:'API',path:'/api/websites',method:'POST',body:{name:'New',domain:{domain:'new.test'}}})
  assert.equal((await bridge({type:'CATALOG',kind:'domains'}))[0]?.domain,'new.test')
 })
+
+test('toolbar opens the side panel without replacing pending content unless text is selected',async()=>{
+ const {build}=await import('esbuild'),{runInNewContext}=await import('node:vm')
+ const result=await build({entryPoints:['extension/src/background.ts'],bundle:true,format:'iife',platform:'browser',write:false})
+ const t=transport(),opened=[];let clicked,contextClicked,selection='',inaccessible=false
+ Object.assign(t.browser,{
+  runtime:{id:'fixture',getURL:path=>'chrome-extension://fixture/'+path,onMessage:{addListener(){}} ,onInstalled:{addListener(){}}},
+  action:{onClicked:{addListener:fn=>{clicked=fn}}},
+  contextMenus:{onClicked:{addListener:fn=>{contextClicked=fn}}},
+  sidePanel:{open:async options=>{opened.push(options)}},
+  scripting:{executeScript:async()=>{if(inaccessible)throw new Error('Protected page');return [{result:{title:'Example article',url:'https://example.test/article',text:selection}}]}}
+ })
+ t.browser.storage.local.setAccessLevel=async()=>{}
+ runInNewContext(result.outputFiles[0].text,{chrome:t.browser,fetch:()=>{throw new Error('Opening must not call the API')},crypto:{randomUUID:()=> 'capture-id'}})
+ const saved={id:'earlier',mode:'prompts',text:'Keep my pending text'};t.state.pendingCapture=saved
+ clicked({id:1,windowId:3,url:'https://example.test/article'});await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(t.state.pendingCapture,saved)
+ selection='  \n ';clicked({id:1,windowId:3,url:'https://example.test/article'});await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(t.state.pendingCapture,saved)
+ selection='\nSelected raw text  ';clicked({id:1,windowId:3,url:'https://example.test/article'});await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(t.state.pendingCapture.text,'\nSelected raw text  ');assert.equal(t.state.pendingCapture.mode,'quick')
+ const selected=t.state.pendingCapture;inaccessible=true;clicked({id:1,windowId:3,url:'https://example.test/article'});await new Promise(resolve=>setImmediate(resolve));assert.equal(t.state.pendingCapture,selected)
+ clicked({id:2,windowId:3,url:'chrome://extensions/'});await new Promise(resolve=>setImmediate(resolve));assert.equal(t.state.pendingCapture,selected)
+ contextClicked({menuItemId:'dm-quick',pageUrl:'https://example.test/whole-page'},{windowId:3,title:'Whole page'});await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(t.state.pendingCapture.url,'https://example.test/whole-page');assert.equal(t.state.pendingCapture.text,'');assert.equal(opened.length,6)
+})

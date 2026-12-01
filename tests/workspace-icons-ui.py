@@ -45,6 +45,15 @@ with sync_playwright() as p:
  with page.expect_request(lambda request:'/api/prompts?' in request.url and 'q=second' in request.url):page.get_by_role('button',name='搜索',exact=True).click()
  search.fill('third');search_button=page.get_by_role('button',name='搜索',exact=True);search_button.focus()
  with page.expect_request(lambda request:'/api/prompts?' in request.url and 'q=third' in request.url,timeout=5000):search_button.press('Enter')
+ # The shared paste editor is reached from both entry points; recognition stays local.
+ for width,route in [(390,'home'),(1172,'prompts')]:
+  page.set_viewport_size({'width':width,'height':875});page.goto(BASE+'/'+route);page.wait_for_load_state('networkidle')
+  page.get_by_role('button',name='新增提示词',exact=True).click();editor=page.get_by_role('dialog',name='新增提示词',exact=True)
+  editor.get_by_label('粘贴原始内容',exact=True).fill('运营.检查页面\n保留原始正文。')
+  before=len(reads);editor.get_by_role('button',name='识别',exact=True).press('Enter')
+  expect(editor.get_by_label('标题',exact=True)).to_have_value('检查页面');expect(editor.get_by_label('正文',exact=True)).to_have_value('保留原始正文。');assert len(reads)==before
+  page.screenshot(path=f'/tmp/domain-prompt-compact-{width}.png',full_page=True)
+  editor.get_by_role('button',name='取消',exact=True).click();page.get_by_role('button',name='放弃修改',exact=True).click();expect(editor).not_to_be_visible()
  assert not errors,errors
  browser.close()
 print('Workspace icon actions passed: 10 routes x 2 widths, no refresh text, SVG/name/tooltip, actual refresh requests, edit/delete dialogs')
