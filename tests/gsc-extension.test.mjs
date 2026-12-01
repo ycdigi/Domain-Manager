@@ -75,6 +75,16 @@ test('daily curve uses real date spacing and leaves missing dates disconnected',
  assert.equal(gscDailyPlot([day('2026-11-28',0)],'clicks').points[0].x,332)
 })
 
+test('optional daily metrics leave unknown values and date gaps disconnected',async()=>{
+ const {gscDailyPlot}=await gsc()
+ const days=[{date:'2026-11-25',clicks:0,impressions:0,ctr:0,position:1},{date:'2026-11-26',clicks:0,impressions:0,ctr:null,position:null},{date:'2026-11-27',clicks:2,impressions:10,ctr:20,position:5},{date:'2026-11-29',clicks:1,impressions:10,ctr:10,position:3}]
+ const plot=gscDailyPlot(days,'ctr')
+ assert.equal(plot.max,20);assert.equal(plot.points[0].y,150);assert.equal(plot.points[1].y,null)
+ assert.equal(plot.path,'M38,150 M332,20 M626,85');assert.ok(!plot.path.includes('NaN'))
+ assert.equal(gscDailyPlot(days,'position').max,5)
+ const missing=gscDailyPlot(days.map(day=>({...day,ctr:null})),'ctr');assert.equal(missing.path,'');assert.equal(missing.max,1)
+})
+
 test('domain-only picker loads a cached single-site GSC status before blocking premature saves',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts');let reads=0
  const saved=new Date().toISOString(),state={connection:{origin:'https://example.test',token:'session'},sites:{origin:'https://example.test',saved_at:Date.now(),items:[{id:1,domains:['example.test']}]}}

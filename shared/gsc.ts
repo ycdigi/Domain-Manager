@@ -58,10 +58,11 @@ export const recognizeGscDays=(raw:string):GscDay[]=>{
  return result.sort((a,b)=>a.date.localeCompare(b.date))
 }
 
-export const gscDailyPlot=(days:GscDay[],metric:'clicks'|'impressions')=>{
+export type GscMetric='clicks'|'impressions'|'ctr'|'position'
+export const gscDailyPlot=(days:GscDay[],metric:GscMetric)=>{
  const sorted=[...days].sort((a,b)=>a.date.localeCompare(b.date))
- const max=Math.max(1,...sorted.map(day=>day[metric])),start=Date.parse(sorted[0]?.date||''),end=Date.parse(sorted[sorted.length-1]?.date||'')
- const points=sorted.map(day=>({...day,x:end===start?332:38+(Date.parse(day.date)-start)/(end-start)*588,y:150-day[metric]/max*130}))
- const path=points.map((point,index)=>`${!index||Date.parse(point.date)-Date.parse(points[index-1]!.date)>86400000?'M':'L'}${point.x},${point.y}`).join(' ')
+ const max=Math.max(1,...sorted.map(day=>day[metric]??0)),start=Date.parse(sorted[0]?.date||''),end=Date.parse(sorted[sorted.length-1]?.date||'')
+ const points=sorted.map(day=>({...day,x:end===start?332:38+(Date.parse(day.date)-start)/(end-start)*588,y:day[metric]===null?null:150-day[metric]/max*130}))
+ const path=points.map((point,index)=>point.y===null?'':`${!index||points[index-1]!.y===null||Date.parse(point.date)-Date.parse(points[index-1]!.date)>86400000?'M':'L'}${point.x},${point.y}`).filter(Boolean).join(' ')
  return {max,points,path}
 }
