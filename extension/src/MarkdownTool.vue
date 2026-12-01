@@ -1,10 +1,10 @@
 <template>
  <section class="markdown-tool" aria-label="Markdown 工具" @dragover.prevent @drop.prevent="dropFiles">
-  <p v-if="error" class="error" role="alert">{{ error }} <IconButton v-if="!ready" icon="refresh" label="重试读取草稿" @click="restore" /></p>
+  <ErrorNotice v-model="error"><IconButton v-if="!ready" icon="refresh" label="重试读取草稿" @click="restore" /></ErrorNotice>
   <div class="md-toolbar"><div class="md-views" role="group" aria-label="Markdown 视图"><button v-for="entry in views" :key="entry.key" type="button" :aria-pressed="view===entry.key" @click="view=entry.key">{{ entry.label }}</button></div><div class="md-actions"><IconButton icon="upload" label="导入 Markdown 或图片" :disabled="!ready||working" @click="fileInput?.click()" /><IconButton icon="work" label="整理标题" :disabled="!source||!ready||working" @click="source=normalizeHeadings(source)" /></div></div>
   <div class="md-status hint"><span role="status">{{ draftStatus }}</span><span>{{ source.length.toLocaleString() }} 字符</span></div>
   <input ref="fileInput" class="md-file" type="file" accept=".md,.markdown,image/*" multiple aria-label="导入 Markdown 或图片" @change="chooseFiles" />
-  <p v-if="processing" class="hint" role="status">正在处理…</p><p v-if="processError" class="error" role="alert">{{ processError }} <IconButton icon="refresh" label="重试转换" @click="scheduleProcess" /></p>
+  <p v-if="processing" class="hint" role="status">正在处理…</p><ErrorNotice v-model="processError"><IconButton icon="refresh" label="重试转换" @click="scheduleProcess" /></ErrorNotice>
   <div v-if="ruleErrors.length" class="error" role="alert"><p v-for="item in ruleErrors" :key="item.id">{{ item.message }}</p></div>
   <div class="md-content"><label v-if="view==='edit'" class="sr-only" for="markdown-source">原始 Markdown</label>
   <textarea v-if="view==='edit'" id="markdown-source" ref="editor" v-model="source" :disabled="!ready||working" spellcheck="false" placeholder="Markdown" @paste="onPaste" @dblclick="copy('markdown')" />
@@ -28,6 +28,7 @@
  </section>
 </template>
 <script setup lang="ts">
+import ErrorNotice from './components/ErrorNotice.vue'
 import ActionIcon from './components/ActionIcon.vue'
 import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'
@@ -55,7 +56,7 @@ async function flushDraft(){
  if(saving){await saving;if(savedRevision===revision)return}
  if(savedRevision===revision)return
  const target=revision,value=draft()
- saving=rpc({type:'TOOL_DRAFT',key:'markdown:global',value,owner}).then(()=>{savedRevision=target;draftStatus.value=savedRevision===revision?'已存本机':'等待保存…'}).catch(cause=>{draftStatus.value='保存失败';error.value='本机草稿保存失败，原文仍保留：'+cause.message;throw cause}).finally(()=>{saving=null})
+ saving=rpc({type:'TOOL_DRAFT',key:'markdown:global',value,owner}).then(()=>{savedRevision=target;draftStatus.value=savedRevision===revision?'已存本机':'等待保存…'}).catch(cause=>{draftStatus.value='保存失败';error.value='本机草稿保存失败，原文仍保留：'+cause.message;throw new Error(error.value)}).finally(()=>{saving=null})
  await saving
  if(savedRevision!==revision)await flushDraft()
 }

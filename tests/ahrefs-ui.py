@@ -59,6 +59,10 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  except Exception:
   print('Ahrefs capture state:',scope.inner_text());print('Granted:',panel.evaluate("chrome.permissions.contains({origins:['https://app.ahrefs.com/*']})"));raise
  assert len(reads)==1 and not writes
+ # Failed rereads preserve the previous reviewable batch and never query D1.
+ panel.evaluate("chrome.permissions.request=async()=>false");page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()")
+ expect(scope.get_by_role('alert')).to_contain_text('未允许读取 Ahrefs');expect(scope.get_by_role('button',name='确认保存 1 个域名')).to_be_enabled();expect(scope.locator('tbody tr')).to_have_count(1);assert len(reads)==1 and not writes
+ panel.evaluate("chrome.permissions.request=async()=>true")
  assert scope.locator('tbody tr').first.locator('td').last.inner_text()=='28'
  for width in [320,430,640]:
   panel.set_viewport_size({'width':width,'height':900});assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth'),width

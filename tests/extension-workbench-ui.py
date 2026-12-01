@@ -7,7 +7,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 site=dict(id=1,name='Example',stage='验证',platform='Astro',next_action='检查标题',next_action_due_date='2026-12-05',next_action_status='待做',github_push_url=None,wp_login_url=None,gsc_saved_at=None)
 domain=dict(id=1,website_id=1,domain='example.test',registrar='r',registrar_date='2026-01-01',expiry_date='2026-12-10',is_primary=1)
 tasks=[dict(id=11,title='优化标题',task_type='SEO',status='待做',due_at=None,completion_summary=None,result_url=None),dict(id=13,title='检查部署',task_type='技术',status='待做',due_at=None,completion_summary=None,result_url=None),dict(id=12,title='复查效果',task_type='SEO复查',status='待跟进',due_at='2026-12-10',completion_summary=None,result_url=None)]
-requests=[];context_reads=[];gsc_status_reads=[];fail=False;unauthorized=False;catalog_fail=False
+requests=[];context_reads=[];gsc_status_reads=[];prompt_reads=[];fail=False;unauthorized=False;catalog_fail=False
 prompts=[dict(id=9,title='原文测试',category_name='运营',excerpt='原始内容',is_favorite=0,content='\\- 原文\nC:\\tools\\run')]
 website_income=[dict(id=1,income_month='2026-11',source='Affiliate',currency='USD',amount=10,origin='website',memo='keep')]
 adsense_income=[dict(id=7,adsense_account_id=3,income_month='2026-11',amount_usd=100,amount_cny=700,transfer_date='2026-12-01',memo='keep')]
@@ -26,7 +26,7 @@ class Handler(BaseHTTPRequestHandler):
    context_reads.append(path);one='/1/' in path;data=dict(website=site if one else {**site,'id':2,'name':'Other','next_action':'Other action'},domains=[domain] if one else [],tasks=[t for t in tasks if t['status']!='已完成'] if one else [])
   elif path.startswith('extension-catalog?kind='):
    kind=path.split('kind=')[1];status=500 if catalog_fail else 200;data={'domains':[domain,{**domain,'id':2,'domain':'other.test'}],'accounts':[dict(id=2,name='Cloudflare',provider='cloudflare',status='正常')],'resources':[],'adsense':[dict(id=3,name='AdSense main',currency='USD',status='正常')]}[kind]
-  elif path.startswith('prompts?'):data=dict(items=[dict(id=10,title='原文测试',category_name='技术',excerpt='第二页',is_favorite=0)] if 'page=2' in path else [{k:v for k,v in prompts[0].items() if k!='content'}],total=21,page=2 if 'page=2' in path else 1,page_size=20)
+  elif path.startswith('prompts?'):prompt_reads.append(path);data=dict(items=[dict(id=10,title='原文测试',category_name='技术',excerpt='第二页',is_favorite=0)] if 'page=2' in path else [{k:v for k,v in prompts[0].items() if k!='content'}],total=21,page=2 if 'page=2' in path else 1,page_size=20)
   elif path=='prompts/10':data=dict(id=10,title='原文测试',content='page two raw')
   elif path=='prompts/9':
    if self.command=='PATCH':prompts[0].update(body);requests.append((self.command,path,body))
@@ -134,6 +134,11 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   suggestion=panel.get_by_role('button',name='使用当前网站',exact=True)
   if visible:expect(suggestion).to_be_visible()
   else:expect(suggestion).to_have_count(0)
+ # Selecting the suggested site must keep the active tool and its per-site draft.
+ panel.get_by_role('button',name='使用当前网站',exact=True).click()
+ expect(panel.get_by_label('目标网站')).to_have_value('2')
+ expect(panel.get_by_role('button',name='维护地址',exact=True)).to_have_attribute('aria-pressed','true')
+ panel.get_by_label('目标网站').select_option('1')
  source_page.close()
  # Renewal requires recognition before a precise one-field update.
  panel.get_by_role('button',name='域名续费',exact=True).click();renew=panel.get_by_role('region',name='域名续费资料');renew.get_by_label('续费页面内容').fill('Domain: example.test');renew.get_by_role('button',name='识别到期日',exact=True).click();expect(renew.get_by_role('alert')).to_be_visible();expect(renew.get_by_label('续费页面内容')).to_have_value('Domain: example.test');renew.get_by_label('续费页面内容').fill('Domain: example.test\nRegistration: 2026-01-01\nExpires: 2028-01-01');renew.get_by_role('button',name='识别到期日',exact=True).click();expect(renew.get_by_label('新的到期日')).to_have_value('2028-01-01');expect(renew.get_by_role('alert')).to_have_count(0);renew.get_by_role('button',name='更新到期日').click();expect(renew.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','domains/1',dict(expiry_date='2028-01-01'))
@@ -142,6 +147,8 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  # Search is explicit; preview/copy retains raw text, favorite changes only the favorite flag.
  panel.get_by_role('button',name='提示词',exact=True).click();library=panel.get_by_role('region',name='搜索已有提示词');library.get_by_role('searchbox',name='搜索提示词').fill('原文');library.get_by_role('button',name='搜索',exact=True).click();library.get_by_role('button',name=re.compile('^(运营|技术) · 原文测试$')).click();expect(library.get_by_label('提示词原文')).to_have_value(prompts[0]['content']);library.get_by_role('button',name='收藏',exact=True).click();expect(library.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','prompts/9',dict(is_favorite=True))
  library.get_by_role('button',name='复制原文').click();expect(library.get_by_role('status')).to_contain_text('已复制');panel.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw new Error('fixture clipboard denied')};return null}");library.get_by_role('button',name='复制原文').click();expect(library.get_by_role('alert')).to_contain_text('clipboard denied');expect(library.get_by_label('提示词原文')).to_have_value(prompts[0]['content'])
+ before=len(prompt_reads);library.get_by_label('只看收藏').check();expect(library.get_by_role('button',name='搜索',exact=True)).to_be_enabled();assert len(prompt_reads)==before+1 and 'favorite=1' in prompt_reads[-1]
+ library.get_by_label('只看收藏').uncheck();expect(library.get_by_role('button',name='搜索',exact=True)).to_be_enabled()
  library.get_by_role('button',name='下一页').click();expect(library.get_by_text('技术 · 原文测试',exact=True)).to_be_visible();library.get_by_role('button',name=re.compile('^(运营|技术) · 原文测试$')).click();expect(library.get_by_label('提示词原文')).to_have_value('page two raw');library.get_by_role('button',name='上一页').click();expect(library.get_by_text('运营 · 原文测试',exact=True)).to_be_visible()
  # A preview is invalidated as soon as its address changes.
  panel.get_by_role('button',name='维护地址',exact=True).click();maintenance=panel.get_by_role('region',name='维护地址',exact=True);maintenance.get_by_label('新的维护地址').fill('https://github.com/acme/demo/tree/main?token=SECRET');maintenance.get_by_role('button',name='检查并预览').click();expect(maintenance.get_by_role('button',name='确认更新')).to_be_visible();maintenance.get_by_label('新的维护地址').fill('https://github.com/acme/other');expect(maintenance.get_by_role('button',name='确认更新')).to_have_count(0);maintenance.get_by_role('button',name='检查并预览').click();maintenance.get_by_role('button',name='确认更新').click();expect(maintenance.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','websites/1',dict(github_push_url='https://github.com/acme/other.git'))
@@ -152,7 +159,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  # Current-page discoveries retain external sources instead of creating an owned website.
  worker.evaluate("chrome.storage.local.set({pendingCapture:{id:'task-source',mode:'task',title:'Reference article',text:'Check calculator accuracy',url:'https://reference.test/article'}})")
  expect(panel.get_by_role('button',name='载入收集内容')).to_be_visible();panel.get_by_role('button',name='载入收集内容').click();expect(panel.get_by_label('录入内容')).to_have_value('task');expect(panel.get_by_label('任务描述',exact=True)).to_have_value('Check calculator accuracy\n\n来源：https://reference.test/article');expect(panel.get_by_label('目标网站')).to_have_value('1')
- panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');panel.get_by_label('录入内容').select_option('metrics');panel.get_by_label('录入内容').select_option('task');expect(panel.get_by_label('任务标题',exact=True)).to_have_value('');expect(panel.get_by_label('任务描述',exact=True)).to_have_value('')
+ panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');expect(panel.get_by_label('录入内容')).to_have_value('task');panel.get_by_label('录入内容').select_option('metrics');panel.get_by_label('录入内容').select_option('task');expect(panel.get_by_label('任务标题',exact=True)).to_have_value('');expect(panel.get_by_label('任务描述',exact=True)).to_have_value('')
  panel.get_by_label('录入内容').select_option('metrics');panel.get_by_text('识别内容数量',exact=True).click();panel.get_by_label('明确的统计字段').fill('公开页面总量: 124\n文章数量: 30\n计算器数量: 18');panel.get_by_role('button',name='识别统计文字').click();panel.get_by_role('button',name='检查后带入数量').click();expect(panel.get_by_label('页面总量',exact=True)).to_have_value('124');expect(panel.get_by_label('文章数量',exact=True)).to_have_value('30')
  # The real Chrome injection reads a published total, never table rows or All/Draft counts.
  context.route(origin+'/wp-admin/**',lambda route:route.fulfill(content_type='text/html',body='<ul class="subsubsub"><li class="all">All <span class="count">(1,500)</span></li><li class="publish">Published <span class="count">(1,230)</span></li><li class="draft">Draft <span class="count">(270)</span></li></ul><table><tr><td>One row</td></tr><tr><td>Two rows</td></tr></table>'))
@@ -176,13 +183,24 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   worker.evaluate("chrome.storage.local.remove('cache')")
   panel.get_by_role('button',name=nav,exact=True).click();section=panel.get_by_role('region',name=region,exact=True);expect(section.get_by_role('alert')).to_be_visible();
   if nav=='月收入':section.get_by_text('从月度报表识别',exact=True).click()
-  section.get_by_label(label,exact=True).fill(value);panel.get_by_role('button',name='快捷录入',exact=True).click();panel.get_by_role('button',name=nav,exact=True).click();
+  section.get_by_label(label,exact=True).fill(value);panel.keyboard.press('Escape');expect(section.get_by_role('alert')).to_have_count(0);panel.get_by_role('button',name='快捷录入',exact=True).click();panel.get_by_role('button',name=nav,exact=True).click();
   if nav=='月收入':section.get_by_text('从月度报表识别',exact=True).click()
   expect(section.get_by_label(label,exact=True)).to_have_value(value)
+  if nav in ['维护地址','月收入']:
+   catalog_fail=False;section.get_by_role('button',name='重试读取维护资料' if nav=='维护地址' else '重试读取收入资料',exact=True).click();expect(section.get_by_role('alert')).to_have_count(0);expect(section.get_by_label(label,exact=True)).to_have_value(value);catalog_fail=True
  catalog_fail=False
  panel.get_by_role('button',name='当前网站',exact=True).click();panel.get_by_label('目标网站').select_option('1')
  for name,kind in [('登记工作','work'),('添加任务','task'),('添加想法','note')]:
   card.get_by_role('button',name=name,exact=True).click();expect(panel.get_by_label('录入内容')).to_have_value(kind);panel.get_by_role('button',name='当前网站',exact=True).click()
  card.get_by_role('button',name='更新 GSC',exact=True).click();expect(panel.get_by_role('button',name='GSC 采集',exact=True)).to_have_attribute('aria-pressed','true')
+ # Local draft write failures must be visible while the current input remains intact.
+ panel.get_by_role('button',name='快捷录入',exact=True).click();panel.get_by_label('录入内容').select_option('metrics')
+ panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage.bind(chrome.runtime);chrome.runtime.sendMessage=message=>message.type==='DRAFT'?Promise.resolve({ok:false,error:'fixture draft write failed'}):window.realSend(message)}")
+ panel.get_by_label('页面总量',exact=True).fill('88');expect(panel.get_by_role('alert')).to_contain_text('本机草稿保存失败');expect(panel.get_by_label('页面总量',exact=True)).to_have_value('88')
+ panel.evaluate('chrome.runtime.sendMessage=window.realSend');panel.get_by_label('页面总量',exact=True).fill('89')
+ # Logout explicitly clears drafts; cancel keeps both the session and all in-progress fields.
+ panel.once('dialog',lambda dialog:dialog.dismiss());panel.get_by_role('contentinfo').get_by_role('button',name='退出',exact=True).click();expect(panel.get_by_label('页面总量',exact=True)).to_have_value('89')
+ panel.once('dialog',lambda dialog:dialog.accept());panel.get_by_role('contentinfo').get_by_role('button',name='退出',exact=True).click();expect(panel.get_by_role('button',name='登录并连接',exact=True)).to_be_visible()
+ assert worker.evaluate("async()=>{const state=await chrome.storage.local.get(['connection','draft','toolDrafts','pendingCapture']);return Object.keys(state).length===0}")
  context.close()
 http.shutdown();print('Workbench UI passed: cached context, isolated site/task drafts, stale baselines, failures, renewal, raw prompt copy/favorite, resources, income preservation, page discovery, real WordPress injection, preview isolation, 320px layout')

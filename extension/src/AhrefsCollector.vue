@@ -1,7 +1,7 @@
 <template>
  <section class="ahrefs-collector" aria-label="Ahrefs 指标">
   <div class="field-heading"><span class="field-meta">{{ busy?'正在读取…':'已加载项目' }}</span><IconButton icon="read" label="读取 Ahrefs 当前页" @click="capture" :disabled="busy" /></div>
-  <p v-if="error" role="alert" class="error">{{ error }}</p>
+  <ErrorNotice v-model="error"><span v-if="rows.length">（上次预览已保留）</span></ErrorNotice>
   <template v-if="rows.length">
    <div class="scroll ahrefs-preview" tabindex="0" role="region" aria-label="Ahrefs 预览"><table><thead><tr><th>域名</th><th>DR</th><th>引用域</th><th>自然流量</th><th>关键词</th></tr></thead><tbody><tr v-for="row in rows" :key="row.domain"><td><span class="url domain-name" :title="row.domain">{{ row.domain }}</span><small>{{ reasonLabel(row.reason) }}</small><small v-if="row.reason==='interval'">{{ formatDate(row.next_update_at) }}</small></td><td>{{ row.metrics.dr }}</td><td>{{ row.metrics.referring_domains }}</td><td>{{ row.metrics.organic_traffic }}</td><td><template v-if="row.latest&&row.latest.organic_keywords!==row.metrics.organic_keywords">{{ row.latest.organic_keywords }} → </template>{{ row.metrics.organic_keywords }}</td></tr></tbody></table></div>
    <button type="button" class="primary" @click="save" :disabled="busy||!eligible.length"><ActionIcon name="save" />确认保存 {{ eligible.length }} 个域名</button>
@@ -11,6 +11,7 @@
  </section>
 </template>
 <script setup lang="ts">
+import ErrorNotice from './components/ErrorNotice.vue'
 import ActionIcon from './components/ActionIcon.vue'
 import IconButton from './components/IconButton.vue'
 import { computed,ref } from 'vue'
@@ -25,19 +26,18 @@ const reasonLabel=(reason:string)=>({new:'首次记录',changed:'可更新',unch
 const formatDate=(value:string)=>value?new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'short'}).format(new Date(value)):''
 async function run(action:()=>Promise<void>){if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await action()}catch(cause){error.value=(cause as Error).message}finally{busy.value=false;emit('busy',false)}}
 const capture=()=>run(async()=>{
- rows.value=[];skipped.value=[]
  // Request from the sidebar click, before a runtime message loses its user gesture.
  if(!await chrome.permissions.request({origins:['https://app.ahrefs.com/*']}))throw new Error('未允许读取 Ahrefs，请再次点击读取并允许访问 app.ahrefs.com。')
- const page=await rpc({type:'CAPTURE_AHREFS'});skipped.value=page.skipped||[]
- if(!page.items?.length){error.value='未找到已加载的核心指标，请先在 Ahrefs 页面滚动查看项目，再重新读取。';return}
+ const page=await rpc({type:'CAPTURE_AHREFS'}),nextSkipped=[...(page.skipped||[])]
+ if(!page.items?.length)throw new Error('未找到已加载的核心指标，请在 Ahrefs 页面滚动查看项目后重新读取')
  const domains=await rpc({type:'CATALOG',kind:'domains'}),items:AhrefsItem[]=[],seen=new Set<number>()
  for(const row of page.items){const domain=matchAhrefsDomain(domains,row.domain)
-  if(!domain||seen.has(domain.id)){skipped.value.push({domain:row.domain,reason:domain?'匹配到重复域名':'未匹配域名资产'});continue}
+  if(!domain||seen.has(domain.id)){nextSkipped.push({domain:row.domain,reason:domain?'匹配到重复域名':'未匹配域名资产'});continue}
   seen.add(domain.id);items.push({...row,domain_id:domain.id,domain:domain.domain.toLowerCase().replace(/\.$/,'')})
  }
- if(!items.length)return
+ if(!items.length){rows.value=[];skipped.value=nextSkipped;return}
  const statuses=await rpc({type:'AHREFS_PREVIEW',items})
- rows.value=items.map(item=>({...item,...statuses.find((row:any)=>row.domain_id===item.domain_id)}))
+ skipped.value=nextSkipped;rows.value=items.map(item=>({...item,...statuses.find((row:any)=>row.domain_id===item.domain_id)}))
 })
 const save=()=>run(async()=>{
  const items=eligible.value.map(({domain_id,domain,metrics,captured_at})=>({domain_id,domain,metrics,captured_at}))

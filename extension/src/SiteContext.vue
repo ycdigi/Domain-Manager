@@ -1,6 +1,6 @@
 <template>
  <section aria-label="当前网站工作台">
-  <p v-if="error" role="alert" class="error">{{ error }}</p><InlineNotice v-model="notice" />
+  <ErrorNotice v-model="error" /><InlineNotice v-model="notice" />
   <template v-if="websiteId&&context">
    <div class="context-card"><div class="inline"><h1>{{ context.website.name }}</h1><IconButton icon="refresh" label="刷新本站" @click="load(true)" :disabled="busy" /></div>
     <div class="context-meta">{{ context.website.stage }} · {{ context.tasks.length }} 项待办</div>
@@ -15,10 +15,11 @@
    <h2>本站待办</h2><p v-if="!context.tasks.length" class="hint">没有未完成任务。</p>
    <form v-if="editableTasks.length" aria-label="更新已有任务" @submit.prevent="saveTask"><fieldset :disabled="busy"><label for="existing-task">选择已有任务</label><select id="existing-task" name="task_id" v-model="draft.task_id" @change="selectTask"><option value="">请选择任务</option><option v-for="task in editableTasks" :key="task.id" :value="String(task.id)">{{ task.title }} · {{ task.status }}</option></select><template v-if="draft.task_id"><label for="task-status">任务状态</label><select id="task-status" name="status" v-model="draft.status"><option v-for="status in ['待做','处理中','已完成','待跟进']" :key="status">{{ status }}</option></select><label for="completion-summary">完成摘要</label><textarea id="completion-summary" name="completion_summary" v-model="draft.completion_summary" maxlength="5000" rows="3" /><label for="result-url">结果链接</label><input id="result-url" name="result_url" v-model.trim="draft.result_url" type="url" /><button class="primary" type="submit"><ActionIcon name="save" />更新任务</button></template></fieldset></form>
    <p v-for="task in reviewTasks" :key="task.id" class="hint">复查：{{ task.title }} · {{ task.due_at || '未定日期' }} · <a :href="workspaceUrl" target="_blank" rel="noopener noreferrer">前往工作区<ActionIcon name="external" /></a></p>
-  </template><p v-else-if="websiteId" class="hint">{{ busy?'正在读取本站资料…':'本站资料未加载。' }} <IconButton v-if="!busy" icon="refresh" label="重试" @click="load(true)" /></p>
+  </template><p v-else-if="websiteId" class="hint">{{ busy?'正在读取本站资料…':'本站资料未加载。' }} <IconButton v-if="!busy" icon="refresh" label="重试" @click="load(true)" /></p><p v-else class="hint">请选择目标网站</p>
  </section>
 </template>
 <script setup lang="ts">
+import ErrorNotice from './components/ErrorNotice.vue'
 import ActionIcon from './components/ActionIcon.vue'
 import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'

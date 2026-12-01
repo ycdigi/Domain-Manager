@@ -2,7 +2,7 @@
 .markdown-tool>:not(.md-content) {flex:none;}
 body:has(.markdown-main) {height:100dvh;display:flex;flex-direction:column;}
 body:has(.markdown-main)>#app {flex:1;min-block-size:0;}
-.markdown-main {flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;}
+.markdown-main {flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;}
 .markdown-main>nav {flex:none;}
 .md-toolbar {display:flex;align-items:center;gap:4px;}
 .md-views {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:1;min-width:0;}
@@ -10,17 +10,17 @@ body:has(.markdown-main)>#app {flex:1;min-block-size:0;}
 .md-views button[aria-pressed="true"] {color:var(--accent);background:#eaf1fa;border-color:#d6e3f5;}
 .md-actions {display:flex;gap:0;align-items:center;}
 .md-status {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;}
-.md-content {flex:1;min-height:160px;display:flex;flex-direction:column;overflow:auto;}
+.md-content {flex:1;min-height:160px;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;}
 .md-file {display:none;}
 #markdown-source,#markdown-html {flex:1;min-height:160px;resize:none;font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2;}
-.md-document {flex:1;min-height:160px;padding:12px;background:white;border:1px solid var(--line);border-radius:6px;overflow:auto;line-height:1.75;}
+.md-document {flex:1;min-height:160px;padding:12px;background:white;border:1px solid var(--line);border-radius:6px;overflow:auto;overscroll-behavior:contain;line-height:1.75;}
 .md-document h1 {font-size:23px;margin-block:0 16px;line-height:1.4;}
 .md-document h2 {font-size:19px;margin-block:20px 10px;line-height:1.4;}
 .md-document h3 {font-size:16px;margin-block:16px 8px;}
 .md-document h4,.md-document h5,.md-document h6 {font-size:14px;margin-block:12px 8px;}
 .md-document p {margin-block:10px;}
 .md-document img {max-width:100%;height:auto;}
-.md-document pre {overflow:auto;white-space:pre-wrap;}
+.md-document pre {overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;}
 .md-document blockquote {margin-inline:0;padding-inline-start:12px;border-left:3px solid var(--line);color:var(--secondary);}
 .md-document ul,.md-document ol {padding-inline-start:24px;}
 .md-document table {table-layout:auto;font-size:13px;}

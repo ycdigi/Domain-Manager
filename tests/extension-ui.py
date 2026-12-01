@@ -55,14 +55,38 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  gsc.set_content(fixture(True));gsc.add_script_tag(content=reader);assert gsc.evaluate('Reader.readGscPage().gsc.summary.position')==12.4
  for bad in [fixture().replace('aria-sort="descending"','aria-sort="ascending"'),fixture().replace('第 1-10 行，共 12 行','第 11-20 行，共 12 行'),fixture().replace('<table>','<button aria-label="移除点击次数过滤条件">filter</button><table>'),fixture().replace('<table>','<div jsname="BbxQOb">Clicks > 0</div><table>')]:
   gsc.set_content(bad);gsc.add_script_tag(content=reader)
-  error=gsc.evaluate('(()=>{try{Reader.readGscPage();return null}catch(e){return e.message}})()');assert error,error
+  error=gsc.evaluate('Reader.readGscPage().error');assert error,error
  gsc.set_content(fixture());gsc.bring_to_front()
  # Invoke the same capture button without moving the active GSC tab out of the side panel's context.
  panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
  expect(panel.get_by_role('heading',name='检查后保存')).to_be_visible();expect(panel.get_by_label('目标网站')).to_have_value('1');assert not snapshots;expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_disabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
+ # A rejected reread cannot replace a valid preview or change the selected website.
+ gsc.set_content(fixture().replace('https://example.test/1"','https://example.test/0"'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
+ expect(panel.get_by_role('alert')).to_contain_text('重复 URL');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr').nth(1).locator('td').first).to_contain_text('https://example.test/1');expect(panel.get_by_label('目标网站')).to_have_value('1')
  gsc.goto(gsc_url.replace('breakdown=page','breakdown=date'));gsc.add_script_tag(content=reader);daily=gsc.evaluate('Reader.readGscPage("daily").daily');assert len(daily)==92 and daily[0]['date']=='2026-08-29' and daily[-1]['clicks']==91 and daily[0]['ctr']==2
  gsc.set_content(re.sub(r' data-string-value="[^"]*"','',daily_fixture(True)));gsc.add_script_tag(content=reader);assert len(gsc.evaluate('Reader.readGscPage("daily").daily'))==92
- gsc.set_content(daily_fixture().replace('第 1-92 行，共 92 行','第 1-92 行，共 93 行'));gsc.add_script_tag(content=reader);assert gsc.evaluate('(()=>{try{Reader.readGscPage("daily");return false}catch(e){return true}})()')
+ gsc.set_content(daily_fixture().replace('第 1-92 行，共 92 行','第 1-92 行，共 93 行'));gsc.add_script_tag(content=reader);assert gsc.evaluate('Reader.readGscPage("daily").error')
+ # Reader failures must cross the actual MV3 scripting boundary and appear as a dismissible popover.
+ panel.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)');scroll_before_error=panel.evaluate('scrollY');nav_top=panel.get_by_role('navigation',name='收集入口').evaluate('node=>node.offsetTop')
+ gsc.goto(gsc_url.replace('breakdown=page','breakdown=date')+'&page=example.test%2Fcalculator');gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
+ expect(panel.get_by_role('alert')).to_contain_text('网页筛选');expect(panel.get_by_role('alert')).to_contain_text('×')
+ panel.bring_to_front()
+ expect(panel.get_by_role('alert')).to_have_css('position','fixed')
+ assert panel.get_by_role('alert').evaluate("node=>node.matches(':popover-open')")
+ assert panel.evaluate('scrollY')==scroll_before_error
+ assert panel.get_by_role('navigation',name='收集入口').evaluate('node=>node.offsetTop')==nav_top
+ panel.set_viewport_size({'width':320,'height':900});box=panel.get_by_role('alert').bounding_box();assert box['x']>=8 and box['x']+box['width']<=312
+ panel.screenshot(path='/tmp/domain-extension-error-popover-320.png');panel.set_viewport_size({'width':430,'height':1000})
+ panel.get_by_role('button',name='关闭提示',exact=True).click();expect(panel.get_by_role('alert')).to_have_count(0)
+ expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(10)
+ expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_disabled();assert not snapshots
+ # No D1 requests are needed to report or retry a filtered report.
+ reads_before_retry=(len(list_reads),len(requests))
+ gsc.goto(gsc_url.replace('breakdown=page','breakdown=date'));gsc.set_content(daily_fixture().replace('第 1-92 行，共 92 行','第 1-92 行，共 93 行'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
+ expect(panel.get_by_role('alert')).to_contain_text('每页行数设为 100');assert reads_before_retry==(len(list_reads),len(requests));assert not snapshots
+ panel.bring_to_front();panel.keyboard.press('Escape');expect(panel.get_by_role('alert')).to_have_count(0)
+ gsc.set_content(daily_fixture().replace('<table>','<button>网页：https://example.test/calculator ×</button><table>'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
+ expect(panel.get_by_role('alert')).to_contain_text('网页筛选');assert reads_before_retry==(len(list_reads),len(requests));panel.screenshot(path='/tmp/domain-extension-gsc-filter-error.png',full_page=True)
  # A different resource/period cannot silently be combined with the captured Top 10.
  gsc.set_content(daily_fixture().replace('2026年11月28日','2026年11月29日'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
  expect(panel.get_by_role('alert')).to_contain_text('不同');expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_disabled()
@@ -99,4 +123,4 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  panel.screenshot(path='/tmp/domain-extension-panel.png',full_page=True)
  context.close()
 http.shutdown()
-print('Extension UI passed: real MV3 worker, Chinese/English Top 10 + 92 daily rows, mismatched dates/incomplete/filtered report rejection, preview before save, 20-day no-request gate, cached site list, metrics, prompt conflict/raw text, persistent drafts')
+print('Extension UI passed: real MV3 worker, Chinese/English Top 10 + 92 daily rows, mismatched dates/incomplete/filtered report rejection with actionable popover errors across real script injection, preview before save, 20-day no-request gate, cached site list, metrics, prompt conflict/raw text, persistent drafts')

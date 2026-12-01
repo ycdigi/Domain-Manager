@@ -1,11 +1,13 @@
 // Self-contained: Chrome serializes this function into an isolated page context.
 // Read only visible DOM; never consume hidden RPC responses, cookies or page scripts.
 export function readGscPage(mode:'pages'|'daily'='pages') {
+ try{
  const url=new URL(location.href)
  if(url.origin!=='https://search.google.com'||url.pathname!=='/search-console/performance/search-analytics')throw new Error('请打开 GSC 搜索结果表现报告')
  const visible=(el:Element)=>el.getClientRects().length>0&&!el.closest('[aria-hidden="true"]')
  const all=(selector:string,root:ParentNode=document)=>Array.from(root.querySelectorAll(selector)).filter(visible)
  const text=(el:Element)=>((el as HTMLElement).innerText||el.textContent||'').trim()
+ if(url.searchParams.has('page')||all('button,[role="button"]').some(el=>/^(网页|Page)\s*[:：]/i.test(text(el))))throw new Error('当前仍有网页筛选，请点击 GSC 顶部「网页」筛选右侧 × 移除，再读取整站数据')
  const allowed=new Set(['resource_id','hl','breakdown','time_granularity','num_of_months','type','metrics','authuser'])
  if(Array.from(url.searchParams.keys()).some(key=>!allowed.has(key))||url.searchParams.get('num_of_months')!=='3'||url.searchParams.has('type')&&!/^(web)$/i.test(url.searchParams.get('type')||''))throw new Error('请设置近 3 个月、Web、无过滤条件且关闭日期对比')
  const resource=url.searchParams.get('resource_id');if(!resource)throw new Error('未识别到 GSC 资源')
@@ -72,4 +74,5 @@ export function readGscPage(mode:'pages'|'daily'='pages') {
  if(dates.length<2){const months=['january','february','march','april','may','june','july','august','september','october','november','december'];for(const m of description.matchAll(/([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/g)){const month=months.findIndex(v=>v.startsWith(m[1]!.toLowerCase()));if(month>=0)dates.push(`${m[3]}-${String(month+1).padStart(2,'0')}-${m[2]!.padStart(2,'0')}`)}}
  if(dates.length<2)throw new Error('未识别实际统计起止日期，可使用侧栏粘贴补齐')
  return {pages,...(dailyMode?{daily}:{}),gsc:{property:resource,period_start:dates[0],period_end:dates[dates.length-1],preset:'3_months',search_type:'web',filters:[],sort:'clicks_desc',summary}}
+ }catch(error){return {error:error instanceof Error?error.message:'读取 GSC 失败，请在报告加载完成后重试'}}
 }

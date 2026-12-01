@@ -83,7 +83,8 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  tool.get_by_role('button',name='编辑',exact=True).click();source.fill('# 最新内容');source.fill('# 最终版本');tool.get_by_role('button',name='预览',exact=True).click();expect(tool.locator('.md-document h1')).to_have_text('最终版本')
  # A storage write failure preserves source and blocks leaving the tool until saved.
  tool.get_by_role('button',name='编辑',exact=True).click();panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='TOOL_DRAFT'&&message.value?Promise.reject(new Error('fixture storage full')):window.realSend(message)}")
- source.fill('保存失败也不能丢失');panel.get_by_role('button',name='快捷录入',exact=True).click();expect(source).to_have_value('保存失败也不能丢失');expect(tool.get_by_role('alert').last).to_contain_text('保存失败')
+ source.fill('保存失败也不能丢失');panel.get_by_role('button',name='快捷录入',exact=True).click();expect(source).to_have_value('保存失败也不能丢失');expect(panel.get_by_role('alert')).to_contain_text('保存失败')
+ panel.get_by_role('button',name='关闭提示',exact=True).click();expect(panel.get_by_role('alert')).to_have_count(0)
  panel.evaluate('()=>{chrome.runtime.sendMessage=window.realSend}');panel.get_by_role('button',name='快捷录入',exact=True).click();panel.get_by_role('button',name='Markdown',exact=True).click();expect(source).to_have_value('保存失败也不能丢失')
  # Clipboard failures and unsupported files are visible and keep all source text.
  panel.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw new Error('fixture denied')}}");expect(tool.get_by_role('button',name='复制 HTML',exact=True)).to_be_enabled();tool.get_by_role('button',name='复制 HTML',exact=True).click();expect(tool.get_by_role('alert').last).to_contain_text('复制失败')
@@ -117,7 +118,7 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  assert requests==before,(before,requests)
  assert not errors,errors
  # Explicit logout clears the local tool draft; subsequent same-user login starts empty.
- panel.get_by_role('button',name='退出',exact=True).click();expect(panel.get_by_label('密码',exact=True)).to_be_visible();stored=worker.evaluate("chrome.storage.local.get('toolDrafts')");assert not stored.get('toolDrafts')
+ panel.once('dialog',lambda dialog:dialog.accept());panel.get_by_role('button',name='退出',exact=True).click();expect(panel.get_by_label('密码',exact=True)).to_be_visible();stored=worker.evaluate("chrome.storage.local.get('toolDrafts')");assert not stored.get('toolDrafts')
  panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();panel.get_by_role('button',name='Markdown',exact=True).click();expect(source).to_have_value('')
  context.close()
  print('Markdown MV3 passed: imports, draft/permission/failure cases, Worker timeout, PDF '+str(pages)+' pages, Word .doc, 320/430/640px')

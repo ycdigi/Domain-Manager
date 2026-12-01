@@ -1,11 +1,13 @@
 <template>
- <section aria-label="搜索已有提示词"><p v-if="error" role="alert" class="error">{{ error }}</p><InlineNotice v-model="notice" />
- <form aria-label="搜索提示词" @submit.prevent="search(1)"><label for="prompt-search">搜索提示词</label><div class="inline"><input id="prompt-search" name="q" type="search" v-model="q" maxlength="1000" placeholder="标题、分类或正文" /><IconButton icon="search" label="搜索" type="submit" :disabled="busy" /><IconButton icon="refresh" label="刷新搜索结果" :description="readAt" :disabled="busy" @click="search(page,true)" /></div><div class="library-filters"><label class="check"><input type="checkbox" name="favorite" v-model="favorite" />只看收藏</label><span v-if="total!==null" class="hint">共 {{ total }} 条</span></div></form>
+ <section aria-label="搜索已有提示词"><ErrorNotice v-model="error" /><InlineNotice v-model="notice" />
+ <form aria-label="搜索提示词" @submit.prevent="search(1)"><label for="prompt-search">搜索提示词</label><div class="inline"><input id="prompt-search" name="q" type="search" v-model="q" maxlength="1000" placeholder="标题、分类或正文" /><IconButton icon="search" label="搜索" type="submit" :disabled="busy" /><IconButton icon="refresh" label="刷新搜索结果" :description="readAt" :disabled="busy" @click="search(page,true)" /></div><div class="library-filters"><label class="check"><input type="checkbox" name="favorite" v-model="favorite" :disabled="busy" @change="search(1)" />只看收藏</label><span v-if="total!==null" class="hint">共 {{ total }} 条</span></div></form>
+ <p v-if="busy" class="hint" role="status">正在读取提示词…</p><p v-else-if="total===0" class="hint">没有匹配的提示词</p>
  <article v-for="item in items" :key="item.id" class="library-item"><div class="inline"><button type="button" class="prompt-title" @click="preview(item.id)" :disabled="busy">{{ item.category_name || '未分类' }} · {{ item.title }}</button><IconButton :icon="item.is_favorite?'star-filled':'star'" :label="item.is_favorite?'取消收藏':'收藏'" :aria-pressed="Boolean(item.is_favorite)" :disabled="busy" @click="toggle(item)" /></div><p class="hint">{{ item.excerpt }}</p></article>
- <div v-if="total!==null" class="prompt-pagination"><IconButton icon="left" label="上一页" :disabled="busy||page<=1" @click="search(page-1)" /><span>{{ page }} / {{ Math.max(1,Math.ceil(total/20)) }}</span><IconButton icon="right" label="下一页" :disabled="busy||page*20>=total" @click="search(page+1)" /></div>
+ <div v-if="total!==null&&(total>20||page>1)" class="prompt-pagination"><IconButton icon="left" label="上一页" :disabled="busy||page<=1" @click="search(page-1)" /><span>{{ page }} / {{ Math.max(1,Math.ceil(total/20)) }}</span><IconButton icon="right" label="下一页" :disabled="busy||page*20>=total" @click="search(page+1)" /></div>
  <div v-if="selected" class="prompt-original"><div class="section-heading"><h3>{{ selected.title }}</h3><IconButton icon="copy" label="复制原文" @click="copy" /></div><label for="library-body">提示词原文</label><textarea id="library-body" name="content" :value="selected.content" rows="6" readonly /></div></section>
 </template>
 <script setup lang="ts">
+import ErrorNotice from './components/ErrorNotice.vue'
 import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'
 import { ref } from 'vue'
