@@ -43,6 +43,12 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True)
  assert not panel.evaluate("chrome.permissions.contains({origins:['https://app.ahrefs.com/*']})")
  panel.evaluate("()=>{window.requestedOrigins=[];chrome.permissions.request=async request=>{window.requestedOrigins.push(request.origins);return false}}")
+ page.bring_to_front();expect(panel.get_by_role('button',name='识别 Ahrefs',exact=True)).to_have_attribute('aria-disabled','true')
+ panel.evaluate("document.querySelector('[aria-label=\"更多操作\"]').click()")
+ expect(panel.get_by_role('menuitem',name='允许读取 Ahrefs',exact=True)).to_be_visible()
+ panel.get_by_role('menuitem',name='允许读取 Ahrefs',exact=True).evaluate('el=>el.click()')
+ expect(panel.get_by_role('alert')).to_contain_text('未允许读取 Ahrefs');assert not reads and not writes
+ panel.get_by_role('button',name='关闭提示',exact=True).evaluate('el=>el.click()');panel.evaluate('window.requestedOrigins=[]')
  page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()")
  expect(scope.get_by_role('alert')).to_contain_text('未允许读取 Ahrefs')
  assert panel.evaluate('window.requestedOrigins')==[['https://app.ahrefs.com/*']]

@@ -6,6 +6,8 @@ import { gscCanUpdate, gscNextUpdate, gscIntervalMs } from '../../shared/gsc'
 import { readContentCounts } from './content-reader'
 import { readGscPage } from './gsc-reader'
 
+const pageAccessMessage='当前网页尚未授权读取。请在该网页点击 Chrome 工具栏中的「网站管理助手」图标后重试，或直接粘贴内容。'
+
 // Browser API and fetch are the two external boundaries; UI messages never receive tokens.
 export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
  const store=browser.storage.local
@@ -118,7 +120,16 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    const data=result[0]?.result;if(!data)throw new Error('页面未返回内容');if(data.error)throw new Error(data.error);return data
   }
   if(message.type==='CURRENT_PAGE'){
-   const [tab]=await browser.tabs.query({active:true,currentWindow:true});return {url:tab?.url||'',title:tab?.title||''}
+   const [tab]=await browser.tabs.query({active:true,currentWindow:true});return {tabId:tab?.id||0,url:tab?.url||'',title:tab?.title||''}
+  }
+  if(message.type==='WATCH_COLLECTOR'){
+   const [tab]=await browser.tabs.query({active:true,currentWindow:true})
+   // Chrome withholds tab.url before the optional host grant; keep authorization reachable.
+   const permission=await browser.permissions.contains({origins:['https://app.ahrefs.com/*']})?{}:{permissionRequired:true}
+   if(!tab?.id||!/^https:\/\/(?:search\.google\.com\/search-console\/performance\/search-analytics|app\.ahrefs\.com\/dashboard)(?:[?#]|$)/.test(tab.url||''))return {watching:false,...permission}
+   if(tab.url.startsWith('https://app.ahrefs.com/')&&permission.permissionRequired)return {watching:false,...permission}
+   await browser.scripting.executeScript({target:{tabId:tab.id},files:['collector-watch.js']})
+   return {watching:true,...permission}
   }
   if(message.type==='GSC_STATUS'){
    if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error('请选择网站')
@@ -168,10 +179,12 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   if(message.type==='API')return api(message.path,message.method,message.body)
   if(message.type==='CAPTURE_GSC'||message.type==='CAPTURE_PAGE'||message.type==='CAPTURE_TEXT'||message.type==='CAPTURE_COUNTS'){
    const [tab]=await browser.tabs.query({active:true,currentWindow:true});if(!tab?.id)throw new Error('未找到当前标签页')
+   if(!tab.url)throw new Error(pageAccessMessage)
+   if(!/^https?:\/\//.test(tab.url))throw new Error('此页面不支持读取，请切换普通网页或直接粘贴内容')
    try{
     const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_GSC'?{args:[message.daily?'daily':'pages']}:{}),func:message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
     if(!result[0]?.result)throw new Error('页面未返回可识别内容');if(result[0].result.error)throw new Error(result[0].result.error);return result[0].result
-   }catch(error){throw new Error(error instanceof Error?error.message:'读取失败，请在目标网页再次点击扩展图标或使用右键收集')}
+   }catch(error){const detail=error instanceof Error?error.message:String(error);throw new Error(/Cannot access contents|permission to access|Missing host permission/i.test(detail)?pageAccessMessage:detail)}
   }
   throw new Error('未知操作')
  }

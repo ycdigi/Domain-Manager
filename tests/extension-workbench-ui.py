@@ -54,10 +54,11 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000})
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker');panel=context.new_page();panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
  panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();panel.get_by_label('目标网站').select_option('1')
- # Chrome supplies the product heading; the document starts with navigation and ends with logout.
+ # Chrome supplies the heading; the fixed footer exposes six actions and keeps logout in More.
  expect(panel.get_by_text('网站管理助手',exact=True)).to_have_count(0)
  assert panel.get_by_role('navigation',name='收集入口').bounding_box()['y']<=16
- expect(panel.get_by_role('contentinfo').get_by_role('button',name='退出',exact=True)).to_be_visible()
+ expect(panel.get_by_role('button',name='更多操作',exact=True)).to_be_visible()
+ expect(panel.get_by_role('menuitem',name='退出',exact=True)).to_have_count(0)
  # Check every plugin surface at sidebar widths, with domain-only options and compact navigation.
  expect(panel.get_by_label('目标网站').locator('option[value="1"]')).to_have_text('example.test')
  # An old service may have filled the 24-hour cache with full domain objects.
@@ -100,10 +101,12 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   for nav in ['当前网站','GSC 采集','快捷录入','提示词','域名续费','维护地址','月收入','Markdown']:
    panel.get_by_role('button',name=nav,exact=True).click();expect(panel.get_by_role('button',name=nav,exact=True)).to_be_enabled()
    assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth'),(width,nav)
-   missing=panel.locator('button').evaluate_all("nodes=>nodes.filter(b=>b.offsetParent!==null&&!b.closest('nav,.md-views')&&!b.classList.contains('prompt-title')&&!b.querySelector('svg')).map(b=>b.textContent.trim())");assert not missing,(nav,missing)
+   missing=panel.locator('button').evaluate_all("nodes=>nodes.filter(b=>b.offsetParent!==null&&!b.closest('nav,.md-views')&&!b.classList.contains('prompt-title')&&!b.querySelector('svg,img')).map(b=>b.textContent.trim())");assert not missing,(nav,missing)
    assert panel.get_by_role('navigation',name='收集入口').bounding_box()['height']<=84
-   footer=panel.get_by_role('contentinfo');logout=footer.get_by_role('button',name='退出',exact=True)
-   assert logout.bounding_box()['x']>=width-56,(width,nav,logout.bounding_box())
+   footer=panel.get_by_role('contentinfo');more=footer.get_by_role('button',name='更多操作',exact=True)
+   last=footer.get_by_role('button',name='识别 Ahrefs').bounding_box();assert 7.9<=more.bounding_box()['x']-last['x']-last['width']<=8.1,(width,nav,more.bounding_box())
+   assert footer.bounding_box()['y']+footer.bounding_box()['height']<=900
+   expect(footer.locator('.quick-action')).to_have_count(6)
    assert footer.bounding_box()['y']>=panel.locator('main').bounding_box()['y']+panel.locator('main').bounding_box()['height']-1
    if width==430:
     panel.evaluate('window.scrollTo(0,0)');captures.append((nav,Image.open(io.BytesIO(panel.screenshot())).convert('RGB')))
@@ -199,8 +202,8 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  panel.get_by_label('页面总量',exact=True).fill('88');expect(panel.get_by_role('alert')).to_contain_text('本机草稿保存失败');expect(panel.get_by_label('页面总量',exact=True)).to_have_value('88')
  panel.evaluate('chrome.runtime.sendMessage=window.realSend');panel.get_by_label('页面总量',exact=True).fill('89')
  # Logout explicitly clears drafts; cancel keeps both the session and all in-progress fields.
- panel.once('dialog',lambda dialog:dialog.dismiss());panel.get_by_role('contentinfo').get_by_role('button',name='退出',exact=True).click();expect(panel.get_by_label('页面总量',exact=True)).to_have_value('89')
- panel.once('dialog',lambda dialog:dialog.accept());panel.get_by_role('contentinfo').get_by_role('button',name='退出',exact=True).click();expect(panel.get_by_role('button',name='登录并连接',exact=True)).to_be_visible()
+ panel.get_by_role('button',name='更多操作',exact=True).click();panel.once('dialog',lambda dialog:dialog.dismiss());panel.get_by_role('menuitem',name='退出',exact=True).click();expect(panel.get_by_label('页面总量',exact=True)).to_have_value('89')
+ panel.get_by_role('button',name='更多操作',exact=True).click();panel.once('dialog',lambda dialog:dialog.accept());panel.get_by_role('menuitem',name='退出',exact=True).click();expect(panel.get_by_role('button',name='登录并连接',exact=True)).to_be_visible()
  assert worker.evaluate("async()=>{const state=await chrome.storage.local.get(['connection','draft','toolDrafts','pendingCapture']);return Object.keys(state).length===0}")
  context.close()
 http.shutdown();print('Workbench UI passed: cached context, isolated site/task drafts, stale baselines, failures, renewal, raw prompt copy/favorite, resources, income preservation, page discovery, real WordPress injection, preview isolation, 320px layout')

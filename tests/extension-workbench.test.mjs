@@ -233,3 +233,34 @@ test('toolbar opens the side panel without replacing pending content unless text
  contextClicked({menuItemId:'dm-quick',pageUrl:'https://example.test/whole-page'},{windowId:3,title:'Whole page'});await new Promise(resolve=>setImmediate(resolve))
  assert.equal(t.state.pendingCapture.url,'https://example.test/whole-page');assert.equal(t.state.pendingCapture.text,'');assert.equal(opened.length,6)
 })
+
+test('collector watching injects only on supported granted report hosts and never calls the service',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),injected=[]
+ let url='https://example.test/article',allowed=false
+ t.browser.tabs.query=async()=>[{id:9,url}]
+ t.browser.permissions={contains:async()=>allowed}
+ t.browser.scripting={executeScript:async options=>{injected.push(options);return []}}
+ const bridge=createBridge(t.browser,t.fetcher)
+ assert.deepEqual(await bridge({type:'WATCH_COLLECTOR'}),{watching:false,permissionRequired:true})
+ url=undefined;assert.deepEqual(await bridge({type:'WATCH_COLLECTOR'}),{watching:false,permissionRequired:true})
+ url='https://app.ahrefs.com/dashboard?tab=overview'
+ assert.deepEqual(await bridge({type:'WATCH_COLLECTOR'}),{watching:false,permissionRequired:true});assert.equal(injected.length,0)
+ allowed=true;assert.deepEqual(await bridge({type:'WATCH_COLLECTOR'}),{watching:true})
+ url='https://search.google.com/search-console/performance/search-analytics?breakdown=date'
+ assert.deepEqual(await bridge({type:'WATCH_COLLECTOR'}),{watching:true})
+ for(const invalid of ['https://app.ahrefs.com/site-explorer/overview','https://app.ahrefs.com/dashboard-evil','https://search.google.com.evil.test/search-console/performance/search-analytics']){url=invalid;assert.deepEqual(await bridge({type:'WATCH_COLLECTOR'}),{watching:false})}
+ assert.equal(injected.length,2);assert.deepEqual(injected[0],{target:{tabId:9},files:['collector-watch.js']});assert.equal(t.reads.length,0)
+})
+
+test('all page readers explain missing host grants without changing drafts or calling D1',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ t.state.draft={tab:'renewal',raw:'keep my content'}
+ t.browser.scripting={executeScript:async()=>{throw new Error('Cannot access contents of the page. Extension manifest must request permission to access the respective host.')}}
+ const bridge=createBridge(t.browser,t.fetcher)
+ for(const type of ['CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_COUNTS','CAPTURE_GSC'])await assert.rejects(bridge({type}),/当前网页尚未授权.*工具栏/)
+ t.browser.tabs.query=async()=>[{id:1}]
+ await assert.rejects(bridge({type:'CAPTURE_TEXT'}),/尚未授权/)
+ t.browser.tabs.query=async()=>[{id:1,url:'chrome://extensions/'}]
+ await assert.rejects(bridge({type:'CAPTURE_PAGE'}),/此页面不支持读取/)
+ assert.deepEqual(t.state.draft,{tab:'renewal',raw:'keep my content'});assert.equal(t.reads.length,0)
+})
