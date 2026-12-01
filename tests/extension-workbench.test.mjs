@@ -385,3 +385,26 @@ test('URL bindings reuse owner-scoped local storage and never query D1',async()=
  await assert.rejects(bridge({type:'TOOL_DRAFT',key:'bindings:global',value:{version:1,rules:[]},owner:'owner-b'}),/工作区已切换/)
  assert.equal(t.reads.length,0)
 })
+
+
+test('collection lookups can use local catalogs and receipts without contacting D1',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
+ assert.deepEqual(await bridge({type:'CATALOG',kind:'domains',localOnly:true}),[])
+ const item={domain_id:7,domain:'example.test',metrics:{dr:3,referring_domains:389,organic_traffic:404,organic_keywords:28,health_score:null,crawl_status:null},captured_at:new Date().toISOString()}
+ const [preview]=await bridge({type:'AHREFS_PREVIEW',items:[item],localOnly:true})
+ assert.equal(preview.reason,'unverified');assert.equal((await bridge({type:'AHREFS_PREVIEW',items:[item]}))[0].reason,'unverified');assert.equal(t.reads.length,0)
+ t.state.cache={'catalog:domains':{origin:'https://example.test',saved_at:0,value:[{id:7,domain:'example.test'}]}}
+ assert.equal((await bridge({type:'CATALOG',kind:'domains',localOnly:true}))[0].id,7);assert.equal(t.reads.length,0)
+ delete t.state.cache;t.state.ahrefsReceipts={7:{domain:'example.test',latest:{saved_at:new Date().toISOString(),organic_keywords:28}}}
+ assert.equal((await bridge({type:'CATALOG',kind:'domains',localOnly:true}))[0].domain,'example.test');assert.equal((await bridge({type:'AHREFS_PREVIEW',items:[item],localOnly:true}))[0].reason,'unchanged');assert.equal(t.reads.length,0)
+})
+
+
+test('collector content revisions ignore timestamps and change only with report data',async()=>{
+ const {collectorRevision}=await server.ssrLoadModule('/extension/src/collector-revision.ts')
+ const first={items:[{domain:'example.test',metrics:{organic_keywords:28},captured_at:'first'}],captured_at:'first',skipped:[]}
+ const later={...first,captured_at:'later',items:[{...first.items[0],captured_at:'later'}]}
+ assert.equal(collectorRevision('ahrefs',first),collectorRevision('ahrefs',later))
+ assert.notEqual(collectorRevision('ahrefs',first),collectorRevision('ahrefs',{...later,items:[{...later.items[0],metrics:{organic_keywords:29}}]}))
+ assert.notEqual(collectorRevision('gsc',{pages:[{clicks:1}]}),collectorRevision('gsc',{pages:[{clicks:2}]}))
+})

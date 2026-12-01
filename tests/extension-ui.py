@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  # A rejected reread cannot replace a valid preview or change the selected website.
  gsc.set_content(fixture().replace('https://example.test/1"','https://example.test/0"'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
  expect(panel.get_by_role('alert')).to_contain_text('重复 URL');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr').nth(1).locator('td').first).to_contain_text('https://example.test/1');expect(panel.get_by_label('目标网站')).to_have_value('1')
- gsc.goto(gsc_url.replace('breakdown=page','breakdown=date'));gsc.add_script_tag(content=reader);daily=gsc.evaluate('Reader.readGscPage("daily").daily');assert len(daily)==92 and daily[0]['date']=='2026-08-29' and daily[-1]['clicks']==91 and daily[0]['ctr']==2
+ gsc.goto(gsc_url.replace('breakdown=page','breakdown=date'));gsc.add_script_tag(content=reader);daily=gsc.evaluate('Reader.readGscPage("daily").daily');assert len(daily)==92 and daily[0]['date']=='2026-08-29' and daily[-1]['clicks']==91 and daily[0]['ctr']==2;expect(panel.get_by_text('92 天',exact=True)).to_be_visible()
  gsc.set_content(re.sub(r' data-string-value="[^"]*"','',daily_fixture(True)));gsc.add_script_tag(content=reader);assert len(gsc.evaluate('Reader.readGscPage("daily").daily'))==92
  gsc.set_content(daily_fixture().replace('第 1-92 行，共 92 行','第 1-92 行，共 93 行'));gsc.add_script_tag(content=reader);assert gsc.evaluate('Reader.readGscPage("daily").error')
  # Reader failures must cross the actual MV3 scripting boundary and appear as a dismissible popover.
@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  panel.screenshot(path='/tmp/domain-extension-error-popover-320.png');panel.set_viewport_size({'width':430,'height':1000})
  panel.get_by_role('button',name='关闭提示',exact=True).click();expect(panel.get_by_role('alert')).to_have_count(0)
  expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(10)
- expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0);assert not snapshots
+ expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_visible();expect(panel.get_by_text('92 天',exact=True)).to_be_visible();assert not snapshots
  # No D1 requests are needed to report or retry a filtered report.
  reads_before_retry=(len(list_reads),len(requests))
  gsc.goto(gsc_url.replace('breakdown=page','breakdown=date'));gsc.set_content(daily_fixture().replace('第 1-92 行，共 92 行','第 1-92 行，共 93 行'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  expect(panel.get_by_role('alert')).to_contain_text('网页筛选');assert reads_before_retry==(len(list_reads),len(requests));panel.screenshot(path='/tmp/domain-extension-gsc-filter-error.png',full_page=True)
  # A different resource/period cannot silently be combined with the captured Top 10.
  gsc.set_content(daily_fixture().replace('2026年11月28日','2026年11月29日'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
- expect(panel.get_by_role('alert')).to_contain_text('不同');expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0)
+ expect(panel.get_by_role('alert')).to_contain_text('不同');expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_visible();expect(panel.locator('.gsc-preview-heading')).to_contain_text('2026-11-28');expect(panel.get_by_text('92 天',exact=True)).to_be_visible()
  gsc.set_content(daily_fixture());gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
  panel.get_by_text('检查整站每日数据',exact=True).click();panel.set_viewport_size({'width':320,'height':900})
  daily_table=panel.get_by_role('region',name='GSC 整站每日数据预览',exact=True);expect(daily_table).to_be_visible();daily_table.focus();expect(daily_table).to_be_focused()
@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
  panel.set_viewport_size({'width':430,'height':1000})
  expect(panel.get_by_text('92 天',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_enabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
- panel.get_by_role('button',name='确认保存 GSC 记录',exact=True).click();expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();assert len(snapshots)==1 and len(snapshots[0]['gsc']['daily'])==92
+ panel.get_by_role('button',name='确认保存 GSC 记录',exact=True).click();expect(panel.get_by_role('status')).to_contain_text('GSC 已保存');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();assert len(snapshots)==1 and len(snapshots[0]['gsc']['daily'])==92
  request_count=len(requests)
  rejection=panel.evaluate("async()=>chrome.runtime.sendMessage({type:'API',path:'/api/websites/1/top-pages',method:'POST',body:{gsc:{}}})")
  assert not rejection['ok'] and '20 天' in rejection['error'];assert len(requests)==request_count

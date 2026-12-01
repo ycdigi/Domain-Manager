@@ -109,9 +109,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
     await store.set({ahrefsReceipts:values});Object.assign(receipts,values)
    })
    if(message.type==='AHREFS_PREVIEW'){
-    const needed=items.filter(item=>{const entry=receipt(item);return !entry||ahrefsDecision(entry.latest,item.metrics.organic_keywords).eligible&&Date.now()-entry.checked_at>=86400000})
-    if(needed.length)await remember(await api('/api/domain-seo?ids='+needed.map(item=>item.domain_id).join(',')))
-    return items.map(item=>({domain_id:item.domain_id,domain:item.domain,latest:receipt(item)?.latest||null,...ahrefsDecision(receipt(item)?.latest,item.metrics.organic_keywords)}))
+    return items.map(item=>({domain_id:item.domain_id,domain:item.domain,latest:receipt(item)?.latest||null,...(receipt(item)?ahrefsDecision(receipt(item)?.latest,item.metrics.organic_keywords):{reason:'unverified',eligible:true})}))
    }
    const pending=items.filter(item=>ahrefsDecision(receipt(item)?.latest,item.metrics.organic_keywords).eligible)
    const skipped=items.filter(item=>!pending.includes(item)).map(item=>({domain_id:item.domain_id,domain:item.domain,latest:receipt(item)?.latest,...ahrefsDecision(receipt(item)?.latest,item.metrics.organic_keywords)}))
@@ -126,7 +124,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    try{result=await browser.scripting.executeScript({target:{tabId:tab.id},func:readAhrefsPage})}
    catch(error){const message=error instanceof Error?error.message:String(error);if(/Cannot access contents|permission to access|Missing host permission/i.test(message))throw new Error('Ahrefs 页面访问权限已失效，请再次点击读取并允许访问 app.ahrefs.com。');throw error}
    await verifyPage(message,tab)
-   const data=result[0]?.result;if(!data)throw new Error('页面未返回内容');if(data.error)throw new Error(data.error);return data
+   const data=result[0]?.result;if(!data)throw new Error('页面未返回内容');if(data.error)throw new Error(data.error);return {...data,tab_id:tab.id}
   }
   if(message.type==='CURRENT_PAGE'){
    const [tab]=await activeTab(message);return {windowId:tab?.windowId??message.windowId??0,tabId:tab?.id||0,url:tab?.url||'',title:tab?.title||''}
@@ -173,6 +171,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   }
   if(message.type==='CATALOG'){
    if(!['domains','accounts','adsense','resources'].includes(message.kind))throw new Error('资料类型无效')
+   if(message.localOnly){const local=await state();if(!local.connection?.token)throw new Error('请先登录');const entry=local.cache?.[`catalog:${message.kind}`];return entry?.origin===local.connection.origin?entry.value:message.kind==='domains'?Object.entries(local.ahrefsReceipts||{}).map(([id,receipt]:[string,any])=>({id:Number(id),domain:receipt.domain})):[]}
    return cached(`catalog:${message.kind}`,86400000,Boolean(message.force),()=>api(`/api/extension-catalog?kind=${message.kind}`))
   }
   if(message.type==='PROMPTS'){

@@ -167,7 +167,7 @@ def stale_capture(p):
   visit(page);expect(picker(panel)).to_have_value('1');expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible()
   panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;window.pauseCapture=true;chrome.runtime.sendMessage=async message=>{if(message.type==='CAPTURE_GSC'&&window.pauseCapture){window.pauseCapture=false;await new Promise(resolve=>window.releaseCapture=resolve)}return window.realSend(message)}}")
   panel.get_by_role('button',name='读取当前 GSC 页面').evaluate('el=>el.click()');expect(picker(panel)).to_be_disabled();visit(page,'second.test');expect(picker(panel)).to_have_value('1')
-  panel.evaluate('window.releaseCapture()');expect(panel.get_by_role('alert')).to_contain_text('页面已变化');expect(picker(panel)).to_have_value('2');expect(panel.get_by_role('region',name='GSC 网页预览')).to_have_count(0)
+  panel.evaluate('window.releaseCapture()');expect(panel.get_by_role('alert')).to_contain_text('页面已变化');expect(picker(panel)).to_have_value('2');expect(panel.get_by_role('region',name='GSC 网页预览')).to_contain_text('second.test')
   panel.keyboard.press('Escape');visit(page);expect(picker(panel)).to_have_value('1');expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible();assert not writes
 
 def windows(p):
@@ -228,7 +228,7 @@ def legacy_gsc(p):
   visit(page);expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible()
   visit(page,'second.test');expect(picker(panel)).to_have_value('2')
   worker.evaluate("async()=>{const {draft}=await chrome.storage.local.get('draft');draft.gsc=draft.gscDrafts['1'].gsc;draft.dailyDraft=null;delete draft.version;delete draft.gscDrafts;await chrome.storage.local.set({draft})}")
-  panel.reload();expect(picker(panel)).to_have_value('2');expect(panel.get_by_role('region',name='GSC 网页预览')).to_have_count(0);picker(panel).select_option('1');expect(panel.get_by_role('region',name='GSC 网页预览')).to_contain_text('example.test');assert not writes
+  panel.reload();expect(picker(panel)).to_have_value('2');expect(panel.get_by_role('region',name='GSC 网页预览')).to_contain_text('second.test');picker(panel).select_option('1');expect(panel.get_by_role('region',name='GSC 网页预览')).to_contain_text('example.test');assert not writes
   worker.evaluate("async()=>{const {draft}=await chrome.storage.local.get('draft');draft.manual.property='https://second.test/';draft.manual.raw='https://second.test/ 20 2';delete draft.version;delete draft.gscDrafts;await chrome.storage.local.set({draft})}");panel.reload();expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible();picker(panel).select_option('2');panel.get_by_text('粘贴补齐',exact=True).click();expect(panel.get_by_label('网页榜单（URL、展示、点击）',exact=True)).to_have_value('https://second.test/ 20 2')
 
 def workbench_shortcut_failure(p):
@@ -325,7 +325,7 @@ def gsc_prepare_clipped_options(p):
 
 def gsc_prepare_pages(p):
  with fixture(p) as (context,worker,panel,page):
-  visit(page);interactive_gsc(page);page.evaluate("window.reportMode='date';window.pageSize='100';window.renderReport()")
+  visit(page,mode='date');interactive_gsc(page);page.evaluate("window.reportMode='date';window.pageSize='100';window.renderReport()")
   expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
   page.evaluate("""()=>{const render=window.renderReport;window.renderReport=()=>{render();if(window.reportMode==='page'){document.querySelector('th[data-label="CLICKS"]').setAttribute('aria-sort','ascending');document.querySelector('[aria-label="Previous page"]').disabled=false}};document.addEventListener('click',e=>{if(e.target.matches('[aria-label="Previous page"]')){window.prepClicks.push('first');e.target.disabled=true}if(e.target.matches('th[data-label="CLICKS"]')){window.prepClicks.push('sort');e.target.setAttribute('aria-sort','descending')}})}""")
   panel.get_by_role('button',name='读取网页 Top10',exact=True).evaluate('el=>el.click()');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2);expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_enabled();assert page.evaluate('window.prepClicks')==['tab','first','sort'];assert not writes
@@ -370,8 +370,8 @@ def url_bindings(p):
   page.goto('https://www.perplexity.ai/search/one');page.bring_to_front();expect_tool(panel,'Markdown')
   navigate(panel,'当前网站',preserve_page=True);expect_tool(panel,'当前网站');page.evaluate("document.body.innerHTML='<p>Changed</p>'");expect_tool(panel,'当前网站')
   page.goto('https://www.perplexity.ai/search/two');page.bring_to_front();expect_tool(panel,'Markdown')
-  visit(page);expect_tool(panel,'GSC 采集');expect(panel.get_by_text('检查后保存',exact=True)).to_have_count(0)
-  page.goto('https://app.ahrefs.com/dashboard');page.bring_to_front();expect(panel.get_by_label('录入内容',exact=True)).to_have_value('ahrefs');assert panel.evaluate('window.captures')==0
+  visit(page);expect_tool(panel,'GSC 采集');expect(panel.get_by_text('检查后保存',exact=True)).to_be_visible()
+  page.goto('https://app.ahrefs.com/dashboard');page.bring_to_front();expect(panel.get_by_label('录入内容',exact=True)).to_have_value('ahrefs');expect(panel.get_by_role('region',name='Ahrefs 指标').locator('tbody tr')).to_have_count(1);assert panel.evaluate('window.captures')>=2
   navigate(panel,'快捷录入',preserve_page=True);panel.get_by_label('录入内容',exact=True).select_option('note');panel.get_by_label('想法内容',exact=True).fill('Keep note across automatic routing')
   page.goto('https://www.perplexity.ai/search/three');page.bring_to_front();expect_tool(panel,'Markdown');panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep note across automatic routing')
   panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='网址绑定',exact=True).click();dialog=panel.get_by_role('dialog',name='网址绑定',exact=True);expect(dialog).to_be_visible();expect(dialog.get_by_label('网址 1',exact=True)).to_have_value('perplexity.ai')
@@ -380,7 +380,7 @@ def url_bindings(p):
   dialog.get_by_role('button',name='添加',exact=True).click();dialog.get_by_label('网址 4',exact=True).fill('example.test/wp-admin');dialog.get_by_label('工具 4',exact=True).select_option('quick');before=len(reads);dialog.get_by_role('button',name='保存绑定',exact=True).click();expect(dialog).not_to_be_visible();assert len(reads)==before
   page.goto('https://example.test/wp-admin/edit.php');page.bring_to_front();expect(panel.get_by_label('录入内容',exact=True)).to_have_value('metrics')
   panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='网址绑定',exact=True).click();dialog.get_by_label('网址 1',exact=True).fill('evil.test');panel.keyboard.press('Escape');expect(dialog).not_to_be_visible()
-  page.goto('https://www.perplexity.ai/search/four');page.bring_to_front();expect_tool(panel,'Markdown');assert panel.evaluate('window.captures')==0
+  before=panel.evaluate('window.captures');page.goto('https://www.perplexity.ai/search/four');page.bring_to_front();expect_tool(panel,'Markdown');assert panel.evaluate('window.captures')==before
   assert not writes
 
 
@@ -407,6 +407,31 @@ def url_binding_permission_refresh(p):
   worker.evaluate('(windowId)=>chrome.runtime.sendMessage({type:"PAGE_CONTEXT_CHANGED",windowId}).catch(()=>{})',window_id);expect_tool(panel,'Markdown');assert not writes
 
 
+
+def automatic_report_previews(p):
+ with fixture(p) as (context,worker,panel,page):
+  page.goto('https://app.ahrefs.com/dashboard');page.bring_to_front();scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True);expect(scope.locator('tbody tr')).to_have_count(1);expect(scope.get_by_text('待保存核对',exact=True)).to_be_visible();assert not any('/api/domain-seo' in url or 'kind=domains' in url for url in reads)
+  before=list(reads);stamp=scope.locator('.field-heading').inner_text();page.locator('h3').evaluate("el=>el.classList.add('hover')");expect(scope.locator('tbody tr')).to_have_count(1);assert reads==before
+  page.locator('#test-OrgKeywordsCurrent').evaluate("el=>el.textContent='29'");expect(scope.locator('tbody tr')).to_contain_text('29');assert reads==before
+  visit(page);expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2);assert not any('view=gsc' in url for url in reads)
+  visit(page,mode='date');expect(panel.get_by_text('2 天',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_visible();assert not writes
+
+
+
+def automatic_daily_page_size(p):
+ with fixture(p) as (context,worker,panel,page):
+  visit(page);interactive_gsc(page)
+  page.evaluate("""()=>{const render=window.renderReport;window.renderReport=()=>{render();if(window.reportMode==='date'){const tbody=document.querySelector('tbody');const extra=Array.from({length:10},(_,i)=>'<tr><td data-label="DATE" data-string-value="2026-11-'+String(i+1).padStart(2,'0')+'">2026-11-'+String(i+1).padStart(2,'0')+'</td><td data-label="CLICKS">0</td><td data-label="IMPRESSIONS">0</td></tr>').join('');if(window.pageSize==='100')tbody.insertAdjacentHTML('beforeend',extra);document.querySelector('[data-initial-page-size] > span').textContent=window.pageSize==='100'?'1-12 of 12':'1-2 of 12'}};window.reportMode='date';window.renderReport()}""")
+  expect(page.get_by_label('每页行数',exact=True)).to_have_value('100')
+  expect(panel.get_by_text('12 天',exact=True)).to_be_visible();assert page.evaluate('window.prepClicks')==['rows:100'];assert not writes
+
+def ahrefs_pending_domain_confirmation(p):
+ with fixture(p) as (context,worker,panel,page):
+  context.route('https://app.ahrefs.com/**',lambda route:route.fulfill(content_type='text/html',body=ahrefs_fixture()+ahrefs_fixture().replace('example.test','www.example.test')))
+  page.goto('https://app.ahrefs.com/dashboard');page.bring_to_front();scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True);expect(scope.locator('tbody tr')).to_have_count(2);assert not any('kind=domains' in url or '/api/domain-seo' in url for url in reads)
+  scope.get_by_role('button',name='确认保存 2 个域名',exact=True).click();expect(scope.get_by_text('重复域名，已跳过',exact=True)).to_be_visible();assert any('kind=domains' in url for url in reads);assert len(writes)==1 and writes[0][0]=='/api/domain-seo' and len(writes[0][1]['items'])==1
+
+
 def tool_menu_fallback(p):
  with fixture(p,legacy_menu=True) as (context,worker,panel,page):
   trigger=panel.get_by_role('button',name='切换工具',exact=True);expect(trigger).to_have_attribute('popovertarget',re.compile('tool-menu-'));assert trigger.get_attribute('commandfor') is None
@@ -426,6 +451,9 @@ cases['tool-menu-fallback']=tool_menu_fallback
 cases['url-bindings']=url_bindings
 cases['url-binding-draft-failure']=url_binding_draft_failure
 cases['url-binding-permission-refresh']=url_binding_permission_refresh
+cases['automatic-report-previews']=automatic_report_previews
+cases['automatic-daily-page-size']=automatic_daily_page_size
+cases['ahrefs-pending-domain-confirmation']=ahrefs_pending_domain_confirmation
 failed=[]
 with sync_playwright() as p:
  for name in sys.argv[1:] or cases:

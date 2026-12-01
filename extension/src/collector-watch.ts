@@ -1,7 +1,8 @@
 import { readGscPage } from './gsc-reader'
 import { readAhrefsPage } from './ahrefs-reader'
+import { collectorRevision } from './collector-revision'
 declare const chrome:any
-export type CollectorState={url:string;kind:'gsc'|'ahrefs';ready:boolean;mode?:'pages'|'daily';reason:string}
+export type CollectorState={url:string;kind:'gsc'|'ahrefs';ready:boolean;mode?:'pages'|'daily';reason:string;revision?:string;preparable?:boolean}
 // Runs in Chrome's isolated world. Only availability metadata leaves the page.
 const host=globalThis as typeof globalThis&{__dmCollector?:{stop:()=>void}}
 host.__dmCollector?.stop()
@@ -13,10 +14,11 @@ host.__dmCollector?.stop()
    const daily=['date','day'].includes(new URL(location.href).searchParams.get('breakdown')||'')
    const result=readGscPage(daily?'daily':'pages')
    const ready='pages' in result&&Boolean(daily?result.daily?.length:result.pages?.length)
-   state={url:location.href,kind:'gsc',mode:daily?'daily':'pages',ready,reason:result.error||(ready?(daily?'读取整站每日数据':'读取网页 Top 10'):'未找到已加载数据')}
+   const preparable=daily&&result.error==='每日数据未完整显示，请回到第一页并将每页行数设为 100'&&Boolean(document.querySelector('select[aria-label="每页行数"],select[aria-label="Rows per page"],[role="listbox"][aria-label="每页行数"],[role="listbox"][aria-label="Rows per page"]'))
+   state={url:location.href,kind:'gsc',mode:daily?'daily':'pages',ready,preparable,revision:ready?collectorRevision('gsc',result):preparable?'prepare-daily':'',reason:result.error||(ready?(daily?'读取整站每日数据':'读取网页 Top 10'):'未找到已加载数据')}
   }else{
    const result=readAhrefsPage(),ready=Boolean(result.items?.length)
-   state={url:location.href,kind:'ahrefs',ready,reason:result.error||(ready?'读取已加载的 Ahrefs 项目':'等待核心指标加载')}
+   state={url:location.href,kind:'ahrefs',ready,revision:ready?collectorRevision('ahrefs',result):'',reason:result.error||(ready?'读取已加载的 Ahrefs 项目':'等待核心指标加载')}
   }
   const value=JSON.stringify(state)
   if(value!==last){last=value;try{void chrome.runtime.sendMessage({type:'COLLECTOR_STATE',state}).catch(()=>{})}catch{stop()}}

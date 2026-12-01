@@ -85,7 +85,7 @@ import { recognizeCounts } from './recognize'
 import { defaultOrigin, emptyQuickForm, matchWebsite, gscBelongsToSite, collectorStateForPage, quickRequest, switchQuickWebsite, switchQuickKind, serviceOrigin, type SiteOption } from './model'
 const MarkdownTool=defineAsyncComponent(()=>import('./MarkdownTool.vue'))
 const markdownTool=ref<{flushDraft:()=>Promise<void>;discardDraft:()=>void}>()
-const ahrefsCollector=ref<{capture:(authorized?:boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
+const ahrefsCollector=ref<{capture:(authorized?:boolean,canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const activeTool=ref<{flushDraft:()=>Promise<void>}>()
 const flushDrafts=async()=>{await markdownTool.value?.flushDraft();await activeTool.value?.flushDraft?.();await ahrefsCollector.value?.flushDraft?.();try{await uiWriter.flush()}catch{throw new Error('本机草稿保存失败，请保留当前侧栏并重试')}}
 const changeTab=(tab:string)=>run(async()=>{await flushDrafts();ui.tab=tab})
@@ -180,7 +180,7 @@ const loadGscStatus=(force=false,id=Number(websiteId.value)):Promise<void>=>{
  if(!force&&(gscStatuses[id]?.known||gscStatuses[id]?.error))return Promise.resolve()
  gscStatuses[id]||=emptyGscStatus();const status=gscStatuses[id]!;status.loading=true;status.error=''
  let request!:Promise<void>
- request=(async()=>{try{const data=await rpc({type:'GSC_STATUS',id,force});Object.assign(status,{saved_at:data.gsc_saved_at,known:true})}catch(cause){status.known=false;status.error=(cause as Error).message}finally{status.loading=false;if(gscRequests.get(id)===request)gscRequests.delete(id)}})()
+ request=(async()=>{try{const data=await rpc({type:'GSC_STATUS',id,localOnly:true});Object.assign(status,{saved_at:data.gsc_saved_at??null,known:true})}catch(cause){status.known=false;status.error=(cause as Error).message}finally{status.loading=false;if(gscRequests.get(id)===request)gscRequests.delete(id)}})()
  gscRequests.set(id,request);return request
 }
 watch(()=>[authenticated.value,ui.tab,websiteId.value,collector.value?.kind,collector.value?.ready,gscTargetId.value],()=>{
@@ -273,9 +273,10 @@ const loadCapture=()=>run(async()=>{
  await consumeCapture(capture.id)
 })
 const sameGscReport=(a:NonNullable<TopPageSnapshot['gsc']>,b:NonNullable<TopPageSnapshot['gsc']>)=>a.property===b.property&&a.period_start===b.period_start&&a.period_end===b.period_end&&a.summary.clicks===b.summary.clicks&&a.summary.impressions===b.summary.impressions
-const readGsc=async(daily?:boolean,prepare=false)=>{
+const readGsc=async(daily?:boolean,prepare=false,canApply=()=>true)=>{
  if(!eligible.value)throw new Error('距上次 GSC 更新须超过 20 天')
  const target=websiteId.value,page=pageIdentity.value,result=await rpc(prepare?{type:'PREPARE_GSC',mode:daily?'daily':'pages'}:{type:'CAPTURE_GSC',daily})
+ if(!canApply())return
  if(page!==pageIdentity.value||target!==websiteId.value)throw new Error('当前页面已变化，请重新读取')
  if(!gscBelongsToSite(selectedSite.value,result.gsc.property))throw new Error('GSC 资源与目标网站不一致，请先使用当前网站或选择正确网站')
  if(result.daily){
@@ -293,6 +294,20 @@ const readGsc=async(daily?:boolean,prepare=false)=>{
 }
 const captureGsc=()=>run(()=>readGsc())
 const captureMissingGsc=()=>run(()=>readGsc(Boolean(ui.gsc),true))
+let lastAutomaticRead=''
+const automaticRead=async()=>{
+ const state=actionCollector.value,page=pageIdentity.value
+ if(!ready||!authenticated.value||busy.value||bindingsOpen.value||!state||!state.ready&&!state.preparable||!state.revision)return
+ if(state.kind==='gsc'&&(ui.tab!=='gsc'||!eligible.value||String(gscTargetId.value)!==websiteId.value||ui.manual.raw.trim()||ui.manual.daily.trim()))return
+ if(state.kind==='ahrefs'&&(ui.tab!=='quick'||ui.quick.kind!=='ahrefs'||!ahrefsCollector.value))return
+ const token=page+':'+websiteId.value+':'+state.kind+':'+(state.mode||'')+':'+state.revision
+ if(token===lastAutomaticRead)return
+ lastAutomaticRead=token
+ rootBusy.value=true
+ try{await flushDrafts();const current=()=>page===pageIdentity.value&&collector.value?.url===state.url&&(state.preparable||collector.value?.revision===state.revision);if(!current()){lastAutomaticRead='';return}if(state.kind==='gsc')await readGsc(state.mode==='daily',Boolean(state.preparable),current);else await ahrefsCollector.value?.capture(true,current);if(!current())lastAutomaticRead=''}
+ catch(cause){if(page===pageIdentity.value)error.value=(cause as Error).message}finally{rootBusy.value=false}
+}
+watch(()=>[actionCollector.value,ui.tab,ui.quick.kind,websiteId.value,busy.value,bindingsOpen.value,ahrefsCollector.value],()=>{void automaticRead()},{flush:'post'})
 const canSaveGsc=computed(()=>eligible.value&&!!ui.gsc&&!!gscPreview.value?.daily?.length&&gscBelongsToSite(selectedSite.value,ui.gsc.gsc.property))
 const copiedUrl=ref('');let copyTimer:ReturnType<typeof setTimeout>|undefined
 const copyGscUrl=(url:string)=>run(async()=>{try{await navigator.clipboard.writeText(url);copiedUrl.value=url;clearTimeout(copyTimer);copyTimer=setTimeout(()=>{copiedUrl.value=''},2000);notice.value='URL 已复制'}catch{throw new Error('复制失败，请手动选择完整 URL 复制')}})
