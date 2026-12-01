@@ -501,6 +501,17 @@ def site_search_receipt_gate(p):
   page.bring_to_front();nav(panel,'Site');expect(save).to_be_enabled();assert not writes and reads==before
 
 
+def header_surface_contrast(p):
+ with fixture(p) as (context,worker,panel,page):
+  for name in ['GSC','Site','录入','网站','提示词','Markdown']:
+   nav(panel,name);panel.mouse.move(12,500);selected=panel.locator('.tool-switcher button[aria-current="page"]')
+   expect(selected).to_have_css('background-color','rgb(32, 107, 234)');expect(selected).to_have_css('color','rgb(255, 255, 255)')
+   selected.focus();expect(selected).to_have_css('background-color','rgb(32, 107, 234)')
+   selected.hover();expect(selected).to_have_css('background-color','rgb(25, 90, 201)');expect(selected).to_have_css('color','rgb(255, 255, 255)')
+   panel.mouse.down();expect(selected).to_have_css('background-color','rgb(19, 79, 174)');expect(selected).to_have_css('color','rgb(255, 255, 255)');panel.mouse.up();panel.keyboard.press('Escape')
+  assert not writes
+
+
 def compact_header_forms(p):
  with fixture(p) as (context,worker,panel,page):
   navroot=panel.get_by_role('navigation',name='收集入口',exact=True)
@@ -541,6 +552,7 @@ cases['stage-editor']=stage_editor
 cases['ahrefs-filtered']=ahrefs_filtered
 cases['site-search']=site_search
 cases['compact-header-forms']=compact_header_forms
+cases['header-surface-contrast']=header_surface_contrast
 cases['site-search-receipt-gate']=site_search_receipt_gate
 failed=[]
 with sync_playwright() as p:

@@ -77,6 +77,16 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
   footer=panel.get_by_role('contentinfo').bounding_box();main=panel.locator('main').bounding_box()
   assert footer['y']+footer['height']<=600 and main['y']+main['height']<=footer['y']+1
   assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ # Determine the first width that shows every complete label with the existing 8px gaps.
+ minimum=None
+ for width in range(390,431):
+  panel.set_viewport_size({'width':width,'height':600});panel.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+  if 'icons-only' not in bar.get_attribute('class'):
+   minimum=width;break
+ assert minimum is not None
+ for label in bar.locator('.quick-actions span').all():assert label.evaluate('el=>el.clientWidth>=el.scrollWidth')
+ panel.set_viewport_size({'width':minimum-1,'height':600});expect(bar).to_have_class(re.compile('icons-only'))
+ print('Minimum width for full footer labels: '+str(minimum)+' CSS px',flush=True)
  panel.set_viewport_size({'width':430,'height':900})
  # Force the Chrome 116 positioning fallback, then also exercise native anchoring below.
  panel.evaluate("()=>{window.savedSupports=CSS.supports;CSS.supports=(...args)=>args[0]==='position-area'?false:window.savedSupports(...args)}")
