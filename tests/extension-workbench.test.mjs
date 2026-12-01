@@ -330,3 +330,16 @@ test('generic GSC capture chooses daily data from the report URL at the click',a
  t.browser.scripting={executeScript:async options=>[{result:{mode:options.args[0]}}]}
  assert.equal((await createBridge(t.browser,t.fetcher)({type:'CAPTURE_GSC'})).mode,'daily')
 })
+
+
+test('collector updates follow SPA URLs while rejecting stale frames, tabs and origins',async()=>{
+ const {collectorStateForPage}=await server.ssrLoadModule('/extension/src/model.ts')
+ const old='https://search.google.com/search-console?resource_id=sc-domain%3Aexample.test',url='https://search.google.com/search-console/performance/search-analytics?resource_id=sc-domain%3Aexample.test&breakdown=page'
+ const page={tabId:9,url},state={url,kind:'gsc',mode:'pages',ready:true,reason:'读取网页 Top 10'},message={type:'COLLECTOR_STATE',state},sender={id:'extension',frameId:0,url:old,tab:{id:9,url}}
+ assert.deepEqual(collectorStateForPage(message,sender,page,'extension'),state)
+ for(const invalid of [{...sender,id:'other'}, {...sender,frameId:1}, {...sender,tab:{id:10,url}}, {...sender,tab:{id:9,url:old}}, {...sender,url:'https://example.test/'}])assert.equal(collectorStateForPage(message,invalid,page,'extension'),null)
+ assert.equal(collectorStateForPage({...message,state:{...state,url:old}},sender,page,'extension'),null)
+ assert.equal(collectorStateForPage({...message,state:{...state,kind:'ahrefs'}},sender,page,'extension'),null)
+ const ahrefs='https://app.ahrefs.com/dashboard?tab=overview&page=2',ahrefsState={url:ahrefs,kind:'ahrefs',ready:true,reason:'Ready'}
+ assert.deepEqual(collectorStateForPage({type:'COLLECTOR_STATE',state:ahrefsState},{...sender,url:'https://app.ahrefs.com/dashboard?page=1',tab:{id:9,url:ahrefs}},{tabId:9,url:ahrefs},'extension'),ahrefsState)
+})

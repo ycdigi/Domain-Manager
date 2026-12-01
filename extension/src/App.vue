@@ -78,7 +78,7 @@ import { recognizeTopPages, validateTopPageSnapshot, type TopPageSnapshot } from
 import { gscCanUpdate, gscNextUpdate, gscIntervalMs, recognizeGscDays, validateGsc } from '../../shared/gsc'
 import { todayShanghaiDate } from '../../functions/utils/domain-validation'
 import { recognizeCounts } from './recognize'
-import { defaultOrigin, emptyQuickForm, matchWebsite, gscBelongsToSite, quickRequest, switchQuickWebsite, switchQuickKind, serviceOrigin, type SiteOption } from './model'
+import { defaultOrigin, emptyQuickForm, matchWebsite, gscBelongsToSite, collectorStateForPage, quickRequest, switchQuickWebsite, switchQuickKind, serviceOrigin, type SiteOption } from './model'
 const MarkdownTool=defineAsyncComponent(()=>import('./MarkdownTool.vue'))
 const markdownTool=ref<{flushDraft:()=>Promise<void>;discardDraft:()=>void}>()
 const ahrefsCollector=ref<{capture:(authorized?:boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
@@ -118,9 +118,8 @@ const readCurrent=async()=>{
  }catch{/* Protected pages and ungranted hosts keep collectors unavailable. */}
 }
 const collectorChanged=(message:any,sender:any)=>{
- if(message.type!=='COLLECTOR_STATE'||sender.id!==chrome.runtime.id||sender.frameId!==0||sender.tab?.id!==currentPage.value.tabId||sender.url!==currentPage.value.url||message.state?.url!==sender.url)return false
- const kind=sender.url.startsWith('https://search.google.com/search-console/performance/search-analytics?')?'gsc':sender.url.startsWith('https://app.ahrefs.com/dashboard')?'ahrefs':null
- if(kind&&message.state.kind===kind)collector.value=message.state
+ const state=collectorStateForPage(message,sender,currentPage.value,chrome.runtime.id)
+ if(state)collector.value=state
  return false
 }
 

@@ -227,11 +227,32 @@ def workbench_shortcut_failure(p):
   field.fill('Workbench latest');expect(panel.get_by_role('alert')).to_contain_text('本机草稿保存失败');panel.keyboard.press('Escape');card.get_by_role('button',name='添加任务',exact=True).click();expect(field).to_have_value('Workbench latest')
   panel.evaluate('window.failTool=false');panel.keyboard.press('Escape');card.get_by_role('button',name='添加任务',exact=True).click();expect(panel.get_by_label('录入内容',exact=True)).to_have_value('task');nav(panel,'当前网站');expect(field).to_have_value('Workbench latest');assert not writes
 
+def spa_gsc(p):
+ with fixture(p) as (context,worker,panel,page):
+  button=panel.get_by_role('button',name='智能识别 GSC',exact=True)
+  visit(page,mode='date');expect(button).to_have_attribute('aria-disabled','false');before=list(reads)
+  for daily in [False,True,False]:
+   page.evaluate("data=>{history.pushState({},'',location.href.replace(/breakdown=(date|page)/,'breakdown='+data.mode));document.body.innerHTML=data.html}",{'mode':'date' if daily else 'page','html':gsc_fixture(daily)})
+   expect(button).to_have_attribute('aria-disabled','false');expect(button).to_have_attribute('title','读取整站每日数据' if daily else '读取网页 Top 10')
+  assert reads==before
+  # The inactive tab's late message cannot activate collectors on the current unrelated page.
+  other=context.new_page();other.goto('https://second.test/');other.bring_to_front();expect(button).to_have_attribute('aria-disabled','true')
+  page.locator('tbody').evaluate("el=>{el.innerHTML+=' '}");expect(button).to_have_attribute('aria-disabled','true')
+  page.bring_to_front();expect(button).to_have_attribute('aria-disabled','false')
+  assert not writes
+
+def spa_ahrefs(p):
+ with fixture(p) as (context,worker,panel,page):
+  button=panel.get_by_role('button',name='识别 Ahrefs',exact=True)
+  page.goto('https://app.ahrefs.com/dashboard?tab=overview&page=1');page.bring_to_front();expect(button).to_have_attribute('aria-disabled','false');before=list(reads)
+  page.evaluate("html=>{history.pushState({},'','/dashboard?tab=overview&page=2');document.body.innerHTML=html}",ahrefs_fixture(False));expect(button).to_have_attribute('aria-disabled','true')
+  page.locator('body').evaluate('el=>el.innerHTML='+json.dumps(ahrefs_fixture()));expect(button).to_have_attribute('aria-disabled','false');assert reads==before and not writes
+
 def login_initialization(p):
  with fixture(p,delay_init=True) as (context,worker,panel,page):
   expect(picker(panel)).to_have_value('1');assert not writes
 
-cases={'login-initialization':login_initialization,'follow':follow,'gsc':gsc_isolation,'income':income_scopes,'maintenance':maintenance_kinds,'ahrefs':ahrefs_restore,'draft-failure':draft_failure,'prompts':prompt_restore,'counts':counts_source,'stale':stale_capture,'windows':windows,'pending':pending_race,'created':created_site,'favorite-last':favorite_last,'save-target':save_target,'legacy':legacy,'tool-draft-failure':tool_draft_failure,'legacy-gsc':legacy_gsc,'workbench-shortcut-failure':workbench_shortcut_failure}
+cases={'spa-ahrefs':spa_ahrefs,'spa-gsc':spa_gsc,'login-initialization':login_initialization,'follow':follow,'gsc':gsc_isolation,'income':income_scopes,'maintenance':maintenance_kinds,'ahrefs':ahrefs_restore,'draft-failure':draft_failure,'prompts':prompt_restore,'counts':counts_source,'stale':stale_capture,'windows':windows,'pending':pending_race,'created':created_site,'favorite-last':favorite_last,'save-target':save_target,'legacy':legacy,'tool-draft-failure':tool_draft_failure,'legacy-gsc':legacy_gsc,'workbench-shortcut-failure':workbench_shortcut_failure}
 failed=[]
 with sync_playwright() as p:
  for name in sys.argv[1:] or cases:

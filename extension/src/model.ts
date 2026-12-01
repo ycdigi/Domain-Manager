@@ -1,4 +1,16 @@
 import { isValidDate } from '../../functions/utils/domain-validation'
+import type {CollectorState} from './collector-watch'
+export const collectorStateForPage=(message:any,sender:any,page:{tabId:number;url:string},extensionId:string):CollectorState|null=>{
+ if(message?.type!=='COLLECTOR_STATE'||sender.id!==extensionId||sender.frameId!==0||sender.tab?.id!==page.tabId||sender.tab.url!==page.url||message.state?.url!==page.url)return null
+ try{
+  const current=new URL(page.url),source=new URL(sender.url)
+  // MessageSender.url can retain the document's initial URL after same-document navigation.
+  // The current tab URL and reported URL must still match the sidebar exactly.
+  if(source.origin!==current.origin)return null
+  const kind=current.origin==='https://search.google.com'&&current.pathname==='/search-console/performance/search-analytics'?'gsc':current.origin==='https://app.ahrefs.com'&&current.pathname==='/dashboard'?'ahrefs':null
+  return kind&&message.state.kind===kind?message.state:null
+ }catch{return null}
+}
 export interface SiteOption { id:number;domains:string[];gsc_saved_at?:string|null }
 // Older services cached full domain objects; expose only picker fields to the sidebar.
 export const siteOptions=(value:unknown):SiteOption[]=>{
