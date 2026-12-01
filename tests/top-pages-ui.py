@@ -27,7 +27,7 @@ with sync_playwright() as p:
  def add(letters,date,fail_save=False):
   panel.get_by_role('button',name='添加记录',exact=True).click();dialog=page.get_by_role('dialog',name='添加 Top 10 记录')
   raw='URL\t展示\t点击\n'+'\n'.join('https://example.test/'+c+'\t1000\t10' for c in letters)
-  dialog.get_by_label('粘贴 Top 10 内容').fill(raw);expect(dialog.get_by_role('button',name='添加',exact=True)).to_be_disabled();dialog.get_by_role('button',name='识别',exact=True).click();expect(dialog.get_by_label('URL 1',exact=True)).to_have_value('https://example.test/'+letters[0]);assert len(writes)==len(snapshots)
+  dialog.get_by_label('粘贴 Top 10 内容').fill(raw);expect(dialog.get_by_role('button',name='添加',exact=True)).to_have_count(0);dialog.get_by_role('button',name='识别',exact=True).click();expect(dialog.get_by_label('URL 1',exact=True)).to_have_value('https://example.test/'+letters[0]);assert len(writes)==len(snapshots)
   dialog.get_by_label('记录日期',exact=True).fill(date);dialog.get_by_role('button',name='添加',exact=True).click()
   if fail_save:expect(dialog.get_by_role('alert')).to_contain_text('保存失败');expect(dialog.get_by_label('URL 1',exact=True)).to_have_value('https://example.test/'+letters[0]);return dialog
   expect(dialog).not_to_be_visible()

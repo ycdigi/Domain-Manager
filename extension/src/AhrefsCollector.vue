@@ -4,7 +4,7 @@
   <ErrorNotice v-model="error"><span v-if="rows.length">（上次预览已保留）</span></ErrorNotice>
   <template v-if="rows.length">
    <div class="scroll ahrefs-preview" tabindex="0" role="region" aria-label="Ahrefs 预览"><table><thead><tr><th>域名</th><th>DR</th><th>引用域</th><th>自然流量</th><th>关键词</th></tr></thead><tbody><tr v-for="row in rows" :key="row.domain"><td><span class="url domain-name" :title="row.domain">{{ row.domain }}</span><small>{{ reasonLabel(row.reason) }}</small><small v-if="row.reason==='interval'">{{ formatDate(row.next_update_at) }}</small></td><td>{{ row.metrics.dr }}</td><td>{{ row.metrics.referring_domains }}</td><td>{{ row.metrics.organic_traffic }}</td><td><template v-if="row.latest&&row.latest.organic_keywords!==row.metrics.organic_keywords">{{ row.latest.organic_keywords }} → </template>{{ row.metrics.organic_keywords }}</td></tr></tbody></table></div>
-   <button type="button" class="primary" @click="save" :disabled="busy||!eligible.length"><ActionIcon name="save" />确认保存 {{ eligible.length }} 个域名</button>
+   <button v-if="eligible.length" type="button" class="primary" @click="save" :disabled="busy"><ActionIcon name="save" />确认保存 {{ eligible.length }} 个域名</button>
   </template>
   <InlineNotice v-model="notice" />
   <details v-if="skipped.length"><summary>跳过 {{ skipped.length }} 项</summary><p v-for="(row,index) in skipped" :key="index" class="hint">{{ row.domain }} · {{ row.reason }}</p></details>

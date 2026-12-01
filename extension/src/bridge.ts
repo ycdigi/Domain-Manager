@@ -5,6 +5,7 @@ import { defaultOrigin, serviceOrigin, siteOptions } from './model'
 import { gscCanUpdate, gscNextUpdate, gscIntervalMs } from '../../shared/gsc'
 import { readContentCounts } from './content-reader'
 import { readGscPage } from './gsc-reader'
+import { prepareGscPage } from './gsc-prepare'
 
 const pageAccessMessage='当前网页尚未授权读取。请在该网页点击 Chrome 工具栏中的「网站管理助手」图标后重试，或直接粘贴内容。'
 
@@ -32,7 +33,11 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
  // A refreshed per-site receipt supersedes metadata retained by an older site-list cache.
  const storedGscReceipt=(data:any,id:number)=>{
   const entry=data.cache?.[`gsc:${id}`]
-  return entry&&entry.origin===data.connection?.origin&&Date.now()-entry.saved_at<86400000?entry.value.gsc_saved_at:data.sites?.items.find((site:any)=>site.id===id)?.gsc_saved_at
+  const context=data.cache?.[`context:${id}`]
+  const recent=entry&&entry.origin===data.connection?.origin&&Date.now()-entry.saved_at<86400000
+  if(context&&context.origin===data.connection?.origin&&Date.now()-context.saved_at<15*60000&&(!recent||context.saved_at>entry.saved_at)&&Object.prototype.hasOwnProperty.call(context.value?.website||{},'gsc_saved_at'))return context.value.website.gsc_saved_at
+  if(recent)return entry.value.gsc_saved_at
+  return data.sites?.items.find((site:any)=>site.id===id)?.gsc_saved_at
  }
  const readGscStatus=(id:number,force=false)=>cached(`gsc:${id}`,86400000,force,async()=>{
   const data=await api(`/api/websites/${id}/extension-context?view=gsc`)
@@ -126,6 +131,24 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   if(message.type==='CURRENT_PAGE'){
    const [tab]=await activeTab(message);return {windowId:tab?.windowId??message.windowId??0,tabId:tab?.id||0,url:tab?.url||'',title:tab?.title||''}
   }
+  if(message.type==='PREPARE_GSC'){
+   if(!['pages','daily'].includes(message.mode))throw new Error('GSC 读取模式无效')
+   const [tab]=await activeTab(message)
+   if(!tab?.id||message.expectedPage?.tabId!==tab.id||message.expectedPage?.url!==tab.url)throw new Error('当前页面已变化，请重新读取')
+   const cancel=(info:any)=>{if(info.windowId===(tab.windowId??message.windowId)&&info.tabId!==tab.id)void browser.scripting.executeScript({target:{tabId:tab.id},func:()=>{(globalThis as typeof globalThis&{__dmGscPreparation?:AbortController}).__dmGscPreparation?.abort()}}).catch(()=>{/* The original document may already have closed. */})}
+   browser.tabs.onActivated?.addListener(cancel)
+   let results
+   try{results=await browser.scripting.executeScript({target:{tabId:tab.id},func:prepareGscPage,args:[message.mode]})}finally{browser.tabs.onActivated?.removeListener(cancel)}
+   const prepared=results[0]?.result
+   if(prepared?.error)throw new Error(prepared.error)
+   if(!prepared?.url)throw new Error('GSC 页面未准备完成')
+   const [current]=await activeTab(message)
+   if(current?.id!==tab.id||current.url!==prepared.url)throw new Error('当前页面已变化，请重新读取')
+   const result=await browser.scripting.executeScript({target:{tabId:tab.id},func:readGscPage,args:[message.mode]})
+   await verifyPage(message,current)
+   if(!result[0]?.result||result[0].result.error)throw new Error(result[0]?.result?.error||'页面未返回可识别内容')
+   return result[0].result
+  }
   if(message.type==='WATCH_COLLECTOR'){
    const [tab]=await activeTab(message)
    // Chrome withholds tab.url before the optional host grant; keep authorization reachable.
@@ -139,8 +162,9 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error('请选择网站')
    const local=await state(),{cooldowns={}}=local,saved=storedGscReceipt(local,message.id)
    const cooldown=Date.parse(cooldowns[message.id]||'')
-   if(!message.force&&Date.now()<cooldown&&(!saved||Date.parse(saved)<cooldown-gscIntervalMs-1))return {gsc_saved_at:new Date(cooldown-gscIntervalMs-1).toISOString()}
-   if(!message.force&&saved!==undefined)return {gsc_saved_at:saved}
+   if(!message.force&&Date.now()<cooldown&&(!saved||Date.parse(saved)<cooldown-gscIntervalMs-1))return {...(message.localOnly?{known:true}:{}),gsc_saved_at:new Date(cooldown-gscIntervalMs-1).toISOString()}
+   if(!message.force&&saved!==undefined)return {...(message.localOnly?{known:true}:{}),gsc_saved_at:saved}
+   if(message.localOnly)return {known:false}
    return readGscStatus(message.id,Boolean(message.force))
   }
   if(message.type==='CONTEXT'){

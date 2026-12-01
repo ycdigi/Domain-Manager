@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "网站管理助手（私有）",
-  "version": "0.4.12",
+  "version": "0.4.13",
   "minimum_chrome_version": "116",
   "description": "GSC 榜单、网站待办、续费、维护地址、月收入与提示词的私人侧栏。",
   "permissions": ["sidePanel", "storage", "contextMenus", "activeTab", "scripting"],

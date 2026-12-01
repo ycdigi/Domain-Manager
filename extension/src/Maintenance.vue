@@ -5,7 +5,7 @@
  <template v-else><label for="resource-existing">已有资源</label><select id="resource-existing" name="resource_id" v-model="draft.resource_id" @change="preview=null"><option value="">创建并关联资源</option><option v-for="resource in resources" :key="resource.id" :value="String(resource.id)">{{ resource.provider }} · {{ resource.name }}</option></select>
  <template v-if="!draft.resource_id"><label for="resource-provider">服务商</label><select id="resource-provider" name="provider" v-model="draft.provider" @change="draft.account_id='';preview=null"><option value="cloudflare">Cloudflare Pages</option><option value="github">GitHub</option></select><label for="resource-account">服务账号</label><select id="resource-account" name="account_id" v-model="draft.account_id" @change="preview=null"><option value="">请选择账号</option><option v-for="account in matchingAccounts" :key="account.id" :value="String(account.id)">{{ account.name }}</option></select><label for="resource-name">资源名称</label><input id="resource-name" name="name" v-model.trim="draft.name" maxlength="120" @input="preview=null" /><div class="field-heading"><label for="resource-url">项目或仓库地址</label><IconButton icon="link" label="带入当前页面地址" @click="capture" :disabled="busy" /></div><input id="resource-url" name="resource_url" type="url" v-model="draft.url" @input="preview=null" /></template>
  <label for="resource-role">资源用途</label><select id="resource-role" name="role" v-model="draft.role" @change="preview=null"><option>托管</option><option>代码仓库</option><option>DNS/CDN</option><option>其他</option></select><label class="check"><input type="checkbox" name="is_primary" v-model="draft.is_primary" @change="preview=null" />设为该用途的主要资源</label></template>
- <div class="button-row"><button type="button" @click="recognize"><ActionIcon name="preview" />检查并预览</button></div><div v-if="preview" class="preview"><p>目标网站：{{ siteName }}</p><p class="hint">原值：{{ oldValue }}</p><dl class="preview-values"><div v-for="field in previewFields" :key="field.label"><dt>{{ field.label }}</dt><dd>{{ field.value }}</dd></div></dl><button class="primary" type="submit"><ActionIcon name="save" />确认更新</button></div></fieldset></form><p v-else class="hint">请选择目标网站</p><InlineNotice v-model="notice" /></section>
+ <div class="button-row"><button type="button" @click="recognize" :disabled="!canPreview"><ActionIcon name="preview" />检查并预览</button></div><div v-if="preview" class="preview"><p>目标网站：{{ siteName }}</p><p class="hint">原值：{{ oldValue }}</p><dl class="preview-values"><div v-for="field in previewFields" :key="field.label"><dt>{{ field.label }}</dt><dd>{{ field.value }}</dd></div></dl><button class="primary" type="submit"><ActionIcon name="save" />确认更新</button></div></fieldset></form><p v-else class="hint">请选择目标网站</p><InlineNotice v-model="notice" /></section>
 </template>
 <script setup lang="ts">
 import ErrorNotice from './components/ErrorNotice.vue'
@@ -44,9 +44,16 @@ const {loadDraft,flushDraft}=useToolDraft(`maintenance:${props.websiteId}`,()=>(
 },error)
 defineExpose({flushDraft})
 
+const canPreview=computed(()=>{
+ if(!props.websiteId)return false
+ if(draft.kind==='resource')return Boolean(draft.resource_id||draft.account_id&&draft.name.trim()&&draft.url.trim())
+ if(!draft.url.trim())return false
+ try{const next=maintenanceAddress(draft.kind as 'github'|'wordpress',draft.url),old=draft.kind==='github'?context.value?.website.github_push_url:context.value?.website.wp_login_url;return !old||next!==maintenanceAddress(draft.kind as 'github'|'wordpress',old)}catch{return true}
+})
 const run=async(fn:()=>Promise<void>|void)=>{if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=(e as Error).message}finally{busy.value=false;emit('busy',false)}}
 const capture=()=>run(async()=>{const page=await rpc({type:'CURRENT_PAGE'});draft.url=maintenanceAddress(draft.kind==='resource'?draft.provider as 'github'|'cloudflare':draft.kind as 'github'|'wordpress',page.url);if(!draft.name)draft.name=new URL(draft.url).pathname.split('/').filter(Boolean).pop()?.replace(/\.git$/,'')||''})
 const recognize=()=>run(async()=>{
+ if(!canPreview.value)return
  if(!props.websiteId)throw new Error('请选择目标网站')
  context.value=await rpc({type:'CONTEXT',id:props.websiteId,force:true})
  if(draft.kind!=='resource'){preview.value={[draft.kind==='github'?'github_push_url':'wp_login_url']:maintenanceAddress(draft.kind as 'github'|'wordpress',draft.url)};return}

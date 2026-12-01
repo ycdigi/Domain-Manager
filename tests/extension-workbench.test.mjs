@@ -343,3 +343,21 @@ test('collector updates follow SPA URLs while rejecting stale frames, tabs and o
  const ahrefs='https://app.ahrefs.com/dashboard?tab=overview&page=2',ahrefsState={url:ahrefs,kind:'ahrefs',ready:true,reason:'Ready'}
  assert.deepEqual(collectorStateForPage({type:'COLLECTOR_STATE',state:ahrefsState},{...sender,url:'https://app.ahrefs.com/dashboard?page=1',tab:{id:9,url:ahrefs}},{tabId:9,url:ahrefs},'extension'),ahrefsState)
 })
+
+
+test('GSC local status reuses context receipts without a server read and reports unknown explicitly',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
+ assert.deepEqual(await bridge({type:'GSC_STATUS',id:1,localOnly:true}),{known:false})
+ t.state.cache={'context:1':{origin:'https://example.test',saved_at:Date.now(),value:{website:{gsc_saved_at:'2026-12-02T00:00:00Z'}}}}
+ assert.equal((await bridge({type:'GSC_STATUS',id:1})).gsc_saved_at,'2026-12-02T00:00:00Z');assert.equal(t.reads.length,0)
+ t.state.cooldowns={1:'2027-01-01T00:00:00Z'}
+ const status=await bridge({type:'GSC_STATUS',id:1,localOnly:true});assert.equal(status.known,true);assert.ok(status.gsc_saved_at);assert.equal(t.reads.length,0)
+})
+
+
+test('a newer workbench receipt supersedes an older GSC status cache',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
+ const now=Date.now(),saved=new Date(now).toISOString()
+ t.state.cache={'gsc:1':{origin:'https://example.test',saved_at:now-60000,value:{gsc_saved_at:null}},'context:1':{origin:'https://example.test',saved_at:now,value:{website:{gsc_saved_at:saved}}}}
+ assert.equal((await bridge({type:'GSC_STATUS',id:1,localOnly:true})).gsc_saved_at,saved);assert.equal(t.reads.length,0)
+})

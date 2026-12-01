@@ -1,17 +1,17 @@
 """Website context and tool drafts in isolated MV3 profiles with local fixture APIs."""
-import json,pathlib,shutil,tempfile,threading,re,sys,traceback
+import json,pathlib,shutil,tempfile,threading,re,sys,traceback,time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from playwright.sync_api import sync_playwright,expect
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-reads=[];writes=[];created=[];unfavorited=False
+reads=[];writes=[];created=[];unfavorited=False;gsc_saved_at=None
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*args):pass
  def do_GET(self):self.respond()
  def do_POST(self):self.respond()
  def do_PATCH(self):self.respond()
  def respond(self):
-  global unfavorited
+  global unfavorited,gsc_saved_at
   path=self.path
   if self.command!='GET':
    body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -21,6 +21,9 @@ class Handler(BaseHTTPRequestHandler):
   elif path=='/api/websites?view=extension':data=[{'id':1,'domains':['example.test']},{'id':2,'domains':['second.test']}]+created
   elif path=='/api/websites' and self.command=='POST':created.append({'id':3,'domains':[body['domain']['domain']]});data={'website':{'id':3},'domains':[{'id':9,'domain':body['domain']['domain'],'website_id':3}]}
   elif path=='/api/domains' and self.command=='POST':data={'id':9,'website_id':body['website_id'],'domain':body['domain']}
+  elif self.command=='POST' and path.endswith('/top-pages'):
+   from datetime import datetime,timezone
+   gsc_saved_at=datetime.now(timezone.utc).isoformat();data={**body,'gsc_saved_at':gsc_saved_at}
   elif path.startswith('/api/prompts/'):unfavorited=True;data={'id':21,'is_favorite':0}
   elif path=='/api/extension-catalog?kind=domains':data=[{'id':7,'domain':'example.test','website_id':1}]
   elif path=='/api/extension-catalog?kind=accounts':data=[{'id':1,'name':'GH','provider':'github','status':'正常'}]
@@ -30,8 +33,8 @@ class Handler(BaseHTTPRequestHandler):
   elif path.startswith('/api/domain-seo'):data=[{'domain_id':7,'domain':'example.test','latest':None}]
   elif path.startswith('/api/prompts?') and 'q=favorites' in path:data={'items':[] if 'page=2' in path and unfavorited else [{'id':21 if 'page=2' in path else 1,'title':'Last favorite' if 'page=2' in path else 'First favorite','is_favorite':1,'excerpt':'Raw'}],'total':20 if unfavorited else 21,'page':2 if 'page=2' in path else 1,'page_size':20}
   elif path.startswith('/api/prompts?'):data={'items':[],'total':0,'page':1,'page_size':20}
-  elif path.endswith('extension-context?view=gsc'):data={'gsc_saved_at':None}
-  else:data={'website':{'id':2 if '/2/' in path else 1,'name':'Second' if '/2/' in path else 'Example','stage':'增长','next_action':None,'next_action_status':'待做','gsc_saved_at':None},'domains':[],'tasks':[]}
+  elif path.endswith('extension-context?view=gsc'):data={'gsc_saved_at':gsc_saved_at}
+  else:data={'website':{'id':2 if '/2/' in path else 1,'name':'Second' if '/2/' in path else 'Example','stage':'增长','next_action':None,'next_action_status':'待做','gsc_saved_at':gsc_saved_at},'domains':[],'tasks':[]}
   self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'status':200,'data':data}).encode())
 http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_port)
 gsc_url='https://search.google.com/search-console/performance/search-analytics?resource_id=https%3A%2F%2Fexample.test%2F&num_of_months=3&breakdown='
@@ -44,8 +47,9 @@ def ahrefs_fixture(loaded=True):
  return '<html><body><section><h3><a href="/site-explorer/overview?mode=subdomains&volume_type=monthly&target=example.test%2F">Example</a></h3><a href="/site-explorer/organic-keywords?target=example.test">Organic keywords</a>'+values+'</section></body></html>'
 
 @contextmanager
-def fixture(p,delay_init=False):
- global unfavorited
+def fixture(p,delay_init=False,saved_at=None):
+ global unfavorited,gsc_saved_at
+ gsc_saved_at=saved_at
  reads.clear();writes.clear();created.clear();unfavorited=False
  with tempfile.TemporaryDirectory(prefix='domain-context-test-') as tmp:
   unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked)
@@ -57,7 +61,12 @@ def fixture(p,delay_init=False):
   context.route('https://example.test/**',lambda route:route.fulfill(content_type='text/html',body='<html><head><meta charset="UTF-8"><title>Example title</title></head><body><pre id="selection">运营.检查页面\n保留提示词原文</pre></body></html>'))
   worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
   panel=context.new_page();errors=[];panel.on('pageerror',lambda e:errors.append(str(e)))
-  if delay_init:worker.evaluate("async()=>{const deadline=Date.now()+5000;while(!chrome.storage?.local){if(Date.now()>deadline)throw new Error('MV3 storage not ready');await new Promise(resolve=>setTimeout(resolve,10))}globalThis.realGet=chrome.storage.local.get.bind(chrome.storage.local);globalThis.initRead=new Promise(resolve=>globalThis.initStarted=resolve);chrome.storage.local.get=async(...args)=>{globalThis.initStarted();await new Promise(resolve=>globalThis.releaseInit=resolve);return globalThis.realGet(...args)}}")
+  if delay_init:
+   deadline=time.monotonic()+5
+   while not worker.evaluate("Boolean(globalThis.chrome?.storage?.local)"):
+    assert time.monotonic()<deadline,'MV3 storage not ready'
+    time.sleep(0.01)
+   worker.evaluate("()=>{globalThis.realGet=chrome.storage.local.get.bind(chrome.storage.local);globalThis.initRead=new Promise(resolve=>globalThis.initStarted=resolve);chrome.storage.local.get=async(...args)=>{globalThis.initStarted();await new Promise(resolve=>globalThis.releaseInit=resolve);return globalThis.realGet(...args)}}")
   panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
   if delay_init:
    expect(panel.get_by_label('服务地址',exact=True)).to_be_disabled();worker.evaluate('async()=>{await globalThis.initRead;chrome.storage.local.get=globalThis.realGet;globalThis.releaseInit()}')
@@ -248,11 +257,95 @@ def spa_ahrefs(p):
   page.evaluate("html=>{history.pushState({},'','/dashboard?tab=overview&page=2');document.body.innerHTML=html}",ahrefs_fixture(False));expect(button).to_have_attribute('aria-disabled','true')
   page.locator('body').evaluate('el=>el.innerHTML='+json.dumps(ahrefs_fixture()));expect(button).to_have_attribute('aria-disabled','false');assert reads==before and not writes
 
+def gsc_cooldown(p):
+ from datetime import datetime,timezone
+ with fixture(p,saved_at=datetime.now(timezone.utc).isoformat()) as (context,worker,panel,page):
+  visit(page);expect(picker(panel)).to_have_value('1');button=panel.get_by_role('button',name='智能识别 GSC',exact=True)
+  expect(button).to_have_attribute('aria-disabled','true');expect(button).to_have_attribute('title',re.compile('下次可更新'))
+  before=list(reads);button.evaluate('el=>el.click()');expect(panel.get_by_role('alert')).to_have_count(0);assert reads==before and not writes
+  nav(panel,'GSC 采集');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();panel.get_by_text('粘贴补齐',exact=True).click();expect(panel.get_by_role('button',name='识别并预览',exact=True)).to_be_disabled()
+  expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0)
+  # Expiry wakes locally, without a second status read.
+  nav(panel,'Markdown');worker.evaluate("async()=>{const {cache}=await chrome.storage.local.get('cache');const {connection}=await chrome.storage.local.get('connection');cache['gsc:1']={origin:connection.origin,saved_at:Date.now(),value:{gsc_saved_at:new Date(Date.now()-20*86400000+1500).toISOString()}};await chrome.storage.local.set({cache})}")
+  expect(button).to_have_attribute('aria-disabled','false');assert reads==before and not writes
+
+def interactive_gsc(page):
+ page.evaluate("""templates=>{
+  window.reportMode='page';window.pageSize='10';window.prepClicks=[];
+  window.renderReport=()=>{document.body.innerHTML=templates[window.reportMode].replace('data-initial-page-size="100"','data-initial-page-size="'+window.pageSize+'"')+'<button role="tab" id="switch-report">'+(window.reportMode==='page'?'Dates':'Pages')+'</button><select aria-label="每页行数"><option>10</option><option>100</option></select>';document.querySelector('select').value=window.pageSize;history.pushState({},'',location.href.replace(/breakdown=(page|date)/,'breakdown='+window.reportMode))};
+  document.addEventListener('click',e=>{if(e.target.id==='switch-report'){window.prepClicks.push('tab');window.reportMode=window.reportMode==='page'?'date':'page';window.renderReport()}});
+  document.addEventListener('change',e=>{if(e.target.matches('select')){window.prepClicks.push('rows:'+e.target.value);window.pageSize=e.target.value;window.renderReport()}});window.renderReport();
+ }""",{'page':gsc_fixture(),'date':gsc_fixture(True)})
+
+def gsc_prepare(p):
+ with fixture(p) as (context,worker,panel,page):
+  visit(page);interactive_gsc(page);button=panel.get_by_role('button',name='智能识别 GSC',exact=True);expect(button).to_have_attribute('aria-disabled','false');collect(panel)
+  expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0)
+  heading=panel.locator('.gsc-preview-heading');expect(heading).to_contain_text('检查后保存');expect(heading).to_contain_text('2026-08-30');expect(heading).to_contain_text('2026-11-29');expect(panel.locator('.preview > p').filter(has_text='https://example.test/')).to_have_count(0)
+  panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()')
+  expect(page).to_have_url(re.compile('breakdown=date'));expect(page.get_by_label('每页行数')).to_have_value('100');expect(panel.get_by_text('2 天',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_enabled();assert not writes
+  assert page.evaluate('window.prepClicks')==['tab','rows:100']
+  # URL copies the full address, not its shortened display text.
+  panel.evaluate("()=>{window.copiedURL='';navigator.clipboard.writeText=async text=>window.copiedURL=text}");panel.get_by_role('button',name='复制 URL：https://example.test/0',exact=True).click();assert panel.evaluate('window.copiedURL')=='https://example.test/0'
+  # Reopening and responsive widths retain one heading action and do not overflow.
+  for width in [320,390,430,640]:
+   panel.set_viewport_size({'width':width,'height':900});bar=panel.get_by_role('toolbar',name='快捷工具');expect(bar).to_have_class(re.compile('icons-only')) if width<=390 else expect(bar).not_to_have_class(re.compile('icons-only'));expect(heading.get_by_role('button')).to_have_count(1);assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+
+def gsc_saved_gate(p):
+ with fixture(p) as (context,worker,panel,page):
+  visit(page);expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
+  visit(page,mode='date');expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
+  panel.get_by_role('button',name='确认保存 GSC 记录',exact=True).evaluate('el=>el.click()')
+  button=panel.get_by_role('button',name='智能识别 GSC',exact=True);expect(button).to_have_attribute('aria-disabled','true');expect(button).to_have_attribute('title',re.compile('下次可更新'));expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0);assert len(writes)==1
+  before=list(reads);button.evaluate('el=>el.click()');assert reads==before and len(writes)==1
+
+def gsc_prepare_custom(p):
+ with fixture(p) as (context,worker,panel,page):
+  visit(page);interactive_gsc(page)
+  page.evaluate("""()=>{const render=window.renderReport;window.renderReport=()=>{render();document.querySelectorAll('[role=tab]').forEach(el=>el.textContent=el.textContent==='Dates'?'天':'网页');const select=document.querySelector('select');select.outerHTML='<div id="rows-control" role="listbox" aria-label="每页行数"><span>'+window.pageSize+'</span><div id="row-options" hidden><div role="option">10</div><div role="option">100</div></div></div>'};document.addEventListener('click',e=>{if(e.target.matches('[role=option]')){window.prepClicks.push('custom:'+e.target.textContent);window.pageSize=e.target.textContent;window.renderReport()}else if(e.target.closest('#rows-control'))document.querySelector('#row-options').hidden=false});window.renderReport()}""")
+  expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(panel.get_by_text('2 天',exact=True)).to_be_visible();assert page.evaluate('window.pageSize')=='100';assert page.evaluate('window.prepClicks')==['tab','custom:100'];assert not writes
+
+def gsc_prepare_cancel(p):
+ with fixture(p) as (context,worker,panel,page):
+  visit(page);interactive_gsc(page);expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
+  page.evaluate("document.addEventListener('click',e=>{if(e.target.id==='switch-report')document.body.innerHTML='<div role=progressbar>Loading</div>'})")
+  panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(page.get_by_role('progressbar')).to_be_visible();expect(panel.get_by_role('navigation').get_by_role('button',name='GSC 采集',exact=True)).to_be_disabled()
+  other=context.new_page();other.goto('https://second.test/');other.bring_to_front();expect(panel.get_by_role('alert')).to_contain_text(re.compile('切换|变化'));assert not writes
+  page.bring_to_front();expect(picker(panel)).to_have_value('1');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2)
+
+def gsc_prepare_clipped_options(p):
+ with fixture(p) as (context,worker,panel,page):
+  visit(page);interactive_gsc(page)
+  # GSC clips the closed list's options rather than removing their layout boxes.
+  # Only the selected option is a trigger; menu choices live in a separate popup.
+  page.evaluate("""()=>{const render=window.renderReport;window.renderReport=()=>{render();const select=document.querySelector('select');select.outerHTML='<div id="rows-control" role="listbox" aria-label="每页行数" aria-expanded="false"><div id="row-trigger" style="height:24px;overflow:hidden">'+['10','100'].map(value=>'<div role="option" aria-selected="'+(value===window.pageSize)+'">'+value+'</div>').join('')+'</div><div id="row-popup" hidden></div></div>'};document.addEventListener('click',e=>{if(e.target.closest('#row-popup')){window.prepClicks.push('popup:'+e.target.textContent);window.pageSize=e.target.textContent;window.renderReport()}else if(e.target.closest('#row-trigger')){const control=document.querySelector('#rows-control');control.setAttribute('aria-expanded','true');const popup=document.querySelector('#row-popup');popup.hidden=false;popup.innerHTML='<div role="option">10</div><div role="option">100</div>'}});window.renderReport()}""")
+  expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(panel.get_by_text('2 天',exact=True)).to_be_visible(timeout=25000);assert page.evaluate('window.pageSize')=='100';assert page.evaluate('window.prepClicks')==['tab','popup:100'];assert not writes
+
+def gsc_prepare_pages(p):
+ with fixture(p) as (context,worker,panel,page):
+  visit(page);interactive_gsc(page);page.evaluate("window.reportMode='date';window.pageSize='100';window.renderReport()")
+  expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
+  page.evaluate("""()=>{const render=window.renderReport;window.renderReport=()=>{render();if(window.reportMode==='page'){document.querySelector('th[data-label="CLICKS"]').setAttribute('aria-sort','ascending');document.querySelector('[aria-label="Previous page"]').disabled=false}};document.addEventListener('click',e=>{if(e.target.matches('[aria-label="Previous page"]')){window.prepClicks.push('first');e.target.disabled=true}if(e.target.matches('th[data-label="CLICKS"]')){window.prepClicks.push('sort');e.target.setAttribute('aria-sort','descending')}})}""")
+  panel.get_by_role('button',name='读取网页 Top10',exact=True).evaluate('el=>el.click()');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2);expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_enabled();assert page.evaluate('window.prepClicks')==['tab','first','sort'];assert not writes
+
+def gsc_prepare_daily_granularity(p):
+ with fixture(p) as (context,worker,panel,page):
+  visit(page);interactive_gsc(page)
+  page.evaluate("""()=>{history.replaceState({},'',location.href+'&time_granularity=WEEK');const render=window.renderReport;window.renderReport=()=>{render();document.body.insertAdjacentHTML('beforeend','<button aria-label="所选时间粒度：每周" id="granularity">每周</button>')};document.addEventListener('click',e=>{if(e.target.id==='granularity')document.body.insertAdjacentHTML('beforeend','<div role="menuitem" id="day-option">每日</div>');if(e.target.id==='day-option'){window.prepClicks.push('daily');history.replaceState({},'',location.href.replace('time_granularity=WEEK','time_granularity=DAY'));window.renderReport()}});window.renderReport()}""")
+  expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(panel.get_by_text('2 天',exact=True)).to_be_visible();expect(page).to_have_url(re.compile('time_granularity=DAY'));assert page.evaluate('window.prepClicks')==['tab','daily','rows:100'];assert not writes
+
+def empty_actions(p):
+ with fixture(p) as (context,worker,panel,page):
+  nav(panel,'域名续费');expect(panel.get_by_role('button',name='识别到期日',exact=True)).to_be_disabled();panel.get_by_label('已有域名',exact=True).select_option('7');expect(panel.get_by_role('button',name='更新到期日',exact=True)).to_have_count(0)
+  nav(panel,'月收入');panel.get_by_text('从月度报表识别',exact=True).click();expect(panel.get_by_role('button',name='识别月度数据',exact=True)).to_be_disabled();expect(panel.get_by_role('button',name='读取已有值并预览',exact=True)).to_be_disabled()
+  nav(panel,'维护地址');expect(panel.get_by_role('button',name='检查并预览',exact=True)).to_be_disabled()
+  nav(panel,'提示词');panel.get_by_text('添加提示词',exact=True).click();expect(panel.get_by_role('button',name='识别',exact=True)).to_be_disabled();assert not writes
+
 def login_initialization(p):
  with fixture(p,delay_init=True) as (context,worker,panel,page):
   expect(picker(panel)).to_have_value('1');assert not writes
 
-cases={'spa-ahrefs':spa_ahrefs,'spa-gsc':spa_gsc,'login-initialization':login_initialization,'follow':follow,'gsc':gsc_isolation,'income':income_scopes,'maintenance':maintenance_kinds,'ahrefs':ahrefs_restore,'draft-failure':draft_failure,'prompts':prompt_restore,'counts':counts_source,'stale':stale_capture,'windows':windows,'pending':pending_race,'created':created_site,'favorite-last':favorite_last,'save-target':save_target,'legacy':legacy,'tool-draft-failure':tool_draft_failure,'legacy-gsc':legacy_gsc,'workbench-shortcut-failure':workbench_shortcut_failure}
+cases={'gsc-prepare-pages':gsc_prepare_pages,'gsc-prepare-daily-granularity':gsc_prepare_daily_granularity,'gsc-prepare-clipped-options':gsc_prepare_clipped_options,'gsc-saved-gate':gsc_saved_gate,'gsc-prepare-custom':gsc_prepare_custom,'gsc-prepare-cancel':gsc_prepare_cancel,'gsc-cooldown':gsc_cooldown,'gsc-prepare':gsc_prepare,'empty-actions':empty_actions,'spa-ahrefs':spa_ahrefs,'spa-gsc':spa_gsc,'login-initialization':login_initialization,'follow':follow,'gsc':gsc_isolation,'income':income_scopes,'maintenance':maintenance_kinds,'ahrefs':ahrefs_restore,'draft-failure':draft_failure,'prompts':prompt_restore,'counts':counts_source,'stale':stale_capture,'windows':windows,'pending':pending_race,'created':created_site,'favorite-last':favorite_last,'save-target':save_target,'legacy':legacy,'tool-draft-failure':tool_draft_failure,'legacy-gsc':legacy_gsc,'workbench-shortcut-failure':workbench_shortcut_failure}
 failed=[]
 with sync_playwright() as p:
  for name in sys.argv[1:] or cases:

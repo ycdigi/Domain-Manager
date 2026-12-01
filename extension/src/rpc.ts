@@ -2,7 +2,7 @@ declare const chrome:any
 let windowId:number|undefined
 export const bindSidebarWindow=async()=>{windowId=(await chrome.windows.getCurrent()).id;return windowId}
 export const rpc=async(message:unknown)=>{
- const capture=String((message as {type?:string})?.type||'').startsWith('CAPTURE_')
+ const kind=String((message as {type?:string})?.type||''),capture=kind.startsWith('CAPTURE_')||kind==='PREPARE_GSC'
  const context=windowId===undefined?{}:{windowId}
  // Snapshot the page at the click, rather than waiting for a tab event to update the UI.
  const page=capture?await chrome.runtime.sendMessage({type:'CURRENT_PAGE',...context}):null

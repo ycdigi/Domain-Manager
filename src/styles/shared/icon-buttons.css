@@ -5,3 +5,5 @@
 @media (pointer:coarse) {.ui-icon-button.el-button {inline-size:44px;min-inline-size:44px;block-size:44px;}}
 
 @media (max-width:600px) {.ui-icon-button.el-button {inline-size:44px;min-inline-size:44px;block-size:44px;} .ui-icon-button.el-button.has-caption {inline-size:auto;}}
+
+.ui-icon-tooltip {max-inline-size:min(280px,calc(100vw - 16px));white-space:normal;overflow-wrap:anywhere;}

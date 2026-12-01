@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   help_button.click();expect(tip).to_be_visible()
   panel.locator('main').click(position={'x':1,'y':1});expect(tip).not_to_be_visible()
   assert panel.get_by_role('button',name='读取当前 GSC 页面',exact=True).bounding_box()==before_help
- assert len(gsc_status_reads)==1 and not requests
+ assert len(gsc_status_reads)==0 and not requests
  panel.get_by_role('button',name='当前网站',exact=True).click()
  import io
  from PIL import Image,ImageDraw
@@ -117,8 +117,8 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   x=(index%4)*430;y=(index//4)*928;sheet.paste(capture,(x,y+28));draw.text((x+12,y+6),str(index+1),fill='#20242b')
  sheet.save('/tmp/domain-extension-compact-surfaces.png')
  panel.get_by_role('button',name='快捷录入',exact=True).click();panel.get_by_label('页面总量',exact=True).focus();panel.keyboard.press('Tab');expect(panel.get_by_label('计算器数量',exact=True)).to_be_focused();assert panel.get_by_label('计算器数量',exact=True).evaluate("getComputedStyle(document.activeElement).outlineStyle")!='none'
- assert len(gsc_status_reads)==1
- panel.get_by_role('button',name='GSC 采集',exact=True).click();panel.get_by_label('目标网站').select_option('');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_enabled();panel.get_by_label('目标网站').select_option('1')
+ assert len(gsc_status_reads)==0
+ panel.get_by_role('button',name='GSC 采集',exact=True).click();panel.get_by_label('目标网站').select_option('');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();panel.get_by_label('目标网站').select_option('1')
  panel.set_viewport_size({'width':430,'height':1000});panel.get_by_role('button',name='当前网站',exact=True).click()
  card=panel.get_by_role('region',name='当前网站工作台');expect(card.get_by_role('heading',name='Example',exact=True)).to_be_visible();expect(card.get_by_text('临近到期',exact=False)).to_be_visible();assert len(context_reads)==1
  card.get_by_text('编辑下一步与阶段',exact=True).click();expect(card.get_by_label('下一步',exact=True)).to_be_visible();card.get_by_label('下一步',exact=True).fill('站点一的草稿')
@@ -193,7 +193,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  panel.get_by_role('button',name='当前网站',exact=True).click();panel.get_by_label('目标网站').select_option('1')
  for name,kind in [('登记工作','work'),('添加任务','task'),('添加想法','note')]:
   card.get_by_role('button',name=name,exact=True).click();expect(panel.get_by_label('录入内容')).to_have_value(kind);panel.get_by_role('button',name='当前网站',exact=True).click()
- card.get_by_role('button',name='更新 GSC',exact=True).click();expect(panel.get_by_role('button',name='GSC 采集',exact=True)).to_have_attribute('aria-pressed','true')
+ card.get_by_role('button',name='查看 GSC',exact=True).click();expect(panel.get_by_role('button',name='GSC 采集',exact=True)).to_have_attribute('aria-pressed','true')
  # Local draft write failures must be visible while the current input remains intact.
  panel.get_by_role('button',name='快捷录入',exact=True).click();panel.get_by_label('录入内容').select_option('metrics')
  panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage.bind(chrome.runtime);chrome.runtime.sendMessage=message=>message.type==='DRAFT'?Promise.resolve({ok:false,error:'fixture draft write failed'}):window.realSend(message)}")

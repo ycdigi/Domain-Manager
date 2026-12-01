@@ -25,6 +25,12 @@ with sync_playwright() as p:
  button.click();drawer=page.get_by_role('dialog',name='example.test · Ahrefs',exact=True);expect(drawer).to_be_visible();expect(drawer.get_by_text('（+12）',exact=True)).to_be_visible();expect(drawer.get_by_text('Crawl error',exact=True)).to_be_visible();assert len(history_reads)==1
  drawer.get_by_role('button',name='Close this dialog').click();button.click();expect(page.get_by_role('dialog',name='example.test · Ahrefs',exact=True)).to_be_visible();assert len(history_reads)==1
  page.wait_for_function("()=>{const el=document.querySelector('.el-drawer');if(!el)return false;const rect=el.getBoundingClientRect();return rect.right<=innerWidth+1&&rect.left>=0}")
+ # Rules live in one keyboard-accessible help control, not two persistent paragraphs.
+ help_button=drawer.get_by_role('button',name='Ahrefs 记录规则',exact=True)
+ for width in [390,1172]:
+  page.set_viewport_size({'width':width,'height':875});help_button.hover();tip=page.get_by_role('tooltip').filter(has_text='超过 15 天');expect(tip).to_be_visible();box=tip.bounding_box();assert box['x']>=0 and box['x']+box['width']<=width
+  help_button.focus();expect(tip).to_be_visible();page.mouse.move(8,850);page.keyboard.press('Tab');expect(tip).not_to_be_visible()
+ assert len(history_reads)==1
  page.screenshot(path='/tmp/domain-seo-history.png',full_page=True);assert not errors,errors
  browser.close()
 print('Domain SEO UI passed: HTML response diagnosis, list enrichment, on-demand cached history and keyword deltas')

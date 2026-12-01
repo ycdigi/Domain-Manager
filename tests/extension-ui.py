@@ -15,7 +15,7 @@ def daily_fixture(english=False):
  dates=[datetime.date(2026,8,29)+datetime.timedelta(days=i) for i in range(92)]
  rows=''.join('<tr><td data-label="DATE" data-string-value="'+d.isoformat()+'">'+(d.strftime('%B %d, %Y') if english else d.isoformat())+'</td><td data-label="CLICKS" data-numeric-value="'+str(i)+'">'+str(i)+'</td><td data-label="IMPRESSIONS" data-numeric-value="1000">1000</td><td data-label="CTR" data-numeric-value="0.02">2%</td><td data-label="POSITION" data-numeric-value="12.4">12.4</td></tr>' for i,d in enumerate(dates))
  html=re.sub(r'<tbody>.*?</tbody>','<tbody>'+rows+'</tbody>',html)
- return html.replace('data-label="PAGES">Top pages','data-label="DATE">Date').replace('1-10 of 12','1-92 of 92').replace('第 1-10 行，共 12 行','第 1-92 行，共 92 行')
+ return html.replace('data-initial-page-size="10"','data-initial-page-size="100"').replace('data-label="PAGES">Top pages','data-label="DATE">Date').replace('1-10 of 12','1-92 of 92').replace('第 1-10 行，共 12 行','第 1-92 行，共 92 行')
 requests=[];list_reads=[];snapshots=[];prompt_fail=True
 sites=[dict(id=1,domains=['example.test'])]
 class Handler(BaseHTTPRequestHandler):
@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  gsc.set_content(fixture());gsc.bring_to_front()
  # Invoke the same capture button without moving the active GSC tab out of the side panel's context.
  panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
- expect(panel.get_by_role('heading',name='检查后保存')).to_be_visible();expect(panel.get_by_label('目标网站')).to_have_value('1');assert not snapshots;expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_disabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
+ expect(panel.get_by_role('heading',name='检查后保存')).to_be_visible();expect(panel.get_by_label('目标网站')).to_have_value('1');assert not snapshots;expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0);panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
  # A rejected reread cannot replace a valid preview or change the selected website.
  gsc.set_content(fixture().replace('https://example.test/1"','https://example.test/0"'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
  expect(panel.get_by_role('alert')).to_contain_text('重复 URL');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr').nth(1).locator('td').first).to_contain_text('https://example.test/1');expect(panel.get_by_label('目标网站')).to_have_value('1')
@@ -79,17 +79,17 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  panel.screenshot(path='/tmp/domain-extension-error-popover-320.png');panel.set_viewport_size({'width':430,'height':1000})
  panel.get_by_role('button',name='关闭提示',exact=True).click();expect(panel.get_by_role('alert')).to_have_count(0)
  expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(10)
- expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_disabled();assert not snapshots
+ expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0);assert not snapshots
  # No D1 requests are needed to report or retry a filtered report.
  reads_before_retry=(len(list_reads),len(requests))
  gsc.goto(gsc_url.replace('breakdown=page','breakdown=date'));gsc.set_content(daily_fixture().replace('第 1-92 行，共 92 行','第 1-92 行，共 93 行'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
- expect(panel.get_by_role('alert')).to_contain_text('每页行数设为 100');assert reads_before_retry==(len(list_reads),len(requests));assert not snapshots
+ expect(panel.get_by_role('alert')).to_contain_text('每页行数设为 100',timeout=25000);assert reads_before_retry==(len(list_reads),len(requests));assert not snapshots
  panel.bring_to_front();panel.keyboard.press('Escape');expect(panel.get_by_role('alert')).to_have_count(0)
  gsc.set_content(daily_fixture().replace('<table>','<button>网页：https://example.test/calculator ×</button><table>'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
  expect(panel.get_by_role('alert')).to_contain_text('网页筛选');assert reads_before_retry==(len(list_reads),len(requests));panel.screenshot(path='/tmp/domain-extension-gsc-filter-error.png',full_page=True)
  # A different resource/period cannot silently be combined with the captured Top 10.
  gsc.set_content(daily_fixture().replace('2026年11月28日','2026年11月29日'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
- expect(panel.get_by_role('alert')).to_contain_text('不同');expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_disabled()
+ expect(panel.get_by_role('alert')).to_contain_text('不同');expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0)
  gsc.set_content(daily_fixture());gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
  panel.get_by_text('检查整站每日数据',exact=True).click();panel.set_viewport_size({'width':320,'height':900})
  daily_table=panel.get_by_role('region',name='GSC 整站每日数据预览',exact=True);expect(daily_table).to_be_visible();daily_table.focus();expect(daily_table).to_be_focused()

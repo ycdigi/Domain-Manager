@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
  page.locator('tbody').evaluate('el=>el.innerHTML=window.savedRows');expect(gsc).to_have_attribute('aria-disabled','false');assert reads==initial and not writes
  # Daily first, pages second: same-resource data merges, no automatic save.
  panel.evaluate("document.querySelector('[aria-label=\"智能识别 GSC\"]').click()")
- expect(panel.get_by_text('2 天',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_disabled()
+ expect(panel.get_by_text('2 天',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0)
  page.goto(gsc_url+'page');page.bring_to_front();expect(gsc).to_have_attribute('aria-disabled','false');panel.evaluate("document.querySelector('[aria-label=\"智能识别 GSC\"]').click()")
  expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2);expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_enabled();assert not writes
  # Long preview scrolls while the bottom bar stays put.
