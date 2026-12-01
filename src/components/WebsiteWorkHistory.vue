@@ -1,15 +1,16 @@
 <template>
   <section class="work-history" :aria-busy="loading">
     <p class="page-muted">每条记录代表一次工作登记，时间为上海时间。</p>
-    <div v-if="error" class="page-error" role="alert">{{ error }}<el-button :disabled="loading" @click="load">重试</el-button></div>
+    <div v-if="error" class="page-error" role="alert">{{ error }}<UiIconButton icon="refresh" label="重试" :disabled="loading" @click="load" /></div>
     <p v-if="loading && !records.length" class="page-muted">正在读取记录…</p>
     <ul v-else class="page-list">
-      <li v-for="record in records" :key="record.id"><div><strong>{{ record.kind }}</strong><small class="page-muted"> · <time :datetime="record.created_at">{{ workTime(record.created_at) }}</time></small></div><el-button text :disabled="busy !== undefined" :loading="busy === record.id" @click="undo(record)">撤销记录</el-button></li>
+      <li v-for="record in records" :key="record.id"><div><strong>{{ record.kind }}</strong><small class="page-muted"> · <time :datetime="record.created_at">{{ workTime(record.created_at) }}</time></small></div><UiIconButton icon="reset" label="撤销记录" text :disabled="busy !== undefined" :loading="busy === record.id" @click="undo(record)" /></li>
     </ul>
     <p v-if="!loading && !error && !records.length" class="page-empty">尚无记录</p>
   </section>
 </template>
 <script setup lang="ts">
+import UiIconButton from './UiIconButton.vue'
 import { ref, watch, onUnmounted } from 'vue'
 import { getWorkRecords, undoWork, workTime, type WorkRecord, type WorkKind, type RecordResult } from '../api/website-management'
 const props=defineProps<{websiteId:number;kind?:WorkKind;revision?:number}>()

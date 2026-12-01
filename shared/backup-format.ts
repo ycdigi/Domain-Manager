@@ -50,6 +50,7 @@ export const backupColumns: Record<string, readonly string[]> = {
     "last_status_check_at",
     "created_at"
   ],
+  "domain_seo_snapshots": ["id","domain_id","domain","source","organic_keywords","metrics_json","captured_at","saved_at"],
   "website_income": [
     "id",
     "website_id",
@@ -97,6 +98,7 @@ export const backupColumns: Record<string, readonly string[]> = {
     "clicks",
     "created_at"
   ],
+  "website_top_page_snapshots": ["website_id", "recorded_date", "pages_json", "gsc_json", "gsc_saved_at"],
   "gsc_accounts": ["id", "name", "email", "created_at"],
   "website_gsc_accounts": ["website_id", "account_id"],
   "website_work_records": ["id", "website_id", "kind", "request_id", "created_at", "voided_at"],

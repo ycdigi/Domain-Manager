@@ -4,14 +4,14 @@
       <div class="prompt-detail-identity">
         <div class="prompt-detail-title">
           <h2>{{ prompt.title }}</h2>
-          <el-button text :icon="EditPen" @click="emit('edit')">编辑</el-button>
+          <UiIconButton icon="edit" label="编辑" text @click="emit('edit')" />
         </div>
         <div class="prompt-detail-meta"><span class="prompt-category-tag">{{ prompt.category_name || '未分类' }}</span><span>更新于 {{ displayTime(prompt.updated_at) }}</span></div>
       </div>
       <div class="prompt-detail-actions">
-        <el-button type="primary" @click="emit('copy', false)">复制正文</el-button>
-        <el-button @click="emit('copy', true)">复制完整格式</el-button>
-        <el-button type="danger" text @click="emit('delete')">删除</el-button>
+        <UiIconButton icon="copy" label="复制正文" caption="正文" type="primary" @click="emit('copy', false)" />
+        <UiIconButton icon="copy" label="复制完整格式" caption="完整" @click="emit('copy', true)" />
+        <UiIconButton icon="delete" label="删除" type="danger" text @click="emit('delete')" />
       </div>
     </header>
     <section class="prompt-body-section" :aria-labelledby="bodyHeadingId">
@@ -21,8 +21,9 @@
   </article>
 </template>
 <script setup lang="ts">
+import UiIconButton from './UiIconButton.vue'
 import { useId } from 'vue'
-import { EditPen } from '@element-plus/icons-vue'
+
 import type { Prompt } from '../api/prompts'
 defineProps<{prompt:Prompt}>()
 const emit=defineEmits<{copy:[full:boolean];edit:[];delete:[]}>()

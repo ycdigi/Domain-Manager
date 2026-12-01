@@ -48,7 +48,12 @@ export const onRequest: PagesFunction<Env> = async (context) => {
             }
 
             // 添加 CORS 头
-            const response = await context.next()
+            let response = await context.next()
+            if ((response.headers.get('Content-Type') || '').includes('text/html')) {
+                response = Response.json({ status: response.status >= 400 ? response.status : 404, message: '接口不存在或尚未部署，请更新配套服务', data: null }, { status: response.status >= 400 ? response.status : 404 })
+            }
+            // Clone before setting headers: ASSETS or upstream responses can have immutable headers.
+            response = new Response(response.body, { status: response.status, statusText: response.statusText, headers: response.headers })
             response.headers.set('Access-Control-Allow-Origin', '*')
             response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
             response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization')

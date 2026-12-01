@@ -1,0 +1,138 @@
+<template>
+ <section class="markdown-tool" aria-label="Markdown 工具" @dragover.prevent @drop.prevent="dropFiles">
+  <div class="section-heading"><h1>Markdown</h1><span class="hint" role="status">{{ draftStatus }}</span></div>
+  <p v-if="error" class="error" role="alert">{{ error }} <IconButton v-if="!ready" icon="refresh" label="重试读取草稿" @click="restore" /></p>
+  <div class="md-views" role="group" aria-label="Markdown 视图"><button v-for="entry in views" :key="entry.key" type="button" :aria-pressed="view===entry.key" @click="view=entry.key">{{ entry.label }}</button></div>
+  <div class="md-actions"><IconButton icon="upload" label="导入 Markdown 或图片" :disabled="!ready||working" @click="fileInput?.click()" /><button type="button" :disabled="!source||!ready||working" @click="source=normalizeHeadings(source)"><ActionIcon name="work" />整理标题</button><span class="hint">{{ source.length.toLocaleString() }} 字符</span></div>
+  <input ref="fileInput" class="md-file" type="file" accept=".md,.markdown,image/*" multiple aria-label="导入 Markdown 或图片" @change="chooseFiles" />
+  <p v-if="processing" class="hint" role="status">正在处理…</p><p v-if="processError" class="error" role="alert">{{ processError }} <IconButton icon="refresh" label="重试转换" @click="scheduleProcess" /></p>
+  <div v-if="ruleErrors.length" class="error" role="alert"><p v-for="item in ruleErrors" :key="item.id">{{ item.message }}</p></div>
+  <label v-if="view==='edit'" class="md-editor-label" for="markdown-source">原始 Markdown</label>
+  <textarea v-if="view==='edit'" id="markdown-source" ref="editor" v-model="source" :disabled="!ready||working" spellcheck="false" placeholder="粘贴 Markdown，或拖入 .md 文件和图片" @paste="onPaste" @dblclick="copy('markdown')" />
+  <template v-else-if="view==='preview'"><article class="md-document" tabindex="0" aria-label="Markdown 预览" @dblclick="copy('html')" @error.capture="error='图片无法加载，请检查链接或导入本机图片'" v-html="result?.html||''" /><p v-if="!source" class="hint">添加内容后在这里预览。</p></template>
+  <template v-else-if="view==='html'"><label for="markdown-html">处理后的 HTML</label><textarea id="markdown-html" :value="result?.html||''" readonly spellcheck="false" @dblclick="copy('html')" /></template>
+  <div v-else class="md-rules">
+   <div class="section-heading"><span class="hint">按顺序处理 · {{ rules.filter(rule=>rule.enabled).length }}/{{ rules.length }} 启用</span><IconButton icon="plus" label="添加规则" @click="addRule" /></div>
+   <details v-for="(rule,index) in rules" :key="rule.id" :open="rule.id===newRuleId"><summary>{{ index+1 }}. {{ rule.name||'未命名规则' }} <span class="hint">{{ rule.enabled?'':'已停用' }}</span></summary>
+    <label class="check"><input v-model="rule.enabled" type="checkbox" />启用本规则</label>
+    <label :for="'rule-name-'+rule.id">规则名称</label><input :id="'rule-name-'+rule.id" v-model="rule.name" />
+    <label :for="'rule-pattern-'+rule.id">正则表达式</label><textarea :id="'rule-pattern-'+rule.id" v-model="rule.pattern" rows="2" spellcheck="false" />
+    <div class="two"><div><label :for="'rule-flags-'+rule.id">修饰符</label><input :id="'rule-flags-'+rule.id" v-model="rule.flags" spellcheck="false" /></div><div><label :for="'rule-replacement-'+rule.id">替换为（可留空）</label><input :id="'rule-replacement-'+rule.id" v-model="rule.replacement" spellcheck="false" /></div></div>
+    <label :for="'rule-description-'+rule.id">说明</label><input :id="'rule-description-'+rule.id" v-model="rule.description" />
+    <div class="rule-actions"><IconButton icon="up" label="上移" :disabled="index===0" @click="rules=moveRegexRule(rules,index,index-1)" /><IconButton icon="down" label="下移" :disabled="index===rules.length-1" @click="rules=moveRegexRule(rules,index,index+1)" /><IconButton icon="delete" label="删除规则" @click="rules.splice(index,1)" /></div>
+   </details>
+   <button type="button" @click="resetRules"><ActionIcon name="reset" />恢复默认规则</button>
+  </div>
+  <div class="md-output"><InlineNotice v-model="notice" /><div class="md-output-buttons"><IconButton icon="copy" label="复制 Markdown" :disabled="!canOutput||working" @click="copy('markdown')">MD</IconButton><IconButton icon="copy" label="复制 HTML" :disabled="!canOutput||working" @click="copy('html')">HTML</IconButton><button type="button" :disabled="!canOutput||working" @click="exportDocument('pdf')"><ActionIcon name="download" />{{ exporting==='pdf'?'导出中…':'PDF' }}</button><button type="button" :disabled="!canOutput||working" @click="exportDocument('word')"><ActionIcon name="download" />Word</button></div>
+   <details class="md-options"><summary>选项</summary><label class="check"><input type="checkbox" :checked="autoCopyHtml" :disabled="!ready||working" @change="toggleAutoCopy" />粘贴／导入 ≥300 字符时自动复制 HTML</label><p class="hint">开启时申请剪贴板写入权限；普通打字不触发。</p></details>
+   <button v-if="canOutput&&result?.markdown!==source" class="quiet" type="button" :disabled="working" @click="source=result!.markdown;notice='处理结果已同步到编辑器'"><ActionIcon name="download" />替换原文</button>
+  </div>
+ </section>
+</template>
+<script setup lang="ts">
+import ActionIcon from './components/ActionIcon.vue'
+import IconButton from './components/IconButton.vue'
+import InlineNotice from './components/InlineNotice.vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { rpc } from './rpc'
+import { cloneRegexRules, createRegexRule, defaultRegexRules, hydrateRegexRules, moveRegexRule, normalizeHeadings, type ProcessedMarkdown, type RegexRule } from './markdown/core'
+import { MarkdownProcessor } from './markdown/processor'
+import './markdown/tool.css'
+declare const chrome:any
+const views=[{key:'edit',label:'编辑'},{key:'preview',label:'预览'},{key:'html',label:'HTML'},{key:'rules',label:'规则'}] as const
+type View=typeof views[number]['key']
+const source=ref(''),rules=ref<RegexRule[]>(cloneRegexRules(defaultRegexRules)),view=ref<View>('edit'),autoCopyHtml=ref(false),ready=ref(false),error=ref(''),notice=ref(''),draftStatus=ref('读取本机草稿…')
+const newRuleId=ref('')
+function addRule(){const rule=createRegexRule();newRuleId.value=rule.id;rules.value.push(rule)}
+const editor=ref<HTMLTextAreaElement>(),fileInput=ref<HTMLInputElement>(),result=ref<ProcessedMarkdown|null>(null),processing=ref(false),processError=ref(''),exporting=ref(''),importing=ref(false)
+const working=computed(()=>!!exporting.value||importing.value),ruleErrors=computed(()=>result.value?.errors||[]),canOutput=computed(()=>!processing.value&&!processError.value&&!!result.value&&!!source.value.trim())
+const emit=defineEmits<{busy:[value:boolean]}>();watch(working,value=>emit('busy',value))
+const processor=new MarkdownProcessor()
+let owner:string|null=null
+let alive=true,discarded=false,revision=0,savedRevision=0,processRevision=0,autoRevision=-1,saveTimer:ReturnType<typeof setTimeout>|undefined,processTimer:ReturnType<typeof setTimeout>|undefined,saving:Promise<void>|null=null
+const draft=()=>({version:1,source:source.value,rules:JSON.parse(JSON.stringify(rules.value)),view:view.value,autoCopyHtml:autoCopyHtml.value})
+async function flushDraft(){
+ clearTimeout(saveTimer)
+ if(!ready.value||discarded)return
+ if(saving){await saving;if(savedRevision===revision)return}
+ if(savedRevision===revision)return
+ const target=revision,value=draft()
+ saving=rpc({type:'TOOL_DRAFT',key:'markdown:global',value,owner}).then(()=>{savedRevision=target;draftStatus.value=savedRevision===revision?'已存本机':'等待保存…'}).catch(cause=>{draftStatus.value='保存失败';error.value='本机草稿保存失败，原文仍保留：'+cause.message;throw cause}).finally(()=>{saving=null})
+ await saving
+ if(savedRevision!==revision)await flushDraft()
+}
+function discardDraft(){discarded=true;clearTimeout(saveTimer)}
+defineExpose({flushDraft,discardDraft})
+watch([source,rules,view,autoCopyHtml],()=>{
+ if(!ready.value||discarded)return
+ revision++;draftStatus.value='等待保存…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>{void flushDraft().catch(()=>{})},400)
+},{deep:true,flush:'sync'})
+function scheduleProcess(){
+ clearTimeout(processTimer);processor.cancel();result.value=null;processError.value='';processing.value=true
+ const current=++processRevision
+ processTimer=setTimeout(async()=>{
+  try{const value=await processor.process(source.value,JSON.parse(JSON.stringify(rules.value)));if(!alive||current!==processRevision)return;result.value=value;processing.value=false
+   if(autoRevision===current&&autoCopyHtml.value){autoRevision=-1;await copy('html',true)}
+  }catch(cause){if(!alive||current!==processRevision||(cause as Error).name==='AbortError')return;processing.value=false;processError.value=(cause as Error).message}
+ },120)
+}
+watch([source,rules],()=>{if(ready.value)scheduleProcess()},{deep:true,flush:'sync'})
+async function restore(){
+ error.value=''
+ try{const stored=await rpc({type:'TOOL_DRAFT',key:'markdown:global',withOwner:true});if(!alive)return;owner=stored.owner;const value=stored.value
+  if(value?.version===1){source.value=typeof value.source==='string'?value.source:'';rules.value=hydrateRegexRules(value.rules);autoCopyHtml.value=value.autoCopyHtml===true;view.value=views.some(item=>item.key===value.view)?value.view:'edit'}
+  ready.value=true;draftStatus.value='已存本机';scheduleProcess()
+ }catch(cause){error.value='无法读取本机草稿：'+(cause as Error).message;draftStatus.value='读取失败'}
+}
+async function copy(kind:'markdown'|'html',automatic=false){
+ if(!canOutput.value||!result.value)return
+ const text=kind==='html'?result.value.html:result.value.markdown
+ error.value='';notice.value=''
+ try{if(automatic&&!await chrome.permissions.contains({permissions:['clipboardWrite']})){autoCopyHtml.value=false;throw new Error('自动复制权限已关闭，请手动复制或重新开启')}
+  await navigator.clipboard.writeText(text);notice.value=kind==='html'?'HTML 已复制':'Markdown 已复制'
+ }catch(cause){error.value='复制失败，请在编辑／HTML 视图手动选择复制：'+(cause as Error).message}
+}
+async function toggleAutoCopy(event:Event){
+ const input=event.target as HTMLInputElement
+ if(!input.checked){autoCopyHtml.value=false;return}
+ try{const allowed=await chrome.permissions.request({permissions:['clipboardWrite']});autoCopyHtml.value=allowed;input.checked=allowed;if(!allowed)error.value='未允许自动复制，仍可点击复制按钮'}catch(cause){input.checked=false;autoCopyHtml.value=false;error.value='无法启用自动复制：'+(cause as Error).message}
+}
+function onPaste(event:ClipboardEvent){
+ if(!ready.value||working.value)return
+ const text=event.clipboardData?.getData('text/plain')
+ if(text==null)return
+ event.preventDefault();const start=editor.value?.selectionStart??source.value.length,end=editor.value?.selectionEnd??start
+ source.value=source.value.slice(0,start)+text+source.value.slice(end)
+ if(autoCopyHtml.value&&text.length>=300)autoRevision=processRevision
+}
+async function importFiles(files:File[]){
+ if(!files.length||!ready.value||working.value)return
+ error.value='';notice.value='';importing.value=true
+ const original=source.value,start=editor.value?.selectionStart??original.length,end=editor.value?.selectionEnd??start
+ try{
+  const values=[]
+  for(const file of files){
+   if(/\.(?:md|markdown)$/i.test(file.name))values.push(await file.text())
+   else if(file.type.startsWith('image/')){
+    const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('图片读取失败'));reader.readAsDataURL(file)})
+    values.push(`![${file.name.replace(/[\[\]\\\r\n]/g,'_')}](${data})`)
+   }else throw new Error('仅支持 .md、.markdown 和图片文件')
+  }
+  if(!alive)return
+  const text=values.join('\n\n');source.value=original.slice(0,start)+text+original.slice(end);view.value='edit'
+  if(autoCopyHtml.value&&text.length>=300)autoRevision=processRevision
+  notice.value='已导入，请检查处理结果'
+ }catch(cause){error.value='导入失败，原文已保留：'+(cause as Error).message}finally{importing.value=false}
+}
+function chooseFiles(event:Event){const input=event.target as HTMLInputElement;void importFiles(Array.from(input.files||[]));input.value=''}
+function dropFiles(event:DragEvent){void importFiles(Array.from(event.dataTransfer?.files||[]))}
+function resetRules(){if(confirm('恢复默认规则会替换当前规则设置，是否继续？'))rules.value=cloneRegexRules(defaultRegexRules)}
+async function exportDocument(kind:'pdf'|'word'){
+ if(!canOutput.value||!result.value)return
+ const html=result.value.html;exporting.value=kind;error.value='';notice.value=''
+ try{if(kind==='pdf')await (await import('./markdown/pdf')).exportPdf(html);else (await import('./markdown/word')).exportWord(html);notice.value=kind==='pdf'?'PDF 已导出':'Word 已导出（.doc）'}catch(cause){error.value='导出失败，原文已保留：'+(cause as Error).message}finally{exporting.value=''}
+}
+const saveOnClose=()=>{void flushDraft().catch(()=>{})}
+onMounted(()=>{void restore();window.addEventListener('pagehide',saveOnClose)})
+onBeforeUnmount(()=>{saveOnClose();alive=false;clearTimeout(saveTimer);clearTimeout(processTimer);processor.dispose();window.removeEventListener('pagehide',saveOnClose)})
+</script>

@@ -15,6 +15,12 @@ export const onRequestGet: PagesFunction<Env> = async context => {
     const authError = await checkAuth(context); if (authError) return authError
     try {
         const params = new URL(context.request.url).searchParams
+        if (params.get('view') === 'extension') {
+            const rows = await context.env.DB.prepare(`SELECT w.id,
+                (SELECT json_group_array(domain) FROM (SELECT domain FROM domains WHERE website_id=w.id ORDER BY is_primary DESC,domain)) AS domains_json
+                FROM websites w ORDER BY w.id`).all<{id:number;domains_json:string}>()
+            return json((rows.results || []).map(({id,domains_json}) => ({id,domains:JSON.parse(domains_json)})))
+        }
         const currentMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit' }).format(new Date())
         const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
         const where: string[] = []

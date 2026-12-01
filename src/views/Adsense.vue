@@ -1,7 +1,7 @@
 <template>
  <div class="workspace-page">
-  <WorkspaceHeading title="AdSense" subtitle="账号、归属人和月收入"><el-button :disabled="loading || saving" @click="load(true)">刷新</el-button><el-button @click="exportIncome">导出收入</el-button><el-button type="primary" @click="editAccount()">新增账号</el-button></WorkspaceHeading>
-  <div v-if="error || contextError" class="page-error" role="alert">{{ error || contextError }}<el-button v-if="error" @click="load(true)">重试</el-button><el-button v-else @click="router.push({ name: 'Adsense' })">查看全部账号</el-button></div>
+  <WorkspaceHeading title="AdSense" subtitle="账号、归属人和月收入"><UiIconButton icon="refresh" label="刷新" :disabled="loading || saving" @click="load(true)" /><UiIconButton icon="download" label="导出收入" @click="exportIncome" /><el-button type="primary" @click="editAccount()">新增账号</el-button></WorkspaceHeading>
+  <div v-if="error || contextError" class="page-error" role="alert">{{ error || contextError }}<UiIconButton icon="refresh" label="重试" v-if="error" @click="load(true)" /><UiIconButton icon="view" label="查看全部账号" v-else @click="router.push({ name: 'Adsense' })" /></div>
   <section class="page-panel">
    <div class="panel-heading"><div><h2>归属人累计收入</h2><p class="page-muted">汇总所有已记录月份；月份选择只影响选中账号的明细。</p></div><span class="page-muted">{{ ownerTotals.length }} 位归属人</span></div>
    <el-table v-if="ownerTotals.length" :data="ownerTotals" size="small" class="owner-summary-table">
@@ -31,9 +31,9 @@
    <section class="page-panel">
     <template v-if="selected">
      <span id="income-editor" class="income-editor-anchor" aria-hidden="true"></span>
-     <div class="panel-heading"><div><h2>{{ selected.name }}</h2><p class="page-muted">{{ selected.owner }} · {{ selected.publisher_id || '未记录 Publisher ID' }} · {{ selected.currency }}</p></div><div class="page-actions"><el-button :disabled="saving" @click="editAccount(selected)">编辑账号</el-button><el-button type="warning" :disabled="saving || selected.status === '暂停'" @click="disableAccount">停用</el-button></div></div>
+     <div class="panel-heading"><div><h2>{{ selected.name }}</h2><p class="page-muted">{{ selected.owner }} · {{ selected.publisher_id || '未记录 Publisher ID' }} · {{ selected.currency }}</p></div><div class="page-actions"><UiIconButton icon="edit" label="编辑账号" :disabled="saving" @click="editAccount(selected)" /><UiIconButton icon="disable" label="停用" type="warning" :disabled="saving || selected.status === '暂停'" @click="disableAccount" /></div></div>
      <div class="panel-heading"><h2 class="income-heading"><select id="income-month-history" class="income-heading-month native-month-select" :value="month" :disabled="incomeLoading" @change="changeMonthFromEvent"><option v-for="option in monthOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select><span>月收入</span></h2><span class="page-muted">{{ existingIncome ? '修改已有记录' : '新增该月记录' }}</span></div>
-     <div v-if="incomeError" class="page-error" role="alert">{{ incomeError }}<el-button @click="loadIncome(true)">重试</el-button></div>
+     <div v-if="incomeError" class="page-error" role="alert">{{ incomeError }}<UiIconButton icon="refresh" label="重试" @click="loadIncome(true)" /></div>
      <el-form label-position="top" :aria-busy="incomeLoading" @submit.prevent="saveIncome">
       <div class="income-form-grid"><el-form-item for="adsense-amount_usd" label="美元金额（USD）" required><input id="adsense-amount_usd" class="native-number-input" type="number" :value="incomeForm.amount_usd" @input="incomeForm.amount_usd = numericInput($event)" :disabled="incomeLoading || !incomeLoaded || !!incomeError || saving" min="0" step="0.01" aria-label="美元金额（USD）" required /></el-form-item><el-form-item for="adsense-amount_cny" label="人民币金额（CNY，可空）"><input id="adsense-amount_cny" class="native-number-input" type="number" :value="incomeForm.amount_cny" @input="incomeForm.amount_cny = numericInput($event)" :disabled="incomeLoading || !incomeLoaded || !!incomeError || saving" min="0" step="0.01" aria-label="人民币金额（CNY，可空）" /></el-form-item><el-form-item label="转账日期（可空）"><el-date-picker v-model="incomeForm.transfer_date" type="date" value-format="YYYY-MM-DD" clearable :disabled="incomeLoading || !incomeLoaded || !!incomeError || saving" /></el-form-item></div>
       <el-form-item label="收入备注"><el-input v-model="incomeForm.memo" :disabled="incomeLoading || !incomeLoaded || !!incomeError || saving" /></el-form-item>
@@ -47,6 +47,7 @@
  </div>
 </template>
 <script setup lang="ts">
+import UiIconButton from '../components/UiIconButton.vue'
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

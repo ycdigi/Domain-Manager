@@ -1,0 +1,28 @@
+<template>
+ <section aria-label="域名续费资料"><div class="section-heading"><h1>域名续费</h1><IconButton icon="refresh" label="刷新域名资料" @click="load(true)" :disabled="busy" /></div><p v-if="error" role="alert" class="error">{{ error }}</p>
+ <form aria-label="域名续费更新" @submit.prevent="save"><fieldset :disabled="busy"><label for="renew-domain">已有域名</label><select id="renew-domain" name="domain_id" v-model="draft.id" @change="restore"><option value="">请选择域名</option><option v-for="domain in domains" :key="domain.id" :value="String(domain.id)">{{ domain.domain }}</option></select>
+ <div class="field-heading"><label for="renew-raw">续费页面内容</label><IconButton icon="read" label="读取当前页面" @click="capture" :disabled="busy" /></div><textarea id="renew-raw" name="raw" v-model="draft.raw" rows="3" /><div class="button-row"><button type="button" @click="recognize"><ActionIcon name="search" />识别到期日</button></div>
+ <p v-if="candidates.length" class="hint">识别结果：<button type="button" v-for="candidate in candidates" :key="candidate.domain+candidate.expiry_date" @click="choose(candidate)">{{ candidate.domain }} · {{ candidate.expiry_date }}</button></p>
+ <template v-if="selected"><p>原到期日：{{ selected.expiry_date }}</p><label for="renew-expiry">新的到期日</label><input id="renew-expiry" name="expiry_date" v-model="draft.expiry_date" type="date" required /><p class="hint">仅更新 {{ selected.domain }} 的到期日。</p><button class="primary" type="submit"><ActionIcon name="save" />更新到期日</button></template></fieldset></form><InlineNotice v-model="notice" /></section>
+</template>
+<script setup lang="ts">
+import ActionIcon from './components/ActionIcon.vue'
+import IconButton from './components/IconButton.vue'
+import InlineNotice from './components/InlineNotice.vue'
+import { computed,onMounted,reactive,ref,watch } from 'vue'
+import { rpc } from './rpc'
+import { recognizeRenewals } from './recognize'
+import type { ExtensionDomain } from '../../shared/extension-data'
+const props=defineProps<{websiteId:number}>(),emit=defineEmits<{busy:[value:boolean]}>()
+const domains=ref<ExtensionDomain[]>([]),busy=ref(false),error=ref(''),notice=ref(''),candidates=ref<ReturnType<typeof recognizeRenewals>>([])
+const draft=reactive({id:'',raw:'',expiry_date:'',domains:{} as Record<string,{raw:string;expiry_date:string}>}),selected=computed(()=>domains.value.find(d=>String(d.id)===draft.id));let ready=false,activeDomainId=''
+watch(draft,()=>{if(ready)void rpc({type:'TOOL_DRAFT',key:`renewal:${props.websiteId||'all'}`,value:{...draft}}).catch(()=>{error.value='本机草稿保存失败'})},{deep:true,flush:'sync'})
+const run=async(fn:()=>Promise<void>|void)=>{if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=(e as Error).message}finally{busy.value=false;emit('busy',false)}}
+const load=(force=false)=>run(async()=>{domains.value=await rpc({type:'CATALOG',kind:'domains',force})})
+const restore=()=>{if(activeDomainId)draft.domains[activeDomainId]={raw:draft.raw,expiry_date:draft.expiry_date};const saved=draft.domains[draft.id];draft.raw=saved?.raw||'';draft.expiry_date=saved?.expiry_date||'';activeDomainId=draft.id;candidates.value=[]}
+const recognize=()=>{try{candidates.value=recognizeRenewals(draft.raw);if(!candidates.value.length)throw new Error('未找到唯一域名与明确标注的到期日，可手动填写');if(candidates.value.length===1)choose(candidates.value[0]!)}catch(e){error.value=(e as Error).message}}
+const choose=(value:{domain:string;expiry_date:string})=>{const domain=domains.value.find(d=>d.domain.toLowerCase()===value.domain);if(!domain){error.value='该域名尚未录入，请先添加域名';return}const raw=draft.raw;draft.id=String(domain.id);restore();draft.raw=raw;draft.expiry_date=value.expiry_date}
+const capture=()=>run(async()=>{const page=await rpc({type:'CAPTURE_TEXT'});draft.raw=page.text||page.visible_text;recognize()})
+const save=()=>run(async()=>{if(!selected.value||!draft.expiry_date)throw new Error('请选择已有域名并填写新的到期日');if(draft.expiry_date===selected.value.expiry_date)throw new Error('到期日没有变化');await rpc({type:'API',path:`/api/domains/${selected.value.id}`,method:'PATCH',body:{expiry_date:draft.expiry_date}});selected.value.expiry_date=draft.expiry_date;delete draft.domains[draft.id];draft.expiry_date='';draft.raw='';candidates.value=[];notice.value='域名到期日已更新'})
+onMounted(()=>{void run(async()=>{const saved=await rpc({type:'TOOL_DRAFT',key:`renewal:${props.websiteId||'all'}`});if(saved)Object.assign(draft,saved);activeDomainId=draft.id;ready=true;domains.value=await rpc({type:'CATALOG',kind:'domains'})})})
+</script>

@@ -12,15 +12,15 @@
             @click="filter('view', tab.value === 'active' ? '' : tab.value)"
           >
             {{ tab.label }}</button
-          ><button v-if="sortKey" class="portfolio-sort-reset" @click="sortKey = ''">恢复默认排序</button>
+          ><UiIconButton v-if="sortKey" icon="reset" label="恢复默认排序" class="portfolio-sort-reset" @click="sortKey = ''" />
         </nav>
       </template>
-      <el-button :loading="loading" @click="load(true)">刷新</el-button>
+      <UiIconButton icon="refresh" label="刷新" :loading="loading" @click="load(true)" />
       <el-button @click="promptEditorVisible = true">新增提示词</el-button>
       <el-button type="primary" @click="createVisible = true">新增网站</el-button>
     </WorkspaceHeading>
-    <div v-if="error" class="page-error" role="alert">{{ error }}<el-button @click="load(true)">重试</el-button></div>
-    <div v-if="accountError" class="page-error" role="alert">{{ accountError }}<el-button @click="load(true)">重试</el-button></div>
+    <div v-if="error" class="page-error" role="alert">{{ error }}<UiIconButton icon="refresh" label="重试" @click="load(true)" /></div>
+    <div v-if="accountError" class="page-error" role="alert">{{ accountError }}<UiIconButton icon="refresh" label="重试" @click="load(true)" /></div>
     <div class="site-toolbar">
       <div class="site-filters">
         <el-input v-model="search" clearable placeholder="搜索网站或域名" aria-label="搜索网站或域名" />
@@ -85,17 +85,14 @@
         <span class="site-edit-hint">点击表格内容可修改</span>
         <span role="status">{{ visibleSites.length }} / {{ websites.length }} 个网站</span>
         <el-tag v-for="condition in activeFilters" :key="condition.key" closable @close="filter(condition.key, '')">{{ condition.label }}</el-tag>
-        <el-button v-if="activeFilters.length" text @click="clearFilters">清除全部条件</el-button>
+        <UiIconButton icon="close" label="清除全部条件" v-if="activeFilters.length" text @click="clearFilters" />
       </div>
     </div>
     <div v-if="selectedIds.size" class="portfolio-bulk-toolbar">
       <strong>已选 {{ selectedIds.size }} 个网站</strong
-      ><el-button @click="copySelectedMarkdown">复制 Markdown</el-button
-      ><el-button :disabled="busy" @click="openBulkSettings">批量设置</el-button
-      ><el-button @click="batchVisible = true">加入批次</el-button
-      ><el-button v-if="view !== 'stopped'" :loading="busy" @click="bulk({ lifecycle: 'stopped' })">停止经营</el-button
+      ><UiIconButton icon="copy" label="复制 Markdown" @click="copySelectedMarkdown" /><UiIconButton icon="settings" label="批量设置" :disabled="busy" @click="openBulkSettings" /><UiIconButton icon="add-batch" label="加入批次" @click="batchVisible = true" /><el-button v-if="view !== 'stopped'" :loading="busy" @click="bulk({ lifecycle: 'stopped' })">停止经营</el-button
       ><el-button v-else :loading="busy" @click="bulk({ lifecycle: 'active' })">恢复经营</el-button
-      ><el-button @click="selectedIds.clear()">取消选择</el-button>
+      ><UiIconButton icon="close" label="取消选择" @click="selectedIds.clear()" />
     </div>
     <section class="portfolio-stage portfolio-list" :aria-busy="loading">
       <div ref="tableWrap" class="portfolio-table-wrap" tabindex="0" role="region" aria-label="网站总表，可横向滚动">
@@ -137,9 +134,11 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="site in visibleSites" :key="site.id">
+            <template v-for="site in visibleSites" :key="site.id">
+            <tr class="site-summary-row" @click="toggleTopPagesRow(site, $event)">
               <td>
                 <div class="site-identity">
+                  <button type="button" class="site-expand" :aria-label="`展开网页表现：${site.name}`" :aria-expanded="expandedSiteId === site.id" :aria-controls="`top-pages-${site.id}`" @click.stop="expandedSiteId = expandedSiteId === site.id ? null : site.id">{{ expandedSiteId === site.id ? '▾' : '▸' }}</button>
                   <el-checkbox
                     :model-value="selectedIds.has(site.id)"
                     :aria-label="`选择网站：${site.name}`"
@@ -251,13 +250,15 @@
                 </div>
               </td>
             </tr>
+            <tr v-if="expandedSiteId === site.id" class="site-top-pages-row"><td :colspan="columns.length"><WebsiteTopPages :id="`top-pages-${site.id}`" :website="site" @optimize="openSite(site, 'work')" /></td></tr>
+            </template>
           </tbody>
         </table>
       </div>
       <p v-if="loading && !websites.length" class="portfolio-empty">正在加载网站…</p>
       <div v-else-if="!error && !visibleSites.length" class="portfolio-empty">
         <template v-if="!websites.length">还没有网站，点击新增网站开始管理。</template>
-        <template v-else>没有符合条件的网站。<el-button text @click="clearFilters">清除筛选</el-button></template>
+        <template v-else>没有符合条件的网站。<UiIconButton icon="close" label="清除筛选" text @click="clearFilters" /></template>
       </div>
     </section>
     <p role="status" class="sr-only">
@@ -290,6 +291,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import UiIconButton from '../components/UiIconButton.vue'
 import { websiteStages } from '../../shared/website-classification'
 import { websiteMaintenance } from '../../shared/website-maintenance'
 import { websiteEditPatch } from '../../shared/website-edits'
@@ -297,6 +299,7 @@ import { computed, reactive, ref, shallowRef, watch, onActivated, onDeactivated,
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { View, CopyDocument, MoreFilled, Search, Check, Close, Link, Setting } from '@element-plus/icons-vue'
+import WebsiteTopPages from '../components/WebsiteTopPages.vue'
 import WorkspaceHeading from '../components/WorkspaceHeading.vue'
 import PromptEditorDialog from '../components/PromptEditorDialog.vue'
 import WebsiteMetricEditor from '../components/WebsiteMetricEditor.vue'
@@ -348,11 +351,18 @@ const columns = [
   { key: 'stage', label: '阶段', width: 80 },
   { key: 'actions', label: '操作', width: 100 }
 ]
+const expandedSiteId = ref<number | null>(null)
+const toggleTopPagesRow = (site: Website, event: MouseEvent) => {
+  const target = event.target as HTMLElement
+  if (target.closest('button,a,input,label,select,textarea,[role="button"],[role="checkbox"],.el-dropdown') || window.getSelection()?.toString()) return
+  expandedSiteId.value = expandedSiteId.value === site.id ? null : site.id
+}
 const tableWrap = ref<HTMLElement>()
 const tableBaseWidth = columns.reduce((sum, column) => sum + column.width, 0)
 const tableWidth = ref(tableBaseWidth), touchLayout = ref(false)
 const tableStyle = computed(() => ({
   minWidth: `${tableBaseWidth + (touchLayout.value ? 44 : 0)}px`,
+  '--site-viewport-width': `${tableWidth.value}px`,
   '--site-action-extra': `${touchLayout.value ? 44 : 0}px`,
   '--site-extra': `${Math.max(0, tableWidth.value - tableBaseWidth - (touchLayout.value ? 44 : 0))}px`
 }))

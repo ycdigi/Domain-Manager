@@ -6,11 +6,12 @@
       <div class="page-form-grid"><el-form-item label="账号名称" required><el-input v-model="form.name" aria-label="账号名称" maxlength="120" required :disabled="busy" /></el-form-item><el-form-item label="账号邮箱"><el-input v-model="form.email" aria-label="账号邮箱" type="email" maxlength="254" :disabled="busy" /></el-form-item></div>
       <div class="page-actions"><el-button v-if="editingId" :disabled="busy" @click="reset">取消编辑</el-button><el-button type="primary" native-type="submit" :loading="busy">保存账号</el-button></div>
     </el-form>
-    <ul class="page-list"><li v-for="account in accounts" :key="account.id"><div><strong>{{ account.name }}</strong><small class="page-muted"> · {{ account.email || '未填邮箱' }} · {{ account.linked_websites || 0 }} 个网站</small></div><div class="page-actions"><el-button text :disabled="busy" :aria-label="`编辑账号：${account.name}`" @click="edit(account)">编辑</el-button><el-button text type="danger" :disabled="busy || Boolean(account.linked_websites)" :aria-label="`删除账号：${account.name}`" @click="remove(account)">删除</el-button></div></li></ul>
+    <ul class="page-list"><li v-for="account in accounts" :key="account.id"><div><strong>{{ account.name }}</strong><small class="page-muted"> · {{ account.email || '未填邮箱' }} · {{ account.linked_websites || 0 }} 个网站</small></div><div class="page-actions"><UiIconButton icon="edit" label="编辑" text :disabled="busy" :aria-label="`编辑账号：${account.name}`" @click="edit(account)" /><UiIconButton icon="delete" label="删除" text type="danger" :disabled="busy || Boolean(account.linked_websites)" :aria-label="`删除账号：${account.name}`" @click="remove(account)" /></div></li></ul>
     <template #footer><el-button :disabled="busy" @click="close(()=>emit('update:visible',false))">关闭账号管理</el-button></template>
   </el-dialog>
 </template>
 <script setup lang="ts">
+import UiIconButton from './UiIconButton.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { saveGscAccount, removeGscAccount, type GscAccount } from '../api/website-management'
 import { confirmDiscard, useUnsavedChanges } from '../composables/useUnsavedChanges'

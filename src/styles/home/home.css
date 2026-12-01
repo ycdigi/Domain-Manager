@@ -352,3 +352,9 @@
 .site-metric-editor form { display: grid; gap: var(--space-xs); margin-top: var(--space-xs); }
 .site-metric-editor .el-select { width: 100%; }
 .site-metric-editor .page-actions { justify-content: flex-end; }
+
+.site-summary-row { cursor: pointer; }
+.site-expand { flex:none; padding:2px; width:18px; border:0; background:transparent; color:var(--color-muted); cursor:pointer; }
+.site-expand:focus-visible { outline:2px solid var(--color-brand); outline-offset:2px; }
+.site-table > tbody > .site-top-pages-row > td { position:static; padding:0; white-space:normal; }
+.site-top-pages-row .top-pages { position:sticky; left:0; width:var(--site-viewport-width); max-width:100%; box-sizing:border-box; }

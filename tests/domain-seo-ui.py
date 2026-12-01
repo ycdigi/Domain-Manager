@@ -1,0 +1,30 @@
+"""Domain list enrichment and lazy Ahrefs history, using local API fixtures."""
+import base64,json,os
+from playwright.sync_api import sync_playwright,expect
+BASE=os.environ.get('DOMAIN_SEO_TEST_URL','http://127.0.0.1:5180')
+assert BASE.startswith('http://127.0.0.1:')
+with sync_playwright() as p:
+ browser=p.chromium.launch(headless=True);page=browser.new_page(viewport={'width':1172,'height':875});errors=[];history_reads=[];html_failure=True
+ page.on('pageerror',lambda error:errors.append(str(error)))
+ page.add_init_script("localStorage.setItem('auth_token',"+json.dumps(base64.b64encode(json.dumps({'token':'fixture'}).encode()).decode())+")")
+ domain=dict(id=7,domain='example.test',website_id=None,registrar='r',registrar_date='2026-01-01',expiry_date='2027-01-01',domain_role='备用域名',status='在线',seo_saved_at='2026-12-01T00:00:00.000Z',seo_dr=0.5,seo_keywords=40)
+ metrics=dict(dr=0.5,referring_domains=389,organic_traffic=404,organic_keywords=40,health_score=60,crawl_status=None)
+ def handle(route):
+  path=route.request.url.split('/api/')[-1].split('?')[0]
+  if path=='domains' and html_failure:route.fulfill(content_type='text/html',body='<!doctype html><title>SPA</title>');return
+  if path=='domains':data=[domain]
+  elif path=='domain-seo':
+   history_reads.append(route.request.url);data=[dict(saved_at='2026-12-01T00:00:00.000Z',captured_at='2026-12-01T00:00:00.000Z',metrics=metrics),dict(saved_at='2026-11-01T00:00:00.000Z',captured_at='2026-11-01T00:00:00.000Z',metrics={**metrics,'organic_keywords':28,'health_score':None,'crawl_status':'Crawl error'})]
+  elif path=='work-queue':data=dict(counts=dict(total=0),items=[])
+  else:data=[]
+  route.fulfill(json=dict(status=200,data=data))
+ page.route(BASE+'/api/**',handle);page.goto(BASE+'/domains')
+ expect(page.locator('.page-error')).to_contain_text('接口 /api/domains 返回了 HTML');assert not errors
+ html_failure=False;page.locator('.page-error').get_by_role('button',name='重试').click()
+ button=page.get_by_role('button',name='DR 0.5 · 40 词',exact=True);expect(button).to_be_visible();assert not history_reads
+ button.click();drawer=page.get_by_role('dialog',name='example.test · Ahrefs',exact=True);expect(drawer).to_be_visible();expect(drawer.get_by_text('（+12）',exact=True)).to_be_visible();expect(drawer.get_by_text('Crawl error',exact=True)).to_be_visible();assert len(history_reads)==1
+ drawer.get_by_role('button',name='Close this dialog').click();button.click();expect(page.get_by_role('dialog',name='example.test · Ahrefs',exact=True)).to_be_visible();assert len(history_reads)==1
+ page.wait_for_function("()=>{const el=document.querySelector('.el-drawer');if(!el)return false;const rect=el.getBoundingClientRect();return rect.right<=innerWidth+1&&rect.left>=0}")
+ page.screenshot(path='/tmp/domain-seo-history.png',full_page=True);assert not errors,errors
+ browser.close()
+print('Domain SEO UI passed: HTML response diagnosis, list enrichment, on-demand cached history and keyword deltas')

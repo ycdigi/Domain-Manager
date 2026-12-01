@@ -1,0 +1,7 @@
+.ui-icon-button.el-button {inline-size:32px;min-inline-size:32px;block-size:32px;padding:7px;flex-shrink:0;}
+.ui-icon-button.el-button.has-caption {inline-size:auto;padding-inline:10px;}
+.ui-icon-button.el-button .el-icon {font-size:16px;}
+.ui-icon-button.el-button+.ui-icon-button.el-button {margin-inline-start:4px;}
+@media (pointer:coarse) {.ui-icon-button.el-button {inline-size:44px;min-inline-size:44px;block-size:44px;}}
+
+@media (max-width:600px) {.ui-icon-button.el-button {inline-size:44px;min-inline-size:44px;block-size:44px;} .ui-icon-button.el-button.has-caption {inline-size:auto;}}

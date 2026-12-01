@@ -1,0 +1,53 @@
+"""Exercise the actual MV3 reader and local no-request gate with isolated fixtures."""
+import json,tempfile,pathlib,shutil,threading,subprocess,re
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from playwright.sync_api import sync_playwright,expect
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+reads=[];writes=[];latest=None
+class Handler(BaseHTTPRequestHandler):
+ def log_message(self,*args):pass
+ def do_GET(self):self.respond()
+ def do_POST(self):self.respond()
+ def respond(self):
+  global latest
+  body=json.loads(self.rfile.read(int(self.headers['Content-Length']))) if self.command=='POST' else None
+  if self.path=='/api/login':data={'token':'fixture'}
+  elif self.path=='/api/websites?view=extension':data=[{'id':1,'domains':['example.test']}]
+  elif self.path=='/api/extension-catalog?kind=domains':data=[{'id':7,'domain':'example.test'}]
+  elif self.path.startswith('/api/domain-seo'):
+   if self.command=='GET':reads.append(self.path);data=[{'domain_id':7,'domain':'example.test','latest':latest}]
+   else:
+    import datetime
+    writes.append(body);item=body['items'][0];latest={'organic_keywords':item['metrics']['organic_keywords'],'saved_at':datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')};data=[{'domain_id':7,'domain':'example.test','latest':latest,'reason':'saved'}]
+  else:data={'website':{'id':1,'name':'Example'},'domains':[],'tasks':[]}
+  self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'status':200,'data':data}).encode())
+http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_port)
+reader=subprocess.check_output(['node','--input-type=module','-e',"import {transformSync} from 'esbuild';import fs from 'node:fs';process.stdout.write(transformSync(fs.readFileSync('extension/src/ahrefs-reader.ts','utf8'),{loader:'ts',format:'iife',globalName:'AhrefsReader'}).code)"],cwd=ROOT,text=True)
+def card(domain,keywords=28,loaded=True,mode='subdomains',target=None):
+ link='/site-explorer/overview?mode='+mode+'&volume_type=monthly&target='+(target or domain+'%2F')
+ values='<span id="test-DomainRatingCurrent">3</span><span id="test-RefDomainsCurrent">1.1K</span><span id="test-OrgTrafficCurrent">404</span><span id="test-OrgKeywordsCurrent">'+str(keywords)+'</span>' if loaded else ''
+ return '<section><h3><a href="'+link+'">'+domain+'</a></h3><a href="/site-explorer/organic-keywords?target='+domain+'">Organic keywords</a>'+values+'<div id="test-HealthScore">Health Score <a href="/site-audit/1/overview">60</a></div><svg><text>99999</text></svg></section>'
+def fixture(keywords=28):return '<html><body>'+card('www.example.test',keywords)+card('lazy.test',loaded=False)+card('path.test',target='path.test%2Fblog%2F')+card('wrong.test',mode='exact')+'</body></html>'
+with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
+ unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://app.ahrefs.com/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
+ context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000})
+ context.route('https://app.ahrefs.com/**',lambda route:route.fulfill(content_type='text/html',body=fixture()))
+ worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker');panel=context.new_page();panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
+ errors=[];panel.on('pageerror',lambda error:errors.append(str(error)))
+ panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click()
+ panel.get_by_role('button',name='快捷录入',exact=True).click();panel.get_by_label('录入内容').select_option('ahrefs');expect(panel.get_by_label('目标网站')).to_have_count(0);assert not reads and not writes
+ page=context.new_page();page.goto('https://app.ahrefs.com/dashboard?tab=overview');page.add_script_tag(content=reader);captured=page.evaluate('AhrefsReader.readAhrefsPage()');assert len(captured['items'])==1 and len(captured['skipped'])==3,captured;assert captured['items'][0]['metrics']==dict(dr=3,referring_domains=1100,organic_traffic=404,organic_keywords=28,health_score=60,crawl_status=None)
+ page.set_content(fixture().replace('>3</span>','>0.5</span>'));assert page.evaluate('AhrefsReader.readAhrefsPage().items[0].metrics.dr')==0.5
+ page.set_content(fixture())
+ page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()")
+ scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True);expect(scope.get_by_role('button',name='确认保存 1 个域名')).to_be_enabled();assert len(reads)==1 and not writes
+ for width in [320,430,640]:
+  panel.set_viewport_size({'width':width,'height':900});assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+  assert len(set(panel.get_by_role('navigation',name='收集入口').locator('button').evaluate_all('(nodes)=>nodes.map(n=>Math.round(n.getBoundingClientRect().top))')))==2
+ panel.set_viewport_size({'width':430,'height':1000});scope.get_by_role('button',name='确认保存 1 个域名').click();expect(scope.get_by_role('status')).to_contain_text('已保存 1 个域名');assert len(writes)==1 and writes[0]['items'][0]['domain_id']==7 and writes[0]['items'][0]['domain']=='example.test'
+ for keywords,message in [(28,'关键词未变'),(29,'未超过 15 天')]:
+  page.set_content(fixture(keywords));page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()");expect(scope.get_by_role('button',name='读取 Ahrefs 当前页')).to_be_enabled();expect(scope.get_by_text(message,exact=False)).to_be_visible();expect(scope.get_by_role('button',name='确认保存 0 个域名')).to_be_disabled();assert len(reads)==1 and len(writes)==1
+ panel.reload();expect(panel.get_by_label('录入内容')).to_have_value('ahrefs');page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()");expect(scope.get_by_role('button',name='读取 Ahrefs 当前页')).to_be_enabled();expect(scope.get_by_text('未超过 15 天',exact=False)).to_be_visible();assert len(reads)==1 and len(writes)==1
+ panel.screenshot(path='/tmp/domain-ahrefs-plugin.png',full_page=True);assert not errors,errors
+ context.close()
+http.shutdown();print('Ahrefs MV3 passed: DOM current metrics, lazy/scope/path rejection, domain matching, preview before save, persistent local 15-day/keywords no-request gate, 320/430/640px')

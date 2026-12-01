@@ -1,3 +1,5 @@
+import { validAhrefsMetrics, validSeoTimestamp } from '../../shared/ahrefs'
+import { validateTopPageSnapshot } from '../../shared/top-pages'
 import { validatePromptBackup, planPromptRestore } from './prompt-backup'
 import { legacyGithubToken } from '../../shared/github-token'
 import { backupColumns, backupFormatVersion } from '../../shared/backup-format'
@@ -102,7 +104,7 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
     }
     errors.push(...validateMonitoring(input, websites, domains))
     errors.push(...validateManagementBackup(input, new Set(websites.map(site => site.id))))
-    for (const table of ['website_income', 'website_effort', 'website_tasks', 'website_operations', 'website_ai_notes', 'website_resources', 'website_accounts']) {
+    for (const table of ['website_top_page_snapshots', 'website_income', 'website_effort', 'website_tasks', 'website_operations', 'website_ai_notes', 'website_resources', 'website_accounts']) {
         if (input[table] === undefined) continue
         if (!Array.isArray(input[table])) { errors.push({ domain: table, error: '记录必须为数组' }); continue }
         for (const row of input[table]) if (!row || !websites.some(site => site.id === row.website_id)) errors.push({ domain: table, error: '记录必须关联备份中的网站' })
@@ -120,6 +122,23 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
             if (!row || !Number.isInteger(row.id) || row.id <= 0 || ids.has(row.id)) errors.push({ domain: table, error: '记录 ID 必须是唯一正整数' })
             if (row) ids.add(row.id)
         }
+    }
+    const seoKeys=new Set<string>()
+    for(const row of input.domain_seo_snapshots || []){
+        try{
+            const metrics=JSON.parse(row.metrics_json),key=`${row.domain_id}:${row.domain}:${row.saved_at}`
+            if(!domains.some(domain=>domain.id===row.domain_id)||row.source!=='ahrefs'||!validAhrefsMetrics(metrics)||metrics.organic_keywords!==row.organic_keywords||typeof row.domain!=='string'||!/^([a-z0-9][a-z0-9-]*\.)+[a-z0-9-]+$/.test(row.domain)||!validSeoTimestamp(row.captured_at)||!validSeoTimestamp(row.saved_at)||seoKeys.has(key))throw new Error()
+            seoKeys.add(key)
+        }catch{errors.push({domain:'domain_seo_snapshots',error:'Ahrefs 历史格式、域名关联或时间无效'})}
+    }
+    const topPageKeys = new Set<string>()
+    for (const row of input.website_top_page_snapshots || []) {
+        try {
+            const error = validateTopPageSnapshot({...row,pages:JSON.parse(row.pages_json),gsc:row.gsc_json?JSON.parse(row.gsc_json):null})
+            const key = `${row.website_id}:${row.recorded_date}`
+            if (error || Boolean(row.gsc_json)!==Boolean(row.gsc_saved_at) || topPageKeys.has(key)) errors.push({domain:'website_top_page_snapshots',error:error || '网站日期重复'})
+            topPageKeys.add(key)
+        } catch { errors.push({domain:'website_top_page_snapshots',error:'Top 10 记录格式无效'}) }
     }
     for (const site of websites) {
         const name = String(site.name || '未知网站')
@@ -272,6 +291,13 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
             write(db.prepare(`INSERT INTO domains (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...vals))
         }
     }
+    for(const row of input.domain_seo_snapshots || []){
+        const original=domains.find(domain=>domain.id===row.domain_id)!
+        write(db.prepare(`INSERT INTO domain_seo_snapshots(domain_id,domain,source,organic_keywords,metrics_json,captured_at,saved_at)
+            SELECT id,?,?,?,?,?,? FROM domains WHERE domain=?
+            ON CONFLICT(domain_id,domain,saved_at) DO UPDATE SET organic_keywords=excluded.organic_keywords,metrics_json=excluded.metrics_json,captured_at=excluded.captured_at`)
+            .bind(row.domain,row.source,row.organic_keywords,row.metrics_json,row.captured_at,row.saved_at,normalizeDomain(original.domain)))
+    }
     for (const account of input.adsense_accounts || []) {
         const existing = await db.prepare('SELECT id FROM adsense_accounts WHERE name=?').bind(account.name).first<{ id: number }>()
         const id = existing?.id || await allocateId('adsense_accounts')
@@ -313,6 +339,10 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
             }
             taskMap.set(Number(row.id), restoredId)
         }
+    }
+    for (const row of input.website_top_page_snapshots || []) {
+        const websiteId = siteMap.get(Number(row.website_id)); if (!websiteId) continue
+        write(db.prepare('INSERT INTO website_top_page_snapshots(website_id,recorded_date,pages_json,gsc_json,gsc_saved_at) VALUES(?,?,?,?,?) ON CONFLICT(website_id,recorded_date) DO UPDATE SET pages_json=excluded.pages_json,gsc_json=excluded.gsc_json,gsc_saved_at=excluded.gsc_saved_at').bind(websiteId,row.recorded_date,row.pages_json,row.gsc_json || null,row.gsc_saved_at || null))
     }
     for (const row of input.adsense_income || []) {
         const accountId = accountMap.get(Number(row.adsense_account_id)); if (!accountId) continue

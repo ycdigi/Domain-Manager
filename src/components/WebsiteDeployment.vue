@@ -4,11 +4,11 @@
       <h2>部署与账号</h2>
       <router-link :to="{ name: 'Resources' }">管理账号与资源</router-link>
     </div>
-    <div v-if="error" class="page-error" role="alert">{{ error }}<el-button @click="load">重试</el-button></div>
+    <div v-if="error" class="page-error" role="alert">{{ error }}<UiIconButton icon="refresh" label="重试" @click="load" /></div>
     <div v-if="cloudflareMissing" class="page-muted">Cloudflare 托管尚未关联主要 GitHub 仓库，可在下方补充。</div>
     <WebsiteMaintenanceForm ref="maintenancePanel" :website="website" @changed="emit('changed')" />
     <h3>关联账号</h3><p class="page-muted">账号归属不代表托管位置；请在下方关联实际主机、项目或仓库。</p>
-    <ul class="page-list"><li v-for="link in accountLinks" :key="link.id"><ProviderIdentity :provider="link.provider" :provider-name="link.provider_name" :name="link.account_name" /><el-button text :disabled="saving" @click="unlinkAccount(link.id)">解除账号关联</el-button></li></ul>
+    <ul class="page-list"><li v-for="link in accountLinks" :key="link.id"><ProviderIdentity :provider="link.provider" :provider-name="link.provider_name" :name="link.account_name" /><UiIconButton icon="remove" label="解除账号关联" text :disabled="saving" @click="unlinkAccount(link.id)" /></li></ul>
     <el-form label-position="top" @submit.prevent="saveAccount">
       <el-form-item label="服务账号">
         <el-select v-model="accountForm.account_id" clearable filterable placeholder="选择平台账号">
@@ -38,7 +38,7 @@
           </div>
           <div class="page-actions">
             <el-button v-if="!link.is_primary" text :disabled="saving" @click="makePrimary(link)">设为主要</el-button
-            ><el-button text :disabled="saving" @click="unlink(link)">解除</el-button>
+            ><UiIconButton icon="remove" label="解除" text :disabled="saving" @click="unlink(link)" />
           </div>
         </li>
       </ul>
@@ -63,6 +63,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import UiIconButton from './UiIconButton.vue'
 import { computed, reactive, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import WebsiteMaintenanceForm from './WebsiteMaintenanceForm.vue'

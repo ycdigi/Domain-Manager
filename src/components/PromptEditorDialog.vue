@@ -1,6 +1,6 @@
 <template>
     <el-dialog v-model="visible" class="prompt-editor-dialog" :title="editingId?'编辑提示词':'新增提示词'" width="min(720px, 94vw)" top="5vh" :before-close="beforeEditorClose" :close-on-press-escape="!saving" :close-on-click-modal="!saving" destroy-on-close @open-auto-focus="focusEditor" @opened="focusEditor">
-      <p v-if="categoryError" class="prompt-editor-error" role="alert">{{ categoryError }} <el-button text :disabled="categoryLoading" @click="loadCategories">重试分类</el-button></p>
+      <p v-if="categoryError" class="prompt-editor-error" role="alert">{{ categoryError }} <UiIconButton icon="refresh" label="重试分类" text :disabled="categoryLoading" @click="loadCategories" /></p>
       <div class="prompt-editor" :inert="saving">
         <template v-if="!editingId">
           <el-radio-group v-model="entryMode" aria-label="收集方式"><el-radio-button value="paste">粘贴识别</el-radio-button><el-radio-button value="manual">手动填写</el-radio-button></el-radio-group>
@@ -10,7 +10,7 @@
           </div>
         </template>
         <p v-if="formError" class="prompt-editor-error" role="alert">{{ formError }}</p>
-        <div v-if="duplicateId" class="prompt-conflict"><p>当前输入已保留，可查看已有内容后决定是否编辑。</p><el-button @click="viewDuplicate">查看已有提示词</el-button><template v-if="duplicate"><h3>{{ duplicate.category_name||'未分类' }} · {{ duplicate.title }}</h3><pre class="prompt-editor-preview">{{ duplicate.content }}</pre><el-button @click="editDuplicate">编辑已有条目</el-button></template></div>
+        <div v-if="duplicateId" class="prompt-conflict"><p>当前输入已保留，可查看已有内容后决定是否编辑。</p><UiIconButton icon="view" label="查看已有提示词" @click="viewDuplicate" /><template v-if="duplicate"><h3>{{ duplicate.category_name||'未分类' }} · {{ duplicate.title }}</h3><pre class="prompt-editor-preview">{{ duplicate.content }}</pre><UiIconButton icon="edit" label="编辑已有条目" @click="editDuplicate" /></template></div>
         <div v-if="identified" class="prompt-identification" role="status"><el-icon><CircleCheck /></el-icon><div><strong>已识别：{{ form.category_name || '未分类' }} · {{ form.title }}</strong><p>分类与标题已拆分，可在下方分别编辑。</p></div></div>
         <el-form :id="formId" label-position="top" aria-label="提示词内容" @submit.prevent="save">
           <h3 class="prompt-form-heading">标题与分类</h3>
@@ -25,6 +25,7 @@
     </el-dialog>
 </template>
 <script setup lang="ts">
+import UiIconButton from './UiIconButton.vue'
 import { ref, reactive, computed, watch, useId, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { Plus, CircleCheck } from '@element-plus/icons-vue'

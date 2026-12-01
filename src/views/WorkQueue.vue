@@ -1,12 +1,13 @@
 <template>
   <div class="workspace-page work-queue-page">
-    <WorkspaceHeading title="待处理" subtitle="按行动优先级集中处理需要你确认的事项"><el-button :loading="loading" @click="load(true)">刷新</el-button></WorkspaceHeading>
-    <div v-if="error" class="page-error" role="alert">{{ error }}<el-button @click="load(true)">重试</el-button></div>
+    <WorkspaceHeading title="待处理" subtitle="按行动优先级集中处理需要你确认的事项"><UiIconButton icon="refresh" label="刷新" :loading="loading" @click="load(true)" /></WorkspaceHeading>
+    <div v-if="error" class="page-error" role="alert">{{ error }}<UiIconButton icon="refresh" label="重试" @click="load(true)" /></div>
     <div class="work-queue-summary" aria-label="待处理数量"><article v-for="item in summaryItems" :key="item.key" class="work-queue-summary-card"><strong>{{ item.count }}</strong><span>{{ item.label }}</span></article></div>
-    <section v-for="group in groups" :key="group.key" class="page-panel work-queue-group"><div class="panel-heading"><h2>{{ group.label }}</h2><span class="page-muted">{{ group.items.length }} 项</span></div><ul v-if="group.items.length" class="page-list"><li v-for="item in group.items" :key="`${item.type}-${item.website_id || item.batch_id || item.task_id}`"><div><button class="page-link" @click="openItem(item)">{{ item.title }}</button><p class="page-muted">{{ item.detail || '待处理' }}<template v-if="item.due_date"> · 截止 {{ item.due_date }}</template></p></div><el-button size="small" @click="openItem(item)">查看</el-button></li></ul><p v-else class="page-empty">暂无{{ group.label }}。</p></section>
+    <section v-for="group in groups" :key="group.key" class="page-panel work-queue-group"><div class="panel-heading"><h2>{{ group.label }}</h2><span class="page-muted">{{ group.items.length }} 项</span></div><ul v-if="group.items.length" class="page-list"><li v-for="item in group.items" :key="`${item.type}-${item.website_id || item.batch_id || item.task_id}`"><div><button class="page-link" @click="openItem(item)">{{ item.title }}</button><p class="page-muted">{{ item.detail || '待处理' }}<template v-if="item.due_date"> · 截止 {{ item.due_date }}</template></p></div><UiIconButton icon="view" label="查看" size="small" @click="openItem(item)" /></li></ul><p v-else class="page-empty">暂无{{ group.label }}。</p></section>
   </div>
 </template>
 <script setup lang="ts">
+import UiIconButton from '../components/UiIconButton.vue'
 import '../styles/workspace/batches.css'
 import { computed, onMounted, ref } from 'vue'
 import { websiteQuery } from '../utils/website-location'

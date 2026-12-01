@@ -1,0 +1,41 @@
+import { isValidDate } from '../../functions/utils/domain-validation'
+export interface SiteOption { id:number;domains:string[];gsc_saved_at?:string|null }
+export const defaultOrigin='https://domain-manager-4j0.pages.dev'
+export const serviceOrigin=(value:string)=>{const url=new URL(value);if(url.username||url.password||url.pathname!=='/'||url.search||url.hash||!(url.protocol==='https:'||url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname)))throw new Error('请输入 HTTPS 服务根地址，本地测试可使用 localhost');return url.origin}
+export const matchWebsite=(sites:SiteOption[],resource:string):number|null=>{
+ try{const normalize=(v:string)=>v.toLowerCase().replace(/^www\./,'');const host=normalize(resource.startsWith('sc-domain:')?resource.slice(10):new URL(resource).hostname);const matches=sites.filter(site=>site.domains.some(domain=>normalize(domain)===host));return matches.length===1?matches[0]!.id:null}catch{return null}
+}
+export type QuickKind='ahrefs'|'metrics'|'website'|'domain'|'work'|'task'|'note'
+export interface QuickForm { kind:QuickKind;website_id:string;name:string;domain:string;registrar:string;registrar_date:string;expiry_date:string;page_count:string;calculator_count:string;article_count:string;daily_clicks:string;date:string;work_kind:string;title:string;content:string;task_type:string;request_id:string }
+export const emptyQuickForm=(date:string):QuickForm=>({kind:'metrics',website_id:'',name:'',domain:'',registrar:'',registrar_date:'',expiry_date:'',page_count:'',calculator_count:'',article_count:'',daily_clicks:'',date,work_kind:'TDK调整',title:'',content:'',task_type:'SEO',request_id:crypto.randomUUID()})
+export const quickRequest=(form:QuickForm)=>{
+ if(form.kind==='ahrefs')throw new Error('请在 Ahrefs 预览中确认保存')
+ const id=Number(form.website_id),site=`/api/websites/${id}`
+ if(!['website','domain'].includes(form.kind)&&(!Number.isSafeInteger(id)||id<1))throw new Error('请先选择网站')
+ if(form.kind==='metrics'){
+  const body:Record<string,unknown>={}
+  for(const key of ['page_count','calculator_count','article_count','daily_clicks'] as const)if(form[key]!==''){if(!/^\d+$/.test(form[key])||!Number.isSafeInteger(Number(form[key])))throw new Error('数量必须为非负整数');body[key]=Number(form[key])}
+  if(!Object.keys(body).length)throw new Error('请至少填写一个指标')
+  if(!isValidDate(form.date))throw new Error('请填写统计日期')
+  if('daily_clicks' in body){body.clicks_updated_date=form.date;body.daily_clicks_range=null}
+  if(['page_count','calculator_count','article_count'].some(key=>key in body))body.content_stats_updated_date=form.date
+  return {path:site,method:'PATCH',body}
+ }
+ if(form.kind==='work')return {path:site+'/work-records',method:'POST',body:{kind:form.work_kind,request_id:form.request_id}}
+ if(form.kind==='task')return {path:site+'/tasks',method:'POST',body:{task_type:form.task_type,title:form.title,description:form.content}}
+ if(form.kind==='note')return {path:site+'/ai-notes',method:'POST',body:{kind:'想法说明',content:form.content}}
+ const domain={domain:form.domain.trim().toLowerCase(),registrar:form.registrar,registrar_date:form.registrar_date,expiry_date:form.expiry_date,status:'在线',service_type:'网站'}
+ return form.kind==='website'?{path:'/api/websites',method:'POST',body:{name:form.name,domain}}:{path:'/api/domains',method:'POST',body:{...domain,website_id:id||null,domain_role:'备用域名'}}
+}
+export const switchQuickWebsite=(state:{quick:QuickForm;quickDrafts:Record<string,QuickForm>},id:string,date:string)=>{
+ const kind=state.quick.kind
+ state.quickDrafts[`${state.quick.website_id||'none'}:${kind}`]=JSON.parse(JSON.stringify(state.quick))
+ const stored=state.quickDrafts[`${id||'none'}:${kind}`]
+ state.quick=stored?JSON.parse(JSON.stringify(stored)):{...emptyQuickForm(date),kind,website_id:id}
+}
+export const switchQuickKind=(state:{quick:QuickForm;quickDrafts:Record<string,QuickForm>},previous:QuickKind,date:string)=>{
+ const kind=state.quick.kind,id=state.quick.website_id
+ state.quickDrafts[`${id||'none'}:${previous}`]={...JSON.parse(JSON.stringify(state.quick)),kind:previous}
+ const stored=state.quickDrafts[`${id||'none'}:${kind}`]
+ state.quick=stored?JSON.parse(JSON.stringify(stored)):{...emptyQuickForm(date),kind,website_id:id}
+}

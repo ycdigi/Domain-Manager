@@ -1,21 +1,23 @@
 <template>
   <div class="workspace-page">
     <WorkspaceHeading title="域名资产" subtitle="注册信息、在线状态与网站归属">
-      <el-button :icon="Refresh" :loading="loading" aria-label="刷新域名" title="刷新域名" @click="load(true)" />
+      <UiIconButton icon="refresh" label="刷新域名" :loading="loading" @click="load(true)" />
       <el-button type="primary" :icon="Plus" @click="openCreate">新增域名</el-button>
     </WorkspaceHeading>
-    <div v-if="error" class="page-error" role="alert">{{ error }}<el-button @click="load(true)">重试</el-button></div>
+    <div v-if="error" class="page-error" role="alert">{{ error }}<UiIconButton icon="refresh" label="重试" @click="load(true)" /></div>
     <section class="page-panel" v-loading="loading">
       <div class="panel-heading"><h2>全部域名</h2><span class="page-muted">{{ domains.length }} 个</span></div>
       <el-table v-if="domains.length" :data="domains" empty-text="暂无域名">
         <el-table-column prop="domain" label="域名" min-width="190" />
         <el-table-column label="所属网站" min-width="180"><template #default="{row}"><el-select :model-value="row.website_id || undefined" clearable placeholder="未分配" :aria-label="`${row.domain} 所属网站`" @change="value=>assignWebsite(row,value)"><el-option v-for="site in websites" :key="site.id" :value="site.id" :label="site.name" /></el-select></template></el-table-column>
         <el-table-column prop="domain_role" label="用途" /><el-table-column prop="registrar" label="注册商" /><el-table-column prop="registrar_date" label="注册日期" min-width="110" /><el-table-column prop="expiry_date" label="到期日期" min-width="110" /><el-table-column prop="status" label="状态" />
-        <el-table-column label="操作" width="200"><template #default="{row}"><el-button text :loading="checkingId===row.id" @click="checkDomain(row)">检查</el-button><el-button text @click="openEdit(row)">编辑</el-button><el-button text type="danger" @click="removeDomain(row)">删除</el-button></template></el-table-column>
+        <el-table-column label="Ahrefs" min-width="155"><template #default="{row}"><el-button text :title="row.seo_saved_at ? `保存：${row.seo_saved_at}` : '查看指标历史'" @click="seoDomain=row">{{ row.seo_saved_at ? `DR ${row.seo_dr} · ${row.seo_keywords} 词` : '查看' }}</el-button></template></el-table-column>
+        <el-table-column label="操作" width="200"><template #default="{row}"><UiIconButton icon="search" label="检查" text :loading="checkingId===row.id" @click="checkDomain(row)" /><UiIconButton icon="edit" label="编辑" text @click="openEdit(row)" /><UiIconButton icon="delete" label="删除" text type="danger" @click="removeDomain(row)" /></template></el-table-column>
       </el-table>
       <p v-else-if="!loading" class="page-empty">还没有域名资产。</p>
     </section>
 
+    <el-drawer :model-value="!!seoDomain" :title="`${seoDomain?.domain || ''} · Ahrefs`" size="min(900px, 96vw)" destroy-on-close @close="seoDomain=null"><DomainSeoHistory v-if="seoDomain" :domain-id="seoDomain.id" /></el-drawer>
     <el-dialog v-model="dialogVisible" :title="editingId ? '编辑域名' : '新增域名'" width="min(680px, 94vw)" destroy-on-close>
       <el-form label-position="top" class="page-form page-form-grid" @submit.prevent="saveDomain">
         <el-form-item label="域名" required><el-input v-model="form.domain" maxlength="255" /></el-form-item>
@@ -35,9 +37,11 @@
 </template>
 
 <script setup lang="ts">
+import UiIconButton from '../components/UiIconButton.vue'
 import { reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Plus, Refresh } from '@element-plus/icons-vue'
+import { Plus } from '@element-plus/icons-vue'
+import DomainSeoHistory from '../components/DomainSeoHistory.vue'
 import WorkspaceHeading from '../components/WorkspaceHeading.vue'
 import type { Website } from '../api/websites'
 import { api } from '../utils/request'
@@ -45,9 +49,10 @@ import { cachedGet, invalidateData } from '../utils/workspaceCache'
 import { confirmAction, isDismissed } from '../utils/feedback'
 import { getWriteQueue } from '../utils/writeQueue'
 
-interface DomainRecord { id: number; website_id: number | null; domain: string; registrar: string; registrar_link?: string | null; registrar_date: string; expiry_date: string; service_type: string; domain_role: '主域名' | '跳转域名' | '备用域名'; is_primary: number; status: '在线' | '离线'; memo?: string | null; last_status_check_at?: string | null }
+interface DomainRecord { id: number; website_id: number | null; domain: string; registrar: string; registrar_link?: string | null; registrar_date: string; expiry_date: string; service_type: string; domain_role: '主域名' | '跳转域名' | '备用域名'; is_primary: number; status: '在线' | '离线'; memo?: string | null; last_status_check_at?: string | null; seo_dr?:number|null;seo_keywords?:number|null;seo_saved_at?:string|null }
 const domainRoles = ['主域名', '跳转域名', '备用域名'] as const
 const queue = getWriteQueue()
+const seoDomain=ref<DomainRecord|null>(null)
 const domains = ref<DomainRecord[]>([])
 const websites = ref<Website[]>([])
 const loading = ref(false); const saving = ref(false); const error = ref(''); const dialogVisible = ref(false); const editingId = ref<number>(); const checkingId = ref<number | null>(null)

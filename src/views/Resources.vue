@@ -1,9 +1,9 @@
 <template>
  <div class="workspace-page">
-  <WorkspaceHeading title="部署与账号" subtitle="Cloudflare、VPS、虚拟主机与 GitHub"><el-button :disabled="loading || saving" @click="refresh">刷新</el-button><el-button type="primary" @click="openAccountForm">新增账号</el-button><el-button v-if="activeTab === 'vps'" @click="openResourceForm">新增 VPS</el-button></WorkspaceHeading>
+  <WorkspaceHeading title="部署与账号" subtitle="Cloudflare、VPS、虚拟主机与 GitHub"><UiIconButton icon="refresh" label="刷新" :disabled="loading || saving" @click="refresh" /><el-button type="primary" @click="openAccountForm">新增账号</el-button><el-button v-if="activeTab === 'vps'" @click="openResourceForm">新增 VPS</el-button></WorkspaceHeading>
   <el-tabs :model-value="activeTab" @update:model-value="changeProvider"><el-tab-pane v-for="provider in providers" :key="provider.value" :name="provider.value" :label="provider.label" /></el-tabs>
-  <div v-if="loadError || contextError" class="page-error" role="alert">{{ loadError || contextError }}<el-button v-if="loadError" @click="load(true)">重试</el-button><el-button v-else @click="router.push({ name: 'Resources', query: { provider: activeTab } })">返回当前服务商</el-button></div>
-  <div v-if="tokenMigrationError" class="page-error" role="alert">{{ tokenMigrationError }}<el-button @click="load(true)">重试 Token 迁移</el-button></div>
+  <div v-if="loadError || contextError" class="page-error" role="alert">{{ loadError || contextError }}<UiIconButton icon="refresh" label="重试" v-if="loadError" @click="load(true)" /><UiIconButton icon="back" label="返回当前服务商" v-else @click="router.push({ name: 'Resources', query: { provider: activeTab } })" /></div>
+  <div v-if="tokenMigrationError" class="page-error" role="alert">{{ tokenMigrationError }}<UiIconButton icon="refresh" label="重试 Token 迁移" @click="load(true)" /></div>
   <section v-if="editor" class="page-panel resource-editor">
    <div class="panel-heading"><div><h2>{{ editorTitle }}</h2><p class="page-muted">保存后用于资源归属、网站关联和数量统计。</p></div><span class="editor-context-badge">{{ selectedAccount?.name || providerLabel(activeTab) }}</span></div>
    <el-form v-if="editor === 'account'" label-position="top" class="page-form resource-account-form" @submit.prevent="saveAccount">
@@ -34,35 +34,36 @@
 <el-table-column v-if="activeTab==='vps'" prop="region" label="地区" />
 <el-table-column v-if="activeTab==='vps'||activeTab==='vhost'" prop="expires_at" label="到期日期" />
 <el-table-column prop="linked_website_count" label="关联网站" /><el-table-column prop="status" label="状态" />
-<el-table-column label="操作"><template #default="{row}"><el-button text @click.stop="selectResource(row)">查看 / 编辑</el-button></template></el-table-column></el-table></section>
+<el-table-column label="操作"><template #default="{row}"><UiIconButton icon="edit" label="查看 / 编辑" text @click.stop="selectResource(row)" /></template></el-table-column></el-table></section>
   <div>
    <section class="page-panel" v-loading="loading"><div class="panel-heading"><h2>{{ providerLabel(activeTab) }} 账号</h2></div><el-table :data="accountsForProvider" empty-text="还没有账号" @row-click="selectAccount">
       <el-table-column prop="name" label="账号" /><el-table-column prop="login_email" label="Email" min-width="180" />
       <el-table-column v-if="activeTab === 'github'" label="默认 Token"><template #default="{row}">{{ row.default_token_last4 ? '****'+row.default_token_last4+' · '+row.default_token_status : '未设置' }}</template></el-table-column>
       <el-table-column prop="resource_count" :label="activeTab === 'github' ? '仓库数' : '资源数'" />
       <el-table-column label="关联网站"><template #default="{row}"><button class="page-link" @click.stop="showSites('provider_account',row.id)">{{ row.linked_website_count || 0 }}</button></template></el-table-column>
-      <el-table-column label="操作" min-width="180"><template #default="{row}"><el-button text @click.stop="selectAccount(row)">详情</el-button><el-button text @click.stop="openResourceFormFor(row)">新增资源</el-button></template></el-table-column>
+      <el-table-column label="操作" min-width="180"><template #default="{row}"><UiIconButton icon="view" label="详情" text @click.stop="selectAccount(row)" /><el-button text @click.stop="openResourceFormFor(row)">新增资源</el-button></template></el-table-column>
      </el-table>
    </section>
    <div>
     <section class="page-panel">
-     <template v-if="selectedAccount"><div class="panel-heading"><div><h2>{{ selectedAccount.name }}</h2><p class="page-muted">{{ selectedAccount.login_email || '未记录邮箱' }} · {{ selectedAccount.status }}</p></div><div class="page-actions"><el-button :disabled="saving" @click="editAccount(selectedAccount)">编辑账号</el-button><el-button type="warning" :disabled="saving || selectedAccount.status === '停用'" @click="disableAccount(selectedAccount)">停用</el-button><el-button @click="openResourceForm">新增资源</el-button></div></div>
+     <template v-if="selectedAccount"><div class="panel-heading"><div><h2>{{ selectedAccount.name }}</h2><p class="page-muted">{{ selectedAccount.login_email || '未记录邮箱' }} · {{ selectedAccount.status }}</p></div><div class="page-actions"><UiIconButton icon="edit" label="编辑账号" :disabled="saving" @click="editAccount(selectedAccount)" /><UiIconButton icon="disable" label="停用" type="warning" :disabled="saving || selectedAccount.status === '停用'" @click="disableAccount(selectedAccount)" /><el-button @click="openResourceForm">新增资源</el-button></div></div>
       <p class="page-muted">账号关系仅表示归属，不表示已配置托管或仓库。具体资源在资源表中管理。</p>
       <el-button @click="openAccountLink">关联网站账号</el-button>
-      <ul class="page-list"><li v-for="link in selectedAccountLinks" :key="link.id"><button class="page-link" @click="openSite(link.website_id)">{{ link.website_name }}</button><el-button text @click="unlinkAccount(link.id)">解除账号关联</el-button></li></ul>
+      <ul class="page-list"><li v-for="link in selectedAccountLinks" :key="link.id"><button class="page-link" @click="openSite(link.website_id)">{{ link.website_name }}</button><UiIconButton icon="remove" label="解除账号关联" text @click="unlinkAccount(link.id)" /></li></ul>
      </template><p v-else class="page-empty">选择账号或 VPS，查看资源与关联网站。</p>
     </section>
-    <section v-if="selectedResource" class="page-panel"><div class="panel-heading"><div><h2>{{ selectedResource.name }}</h2><p class="page-muted">{{ selectedResource.resource_url || selectedResource.ip_address || '未记录地址' }}<template v-if="selectedResource.port">:{{ selectedResource.port }}</template> · {{ selectedResource.region || '未记录地区' }}</p></div><div class="page-actions"><el-button @click="editResource(selectedResource)">编辑资源</el-button><el-button type="warning" :disabled="saving || selectedResource.status === '停用'" @click="disableResource(selectedResource)">停用</el-button><el-button type="primary" @click="openLinkForm(selectedResource)">关联网站</el-button></div></div>
-     <ul class="page-list"><li v-for="link in selectedLinks" :key="link.id"><div><button class="page-link" @click="openSite(link.website_id)">{{ siteName(link.website_id) }}</button><span class="page-muted"> · {{ link.role }}{{ link.is_primary ? ' · 主资源' : '' }}</span></div><el-button text type="danger" :disabled="saving" @click="unlink(link)">解除关联</el-button></li></ul><p v-if="!selectedLinks.length" class="page-muted">没有关联网站。</p>
+    <section v-if="selectedResource" class="page-panel"><div class="panel-heading"><div><h2>{{ selectedResource.name }}</h2><p class="page-muted">{{ selectedResource.resource_url || selectedResource.ip_address || '未记录地址' }}<template v-if="selectedResource.port">:{{ selectedResource.port }}</template> · {{ selectedResource.region || '未记录地区' }}</p></div><div class="page-actions"><UiIconButton icon="edit" label="编辑资源" @click="editResource(selectedResource)" /><UiIconButton icon="disable" label="停用" type="warning" :disabled="saving || selectedResource.status === '停用'" @click="disableResource(selectedResource)" /><el-button type="primary" @click="openLinkForm(selectedResource)">关联网站</el-button></div></div>
+     <ul class="page-list"><li v-for="link in selectedLinks" :key="link.id"><div><button class="page-link" @click="openSite(link.website_id)">{{ siteName(link.website_id) }}</button><span class="page-muted"> · {{ link.role }}{{ link.is_primary ? ' · 主资源' : '' }}</span></div><UiIconButton icon="remove" label="解除关联" text type="danger" :disabled="saving" @click="unlink(link)" /></li></ul><p v-if="!selectedLinks.length" class="page-muted">没有关联网站。</p>
     </section>
-    <section v-if="selectedAccount?.provider === 'github'" class="page-panel"><div class="panel-heading"><h2>{{ selectedAccount.name }} · Token</h2><el-button @click="openCredential">新增凭据</el-button></div><div v-if="credentialError" class="page-error" role="alert">{{ credentialError }}<el-button @click="loadCredentials">重试</el-button></div><ul class="page-list"><li v-for="item in credentials" :key="item.id"><span>{{ item.label }}{{ item.is_default?' · 默认':'' }} · ****{{ item.token_last4 || '' }} · {{ item.expires_at || '未记录到期日' }}</span><div class="page-actions"><el-button text :disabled="saving" @click="revealCredential(item.id)">显示完整</el-button><el-button text @click="editCredential(item)">编辑</el-button><el-button text type="danger" :disabled="saving" @click="deleteCredential(item)">删除</el-button></div></li></ul><p v-if="!credentials.length" class="page-muted">没有凭据。</p>
-     <div v-if="revealedToken" class="credential-reveal"><p class="page-muted">{{ revealedLabel }} · 仅本次查看显示</p><pre>{{ revealedToken }}</pre><div class="page-actions"><el-button @click="copyCredential">复制</el-button><el-button @click="clearRevealed">隐藏</el-button></div></div>
+    <section v-if="selectedAccount?.provider === 'github'" class="page-panel"><div class="panel-heading"><h2>{{ selectedAccount.name }} · Token</h2><el-button @click="openCredential">新增凭据</el-button></div><div v-if="credentialError" class="page-error" role="alert">{{ credentialError }}<UiIconButton icon="refresh" label="重试" @click="loadCredentials" /></div><ul class="page-list"><li v-for="item in credentials" :key="item.id"><span>{{ item.label }}{{ item.is_default?' · 默认':'' }} · ****{{ item.token_last4 || '' }} · {{ item.expires_at || '未记录到期日' }}</span><div class="page-actions"><UiIconButton icon="view" label="显示完整" text :disabled="saving" @click="revealCredential(item.id)" /><UiIconButton icon="edit" label="编辑" text @click="editCredential(item)" /><UiIconButton icon="delete" label="删除" text type="danger" :disabled="saving" @click="deleteCredential(item)" /></div></li></ul><p v-if="!credentials.length" class="page-muted">没有凭据。</p>
+     <div v-if="revealedToken" class="credential-reveal"><p class="page-muted">{{ revealedLabel }} · 仅本次查看显示</p><pre>{{ revealedToken }}</pre><div class="page-actions"><UiIconButton icon="copy" label="复制" @click="copyCredential" /><UiIconButton icon="hide" label="隐藏" @click="clearRevealed" /></div></div>
     </section>
    </div>
   </div>
  </div>
 </template>
 <script setup lang="ts">
+import UiIconButton from '../components/UiIconButton.vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

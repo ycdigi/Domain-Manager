@@ -1,8 +1,7 @@
 <template>
   <div class="workspace-page">
     <WorkspaceHeading title="收入与投入" subtitle="按网站查看收入与每周投入"
-      ><el-button @click="load">刷新</el-button
-      ><router-link :to="{ name: 'Adsense' }">AdSense 账号收入</router-link></WorkspaceHeading
+      ><UiIconButton icon="refresh" label="刷新" @click="load" /><router-link :to="{ name: 'Adsense' }">AdSense 账号收入</router-link></WorkspaceHeading
     >
     <div v-if="error" class="page-error" role="alert">{{ error }}</div>
     <el-tabs v-model="tab"
@@ -30,7 +29,7 @@
             label="投入小时" /><el-table-column prop="memo" label="备注" /></template
         ><el-table-column label="操作"
           ><template #default="{ row }"
-            ><el-button text @click="open(row.website_id)">详情 / 记录</el-button></template
+            ><UiIconButton icon="view" label="详情 / 记录" text @click="open(row.website_id)" /></template
           ></el-table-column
         ></el-table
       >
@@ -38,6 +37,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import UiIconButton from '../components/UiIconButton.vue'
 import { ref, computed, onMounted } from 'vue'
 import { websiteQuery } from '../utils/website-location'
 import { useRouter } from 'vue-router'

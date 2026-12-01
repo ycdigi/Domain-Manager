@@ -2,7 +2,7 @@
   <el-dialog :model-value="visible" title="批量设置网站" width="min(720px,94vw)" :before-close="close" :close-on-press-escape="!saving" @update:model-value="emit('update:visible',$event)" destroy-on-close>
     <p>将更新已选的 {{ websites.length }} 个网站。空白项目保留原值，所选设置对全部已选网站生效。</p>
     <details><summary>查看已选网站</summary><ul class="bulk-settings-targets"><li v-for="site in websites" :key="site.id">{{ site.domains.find(domain=>domain.is_primary)?.domain || site.name }}</li></ul></details>
-    <div v-if="loadError || saveError" class="page-error" role="alert">{{ loadError || saveError }}<el-button v-if="loadError" @click="loadOptions">重试读取账号</el-button></div>
+    <div v-if="loadError || saveError" class="page-error" role="alert">{{ loadError || saveError }}<UiIconButton icon="refresh" label="重试读取账号" v-if="loadError" @click="loadOptions" /></div>
     <el-form label-position="top" :disabled="saving || loading || Boolean(loadError)" class="page-form-grid bulk-settings-form" @submit.prevent="save">
       <el-form-item label="服务商 / GitHub 账号" class="page-form-full">
         <el-radio-group v-model="accountMode" aria-label="批量账号操作"><el-radio value="add">追加关联</el-radio><el-radio value="remove">解除所选账号关联</el-radio></el-radio-group>
@@ -33,6 +33,7 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
+import UiIconButton from './UiIconButton.vue'
 import { websiteStages } from '../../shared/website-classification'
 import { computed, onDeactivated, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'

@@ -481,3 +481,27 @@ CREATE TABLE IF NOT EXISTS prompts (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_prompts_category_title ON prompts(COALESCE(category_id,0),title COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS idx_prompts_updated ON prompts(updated_at DESC,id DESC);
+
+CREATE TABLE IF NOT EXISTS website_top_page_snapshots (
+ website_id INTEGER NOT NULL REFERENCES websites(id) ON DELETE CASCADE,
+ recorded_date TEXT NOT NULL,
+ pages_json TEXT NOT NULL CHECK(json_valid(pages_json)),
+ gsc_json TEXT CHECK(gsc_json IS NULL OR json_valid(gsc_json)),
+ gsc_saved_at TEXT,
+ PRIMARY KEY(website_id,recorded_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_top_pages_gsc_saved ON website_top_page_snapshots(website_id,gsc_saved_at);
+-- Ahrefs history uses server receipt times; no daily rows or polling.
+CREATE TABLE IF NOT EXISTS domain_seo_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    domain_id INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+    domain TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'ahrefs' CHECK(source='ahrefs'),
+    organic_keywords INTEGER NOT NULL CHECK(organic_keywords>=0),
+    metrics_json TEXT NOT NULL,
+    captured_at TEXT NOT NULL,
+    saved_at TEXT NOT NULL,
+    UNIQUE(domain_id,domain,saved_at)
+);
+CREATE INDEX IF NOT EXISTS idx_domain_seo_latest ON domain_seo_snapshots(domain_id,domain,saved_at DESC);

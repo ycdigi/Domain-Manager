@@ -1,55 +1,56 @@
 <template>
   <div class="workspace-page prompts-page">
     <WorkspaceHeading title="提示词库" subtitle="收集、整理，随时复制使用">
-      <el-button :disabled="loading" @click="refreshAll">刷新</el-button><el-button type="primary" @click="newPrompt">新增提示词</el-button>
+      <UiIconButton icon="refresh" label="刷新" :disabled="loading" @click="refreshAll" /><el-button type="primary" @click="newPrompt">新增提示词</el-button>
     </WorkspaceHeading>
-    <p v-if="loadError" class="prompt-error" role="alert">{{ loadError }} <el-button text @click="refreshAll">重试</el-button></p>
+    <p v-if="loadError" class="prompt-error" role="alert">{{ loadError }} <UiIconButton icon="refresh" label="重试" text @click="refreshAll" /></p>
     <div class="prompt-toolbar">
       <search><form class="prompt-search" aria-label="搜索提示词库" @submit.prevent="submitSearch">
-        <el-input v-model="searchText" aria-label="搜索提示词" placeholder="搜索标题、正文或分类" clearable maxlength="1000" @clear="submitSearch" /><el-button native-type="submit">搜索</el-button>
+        <el-input v-model="searchText" aria-label="搜索提示词" placeholder="搜索标题、正文或分类" clearable maxlength="1000" @clear="submitSearch" /><UiIconButton icon="search" label="搜索" native-type="submit" />
       </form></search>
       <span class="page-muted">{{ categories.total }} 条提示词 · {{ categories.items.length }} 个分类</span>
     </div>
     <div class="prompt-workspace">
       <aside class="prompt-categories" aria-label="提示词分类">
-        <div class="panel-heading"><h2>分类</h2><el-button text @click="manageVisible=true">管理</el-button></div>
+        <div class="panel-heading"><h2>分类</h2><UiIconButton icon="settings" label="管理" text @click="manageVisible=true" /></div>
         <el-button class="prompt-add-category" :icon="Plus" @click="createCategory()">新增分类</el-button>
         <button v-for="item in filters" :key="item.key" type="button" class="prompt-filter" :class="{'is-active':filter===item.key}" :aria-pressed="filter===item.key" @click="setFilter(item.key)"><span class="prompt-filter-label" :title="item.label">{{ item.label }}</span><span>{{ item.count }}</span></button>
       </aside>
       <section class="prompt-list-panel" aria-label="提示词列表" :aria-busy="loading">
-        <div class="prompt-list-meta"><h2>{{ activeFilterLabel }} <span>{{ listing.total }}</span></h2><el-button v-if="filter!=='all'||route.query.q" text @click="clearFilters">清空条件</el-button></div>
+        <div class="prompt-list-meta"><h2>{{ activeFilterLabel }} <span>{{ listing.total }}</span></h2><UiIconButton icon="close" label="清空条件" v-if="filter!=='all'||route.query.q" text @click="clearFilters" /></div>
         <p v-if="!loading && !listing.items.length" class="prompt-empty">{{ filter!=='all'||route.query.q ? '没有匹配结果，试试清空条件。' : '还没有提示词，点击“新增提示词”开始收集。' }}</p>
         <ul class="prompt-list">
           <li v-for="item in listing.items" :key="item.id" class="prompt-card" :class="{'is-active':selectedId===item.id}">
             <button type="button" class="prompt-open" :aria-label="`查看提示词：${item.title}`" :aria-pressed="selectedId===item.id" @click="selectPrompt(item.id)"><span class="prompt-card-heading"><strong :title="item.title">{{ item.title }}</strong><span class="prompt-card-category" :title="item.category_name||'未分类'">{{ item.category_name||'未分类' }}</span></span><span class="prompt-excerpt">{{ item.excerpt }}</span></button>
-            <div class="prompt-card-actions"><el-button text :disabled="!!favoriteBusy" :aria-label="`${item.is_favorite?'取消收藏':'收藏'}：${item.title}`" :aria-pressed="!!item.is_favorite" @click="toggleFavorite(item)"><el-icon><StarFilled v-if="item.is_favorite" /><Star v-else /></el-icon>{{ item.is_favorite?'已收藏':'收藏' }}</el-button><el-button @click="copyItem(item.id)">复制正文</el-button></div>
+            <div class="prompt-card-actions"><UiIconButton :icon="item.is_favorite?'star-filled':'star'" :label="item.is_favorite?'取消收藏':'收藏'" text :disabled="!!favoriteBusy" :aria-label="`${item.is_favorite?'取消收藏':'收藏'}：${item.title}`" :aria-pressed="!!item.is_favorite" @click="toggleFavorite(item)" /><UiIconButton icon="copy" label="复制正文" @click="copyItem(item.id)" /></div>
           </li>
         </ul>
         <el-pagination v-if="listing.total>30" small layout="prev, pager, next" :total="listing.total" :page-size="30" :current-page="currentPage" @current-change="setPage" />
       </section>
       <section v-if="!mobile" class="prompt-detail" aria-label="提示词详情" :aria-busy="detailLoading">
-        <p v-if="detailError" class="prompt-error" role="alert">{{ detailError }} <el-button text @click="loadDetail">重试</el-button></p>
+        <p v-if="detailError" class="prompt-error" role="alert">{{ detailError }} <UiIconButton icon="refresh" label="重试" text @click="loadDetail" /></p>
         <PromptDetail v-else-if="selected && !detailLoading" :prompt="selected" @copy="copySelected" @edit="editSelected" @delete="removeSelected" />
         <p v-else class="prompt-empty">{{ detailLoading?'正在读取正文…':'选择一条提示词，查看完整内容。' }}</p>
       </section>
     </div>
     <el-drawer v-if="mobile" :model-value="!!selectedId&&!editorVisible" title="提示词详情" size="100%" @update:model-value="closeDetail">
-      <p v-if="detailError" role="alert">{{ detailError }} <el-button @click="loadDetail">重试</el-button></p>
+      <p v-if="detailError" role="alert">{{ detailError }} <UiIconButton icon="refresh" label="重试" @click="loadDetail" /></p>
       <PromptDetail v-else-if="selected&&!detailLoading" :prompt="selected" @copy="copySelected" @edit="editSelected" @delete="removeSelected" /><p v-else>正在读取正文…</p>
     </el-drawer>
     <PromptEditorDialog v-model="editorVisible" :prompt="editingPrompt" @saved="onPromptSaved" @categories-changed="refresh" />
     <el-dialog v-model="manageVisible" title="管理分类" width="min(580px, 94vw)" :close-on-click-modal="false">
       <form class="prompt-category-create" @submit.prevent="addCategory"><el-input v-model="newCategory" aria-label="新分类名称" placeholder="新分类名称" maxlength="50" /><el-button native-type="submit" :disabled="categoryBusy">新增分类</el-button></form>
       <p v-if="categoryError" class="prompt-error" role="alert">{{ categoryError }}</p>
-      <ul class="prompt-category-management"><li v-for="item in categories.items" :key="item.id"><span>{{ item.name }}（{{ item.count }}）</span><el-button text :disabled="categoryBusy" @click="renameCategory(item)">改名</el-button><el-button text type="danger" :disabled="categoryBusy" @click="removeCategory(item)">删除</el-button></li></ul>
+      <ul class="prompt-category-management"><li v-for="item in categories.items" :key="item.id"><span>{{ item.name }}（{{ item.count }}）</span><UiIconButton icon="edit" label="改名" text :disabled="categoryBusy" @click="renameCategory(item)" /><UiIconButton icon="delete" label="删除" text type="danger" :disabled="categoryBusy" @click="removeCategory(item)" /></li></ul>
       <p class="page-muted">删除分类会将其中的提示词移到未分类，正文仍然保留。</p>
     </el-dialog>
   </div>
 </template>
 <script setup lang="ts">
+import UiIconButton from '../components/UiIconButton.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Plus, Star, StarFilled } from '@element-plus/icons-vue'
+import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import WorkspaceHeading from '../components/WorkspaceHeading.vue'
 import PromptDetail from '../components/PromptDetail.vue'

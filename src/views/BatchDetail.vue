@@ -1,14 +1,14 @@
 <template>
   <div class="workspace-page batch-detail-page">
     <WorkspaceHeading :title="batch?.name || '批次详情'" :subtitle="batch ? `${batch.status} · ${activeMembers.length} 个当前成员` : '加载批次'">
-      <el-button @click="back">返回批次</el-button>
-      <el-button @click="batchInfoVisible = true">批次编辑</el-button>
+      <UiIconButton icon="back" label="返回批次" @click="back" />
+      <UiIconButton icon="edit" label="批次编辑" @click="batchInfoVisible = true" />
       <el-button v-if="batch && batch.status === '进行中'" type="warning" @click="requestReview">请求复盘</el-button>
       <el-button v-if="batch && batch.status === '待复盘'" type="primary" @click="reviewVisible = true">开始复盘</el-button>
-      <el-button v-if="batch && batch.status !== '已归档'" @click="archive">归档</el-button>
+      <UiIconButton icon="archive" label="归档" v-if="batch && batch.status !== '已归档'" @click="archive" />
     </WorkspaceHeading>
 
-    <div v-if="error" class="page-error" role="alert">{{ error }}<el-button @click="load(true)">重试</el-button></div>
+    <div v-if="error" class="page-error" role="alert">{{ error }}<UiIconButton icon="refresh" label="重试" @click="load(true)" /></div>
     <template v-if="batch">
 
 
@@ -18,9 +18,9 @@
           <div class="batch-member-selection"><el-checkbox :model-value="allFilteredSelected" :indeterminate="someFilteredSelected" :disabled="!filteredActiveMembers.length" aria-label="选择当前筛选成员" @change="toggleFiltered(Boolean($event))" /><span>当前筛选 {{ filteredActiveMembers.length }} 个，已选 {{ selectedIds.size }} 个</span></div>
           <div class="batch-member-filters"><el-input v-model="search" clearable placeholder="搜索网站" aria-label="搜索批次成员" /><el-select v-model="stageFilter" clearable placeholder="阶段" aria-label="按阶段筛选"><el-option v-for="stage in stages" :key="stage" :label="stage" :value="stage" /></el-select><el-button v-if="!selectedIds.size" size="small" type="primary" @click="batchAssignmentVisible = true">批量加入网站</el-button></div>
         </div>
-        <div v-if="selectedIds.size" class="batch-member-bulk-toolbar"><el-input v-model="bulkNote" maxlength="500" placeholder="共同成员备注（留空将清空）" aria-label="共同成员备注" /><el-button size="small" :loading="bulkSaving" @click="saveBulkNote">保存备注</el-button><el-select v-model="bulkStage" clearable placeholder="批量设置阶段" aria-label="批量设置阶段"><el-option v-for="stage in stages" :key="stage" :label="stage" :value="stage" /></el-select><el-button size="small" type="primary" :loading="bulkSaving" :disabled="!bulkStage" @click="applyBulk({ stage: bulkStage })">设置阶段</el-button><el-button size="small" type="danger" :loading="memberSaving" @click="removeSelected">批量移出</el-button><el-button size="small" text @click="selectedIds.clear()">清空</el-button></div>
+        <div v-if="selectedIds.size" class="batch-member-bulk-toolbar"><el-input v-model="bulkNote" maxlength="500" placeholder="共同成员备注（留空将清空）" aria-label="共同成员备注" /><el-button size="small" :loading="bulkSaving" @click="saveBulkNote">保存备注</el-button><el-select v-model="bulkStage" clearable placeholder="批量设置阶段" aria-label="批量设置阶段"><el-option v-for="stage in stages" :key="stage" :label="stage" :value="stage" /></el-select><el-button size="small" type="primary" :loading="bulkSaving" :disabled="!bulkStage" @click="applyBulk({ stage: bulkStage })">设置阶段</el-button><el-button size="small" type="danger" :loading="memberSaving" @click="removeSelected">批量移出</el-button><UiIconButton icon="close" label="清空" size="small" text @click="selectedIds.clear()" /></div>
 
-        <div v-if="filteredActiveMembers.length" class="batch-members-table-wrap"><table class="batch-members-table"><thead><tr><th class="batch-member-select-column"><el-checkbox :model-value="allFilteredSelected" :indeterminate="someFilteredSelected" aria-label="选择当前筛选成员" @change="toggleFiltered(Boolean($event))" /></th><th>网站 / 主域名</th><th>技术栈</th><th>内容规模</th><th>统计日期</th><th>阶段</th><th>加入批次</th><th>操作</th></tr></thead><tbody><tr v-for="member in filteredActiveMembers" :key="member.membership_id"><td class="batch-member-select-column"><el-checkbox :model-value="selectedIds.has(member.website_id)" :aria-label="`选择网站：${member.name}`" @change="toggle(member.website_id, Boolean($event))" /></td><td><button class="page-link batch-member-name" @click="openSite(member.website_id)">{{ member.name }}</button><small>{{ memberDomain(member) || '未设置域名' }}</small></td><td>{{ member.platform }}</td><td><strong>{{ memberContent(member) }}</strong><small v-if="member.member_note">备注：{{ member.member_note }}</small></td><td>{{ member.content_stats_updated_date || '未记录' }}</td><td>{{ member.stage }}</td><td>{{ shortDate(member.joined_at) }}</td><td class="batch-member-actions"><el-button text @click="openSite(member.website_id)">查看</el-button><el-button text type="danger" @click="remove(member.website_id)">移出</el-button></td></tr></tbody></table></div><p v-else class="page-empty">没有符合条件的当前成员。</p>
+        <div v-if="filteredActiveMembers.length" class="batch-members-table-wrap"><table class="batch-members-table"><thead><tr><th class="batch-member-select-column"><el-checkbox :model-value="allFilteredSelected" :indeterminate="someFilteredSelected" aria-label="选择当前筛选成员" @change="toggleFiltered(Boolean($event))" /></th><th>网站 / 主域名</th><th>技术栈</th><th>内容规模</th><th>统计日期</th><th>阶段</th><th>加入批次</th><th>操作</th></tr></thead><tbody><tr v-for="member in filteredActiveMembers" :key="member.membership_id"><td class="batch-member-select-column"><el-checkbox :model-value="selectedIds.has(member.website_id)" :aria-label="`选择网站：${member.name}`" @change="toggle(member.website_id, Boolean($event))" /></td><td><button class="page-link batch-member-name" @click="openSite(member.website_id)">{{ member.name }}</button><small>{{ memberDomain(member) || '未设置域名' }}</small></td><td>{{ member.platform }}</td><td><strong>{{ memberContent(member) }}</strong><small v-if="member.member_note">备注：{{ member.member_note }}</small></td><td>{{ member.content_stats_updated_date || '未记录' }}</td><td>{{ member.stage }}</td><td>{{ shortDate(member.joined_at) }}</td><td class="batch-member-actions"><UiIconButton icon="view" label="查看" text @click="openSite(member.website_id)" /><UiIconButton icon="remove" label="移出" text type="danger" @click="remove(member.website_id)" /></td></tr></tbody></table></div><p v-else class="page-empty">没有符合条件的当前成员。</p>
 
         <details v-if="filteredRemovedMembers.length" class="batch-member-history"><summary>已移出成员（{{ filteredRemovedMembers.length }}）</summary><ul class="batch-members-list"><li v-for="member in filteredRemovedMembers" :key="member.membership_id" class="is-removed"><div class="batch-member-main"><button class="page-link" @click="openSite(member.website_id)">{{ member.name }}</button><small>{{ member.platform }} · {{ member.stage }}</small><p class="page-muted">{{ shortDate(member.removed_at) }}<template v-if="member.removed_reason"> · {{ member.removed_reason }}</template></p></div><span class="page-muted">历史成员</span></li></ul></details>
       </section>
@@ -36,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+import UiIconButton from '../components/UiIconButton.vue'
 import { websiteStages } from '../../shared/website-classification'
 import '../styles/workspace/batches.css'
 import { computed, onMounted, reactive, ref, watch } from 'vue'

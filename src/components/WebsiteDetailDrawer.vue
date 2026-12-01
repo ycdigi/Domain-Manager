@@ -1,7 +1,7 @@
 <template>
   <el-drawer v-model="visible" class="website-detail-drawer" :size="drawerSize" :title="website?.name || '网站详情'" :before-close="beforeClose" destroy-on-close>
     <template v-if="website">
-      <div v-if="error" class="page-error" role="alert">{{ error }}<el-button @click="loadAll">重试</el-button></div>
+      <div v-if="error" class="page-error" role="alert">{{ error }}<UiIconButton icon="refresh" label="重试" @click="loadAll" /></div>
       <div class="portfolio-detail-heading"><span v-if="profileDirty">有未保存资料</span><el-button type="primary" :disabled="!profileDirty" :loading="saving" @click="saveProfile">保存</el-button></div>
       <el-tabs v-model="activeSection" class="website-sections">
         <el-tab-pane label="基本资料" name="basic" lazy><div v-loading="sectionLoading.basic"><el-form label-position="top" class="portfolio-detail-grid">
@@ -14,7 +14,7 @@
 <el-form-item label="网站类型"><el-select v-model="profile.industry" clearable placeholder="未设置"><el-option v-for="item in industries" :key="item" :label="item" :value="item" /></el-select></el-form-item>
 <el-form-item label="主要管理电脑"><el-select v-model="profile.computer_name" filterable allow-create clearable default-first-option><template #label><ComputerIdentity v-if="profile.computer_name" :name="profile.computer_name" /></template><el-option v-for="name in computerNames" :key="name" :label="name" :value="name"><ComputerIdentity :name="name" /></el-option></el-select></el-form-item>
 <el-form-item v-if="profile.platform === '其他'" label="其他技术栈"><el-input v-model="profile.platform_other" maxlength="100" /></el-form-item>
-</el-form><section class="portfolio-detail-section"><div class="portfolio-detail-heading"><h2>网站图标</h2><el-button :loading="refreshingIcon" @click="refreshIcon">刷新图标</el-button></div><DomainFavicon :domain-id="domains.find(d=>d.is_primary)?.id" :revision="iconRevision" /><p class="page-muted">使用已保存的图标，刷新列表不会重复获取。</p></section></div></el-tab-pane>
+</el-form><section class="portfolio-detail-section"><div class="portfolio-detail-heading"><h2>网站图标</h2><UiIconButton icon="refresh" label="刷新图标" :loading="refreshingIcon" @click="refreshIcon" /></div><DomainFavicon :domain-id="domains.find(d=>d.is_primary)?.id" :revision="iconRevision" /><p class="page-muted">使用已保存的图标，刷新列表不会重复获取。</p></section></div></el-tab-pane>
         <el-tab-pane label="内容与点击" name="content" lazy><div v-loading="sectionLoading.content"><el-form label-position="top" class="portfolio-detail-grid">
 <el-form-item label="GSC"><el-select v-model="profile.gsc_connected"><el-option v-for="item in serviceStates" :key="item" :label="item" :value="item" /></el-select></el-form-item>
 <el-form-item label="日点击量"><el-input-number v-model="profile.daily_clicks" :min="0" :precision="0" :controls="false" @change="profile.daily_clicks_range = ''" /></el-form-item>
@@ -31,8 +31,8 @@
         <div v-for="domain in domains" :key="domain.id" class="portfolio-detail-row">
           <div><strong>{{ domain.domain }}</strong><small>{{ domain.domain_role }} · {{ domain.registrar }} · 到期 {{ domain.expiry_date }} · {{ domain.status }}<template v-if="domain.last_status_check_at"> · 检查 {{ domain.last_status_check_at.slice(0, 10) }}</template></small></div>
           <el-button v-if="!domain.is_primary" text @click="setPrimary(domain)">设为主域名</el-button>
-          <el-button text :loading="checkingDomainId === domain.id" :aria-label="`检查域名 ${domain.domain}`" @click="checkDomain(domain)">检查</el-button>
-          <el-button text type="danger" :disabled="domains.length <= 1" :aria-label="`删除域名 ${domain.domain}`" @click="removeDomain(domain.id)"><Delete /></el-button>
+          <UiIconButton icon="search" label="检查" text :loading="checkingDomainId === domain.id" :aria-label="`检查域名 ${domain.domain}`" @click="checkDomain(domain)" />
+          <UiIconButton icon="delete" label="删除" text type="danger" :disabled="domains.length <= 1" :aria-label="`删除域名 ${domain.domain}`" @click="removeDomain(domain.id)" />
         </div>
         <el-form class="portfolio-domain-add" label-position="top" @submit.prevent="addDomain">
           <el-input v-model="domainForm.domain" placeholder="新增域名" aria-label="新增域名" />
@@ -66,8 +66,8 @@
             <div class="portfolio-task-main"><div class="portfolio-task-title"><strong>{{ task.title }}</strong><span>{{ task.task_type }}</span></div><p v-if="task.description">{{ task.description }}</p><p v-if="task.completion_summary">{{ task.completion_summary }}</p><a v-if="task.result_url" :href="task.result_url" target="_blank" rel="noopener noreferrer">查看结果</a><small v-if="task.due_at">{{ task.task_type === 'SEO复查' ? '复查日期' : '截止日期' }} {{ task.due_at }}<template v-if="task.review_conclusion"> · {{ task.review_conclusion }}</template></small><p v-if="task.review_basis">判断依据：{{ task.review_basis }}</p><small v-if="task.baseline_missing">缺少修改前点击基线</small><small v-for="snapshot in task.snapshots || []" :key="snapshot.period_kind">{{ snapshot.period_kind === 'before' ? '修改前' : '复查' }}：{{ snapshot.period_start }} 至 {{ snapshot.period_end }} · {{ snapshot.clicks }} 次点击</small></div>
             <div class="portfolio-task-controls"><el-select v-if="task.task_type !== 'SEO复查'" :model-value="task.status" :aria-label="`${task.title} 状态`" @change="value => updateTask(task, { status: value })"><el-option label="待做" value="待做" /><el-option label="处理中" value="处理中" /><el-option label="已完成" value="已完成" /></el-select>
               <el-tag v-else :type="task.status === '待跟进' ? 'warning' : 'info'">{{ task.status }}</el-tag>
-              <el-button text :aria-label="`编辑任务 ${task.title}`" @click="editTask(task)">编辑</el-button>
-              <el-button v-if="task.task_type !== 'SEO复查'" text type="danger" :aria-label="`删除任务 ${task.title}`" @click="removeTask(task)"><Delete /></el-button>
+              <UiIconButton icon="edit" label="编辑" text :aria-label="`编辑任务 ${task.title}`" @click="editTask(task)" />
+              <UiIconButton icon="delete" label="删除" v-if="task.task_type !== 'SEO复查'" text type="danger" :aria-label="`删除任务 ${task.title}`" @click="removeTask(task)" />
             </div>
           </article>
         </div>
@@ -76,12 +76,12 @@
         <div class="portfolio-detail-heading"><h2>工作登记</h2><router-link :to="{name:'WebsiteManagement',query:{q:website.name}}">查看网站管理</router-link></div><WebsiteWorkHistory v-if="visible && activeSection==='work'" :key="website.id" :website-id="website.id" @busy="workHistoryBusy=$event" @changed="notifyChanged" /></section><section class="portfolio-detail-section">
         <div class="portfolio-detail-heading"><h2>操作记录</h2><span>{{ operations.length }} 条</span></div>
         <form class="portfolio-operation-form" @submit.prevent="addOperation"><el-date-picker v-model="operationForm.operation_date" type="date" value-format="YYYY-MM-DD" aria-label="操作日期" /><el-select v-model="operationForm.operation_kind" aria-label="操作类型"><el-option v-for="kind in taskTypes" :key="kind" :label="kind" :value="kind" /></el-select><el-button type="primary" :loading="savingOperation" native-type="submit">记录操作</el-button></form>
-        <div v-for="operation in operations" :key="operation.id" class="portfolio-detail-row"><span>{{ operation.operation_date }} · {{ operation.operation_kind }}</span><el-button text type="danger" :aria-label="`删除 ${operation.operation_date} ${operation.operation_kind} 操作`" @click="removeOperation(operation)"><Delete /></el-button></div>
+        <div v-for="operation in operations" :key="operation.id" class="portfolio-detail-row"><span>{{ operation.operation_date }} · {{ operation.operation_kind }}</span><UiIconButton icon="delete" label="删除" text type="danger" :aria-label="`删除 ${operation.operation_date} ${operation.operation_kind} 操作`" @click="removeOperation(operation)" /></div>
         <p v-if="!operations.length" class="portfolio-empty">还没有操作记录。</p>
       </section><section class="portfolio-detail-section">
         <div class="portfolio-detail-heading"><h2>AI 提示词与想法</h2><el-button type="primary" @click="editNote()">新增记录</el-button></div>
         <article v-for="item in notes" :key="item.id" class="portfolio-note-row">
-          <header><div><strong>{{ item.kind }}</strong><small>更新于 {{ item.updated_at || item.created_at || '未知' }} · {{ item.version_count || 1 }} 个版本</small></div><div class="portfolio-task-controls"><el-button text @click="editNote(item)">编辑</el-button><el-button text @click="showNoteHistory(item)">历史</el-button><el-button text type="danger" @click="archiveNote(item)">归档</el-button></div></header>
+          <header><div><strong>{{ item.kind }}</strong><small>更新于 {{ item.updated_at || item.created_at || '未知' }} · {{ item.version_count || 1 }} 个版本</small></div><div class="portfolio-task-controls"><UiIconButton icon="edit" label="编辑" text @click="editNote(item)" /><UiIconButton icon="history" label="历史" text @click="showNoteHistory(item)" /><UiIconButton icon="archive" label="归档" text type="danger" @click="archiveNote(item)" /></div></header>
           <pre>{{ item.content }}</pre>
         </article>
         <p v-if="!notes.length" class="portfolio-empty">还没有 AI 提示词或想法记录。</p>
@@ -133,6 +133,7 @@
 </template>
 
 <script setup lang="ts">
+import UiIconButton from './UiIconButton.vue'
 import { websiteStages } from '../../shared/website-classification'
 import { websiteEditPatch } from '../../shared/website-edits'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
@@ -145,7 +146,7 @@ import WebsiteDeployment from './WebsiteDeployment.vue'
 import { sortComputerNames } from '../utils/computer-options'
 import WebsiteWorkHistory from './WebsiteWorkHistory.vue'
 import WebsiteMonitorPanel from './WebsiteMonitorPanel.vue'
-import { Delete } from '@element-plus/icons-vue'
+
 import { api } from '../utils/request'
 import { invalidateData } from '../utils/workspaceCache'
 import { getWriteQueue } from '../utils/writeQueue'

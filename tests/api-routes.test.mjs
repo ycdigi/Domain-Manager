@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict'
+import { test, after } from 'node:test'
+import { mkdtempSync, rmSync,readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { Miniflare } from 'miniflare'
+const directory=mkdtempSync(join(tmpdir(),'domain-api-routes-'))
+execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','pages','functions','build','--outdir',directory],{stdio:'pipe'})
+const runtime=new Miniflare({modules:true,script:readFileSync(join(directory,'index.js'),'utf8'),compatibilityDate:'2024-01-01',bindings:{USER:'test',PASS:'secret'},d1Databases:{DB:'route-test'},serviceBindings:{ASSETS:()=>new Response('<!doctype html><title>SPA</title>',{headers:{'Content-Type':'text/html'}})}})
+after(async()=>{await runtime.dispose();rmSync(directory,{recursive:true,force:true})})
+test('compiled Pages router distinguishes known authenticated endpoints from missing API routes',async()=>{
+ for(const path of ['/api/extension-catalog?kind=domains','/api/websites/1/extension-context','/api/websites/1/extension-context?view=gsc','/api/websites/1/top-pages','/api/domain-seo?ids=1']){
+  const response=await runtime.dispatchFetch('https://example.test'+path,{headers:{Authorization:'Bearer invalid-route-probe'}})
+  assert.equal(response.status,401,path);assert.match(response.headers.get('Content-Type'),/json/);assert.equal(typeof (await response.json()).message,'string')
+ }
+ for(const [path,method] of [['/api/missing','GET'],['/api/extension-catalog','POST'],['/api/websites/1/extension-resource','GET']]){
+  const response=await runtime.dispatchFetch('https://example.test'+path,{method,headers:{Authorization:'Bearer invalid-route-probe'}})
+  assert.equal(response.status,404,path);assert.match(response.headers.get('Content-Type'),/json/);assert.equal(response.headers.get('Cache-Control'),'no-store');await response.json()
+ }
+ const html=await runtime.dispatchFetch('https://example.test/home');assert.match(await html.text(),/<!doctype html>/)
+})
+test('native D1 accepts the Ahrefs batch SQL and preserves its conditional insert',async()=>{
+ const db=await runtime.getD1Database('DB')
+ await db.prepare('CREATE TABLE domains(id INTEGER PRIMARY KEY,domain TEXT)').run()
+ await db.prepare("INSERT INTO domains VALUES(1,'EXAMPLE.test.')").run()
+ for(const statement of readFileSync('schema-migration-v1.34.0.sql','utf8').replace(/--[^\n]*/g,'').split(';').filter(s=>s.trim()))await db.prepare(statement).run()
+ const login=await runtime.dispatchFetch('https://example.test/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test',password:'secret'})})
+ const {data}=await login.json();assert.ok(data.token)
+ const body={items:[{domain_id:1,domain:'example.test',captured_at:new Date().toISOString(),metrics:{dr:1,referring_domains:10,organic_traffic:15,organic_keywords:2,health_score:null,crawl_status:null}}]}
+ const submit=()=>runtime.dispatchFetch('https://example.test/api/domain-seo',{method:'POST',headers:{Authorization:'Bearer '+data.token,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ assert.equal((await (await submit()).json()).data[0].reason,'saved')
+ assert.equal((await (await submit()).json()).data[0].reason,'unchanged')
+ assert.equal((await db.prepare('SELECT COUNT(*) n FROM domain_seo_snapshots').first()).n,1)
+})

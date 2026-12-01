@@ -1,9 +1,9 @@
 <template>
   <section class="portfolio-detail-section website-monitor-panel" v-loading="loading">
-    <div class="portfolio-detail-heading"><h2>网站监控</h2><el-button :disabled="busy || loading" @click="load(true)">刷新监控</el-button></div>
-    <div v-if="error" class="page-error" role="alert">{{ error }}<el-button :disabled="busy" @click="retry">重试</el-button></div>
+    <div class="portfolio-detail-heading"><h2>网站监控</h2><UiIconButton icon="refresh" label="刷新监控" :disabled="busy || loading" @click="load(true)" /></div>
+    <div v-if="error" class="page-error" role="alert">{{ error }}<UiIconButton icon="refresh" label="重试" :disabled="busy" @click="retry" /></div>
     <template v-if="detail">
-      <div class="monitor-actions"><el-tag :type="monitorTone(detail.monitor.status)">{{ monitorLabels[detail.monitor.status] }}</el-tag><span v-if="monitorCurrentReason(detail.monitor)">{{ monitorCurrentReason(detail.monitor) }}</span><el-button :loading="busy" :disabled="loading" @click="runCheck">立即检查</el-button></div>
+      <div class="monitor-actions"><el-tag :type="monitorTone(detail.monitor.status)">{{ monitorLabels[detail.monitor.status] }}</el-tag><span v-if="monitorCurrentReason(detail.monitor)">{{ monitorCurrentReason(detail.monitor) }}</span><UiIconButton icon="search" label="立即检查" :loading="busy" :disabled="loading" @click="runCheck" /></div>
       <p v-if="!detail.monitor.effective_enabled" class="page-muted">当前未参与自动巡检，请检查监控开关、网站阶段和主域名。</p>
       <dl class="monitor-facts"><dt>最近检查（上海时间）</dt><dd>{{ monitorTime(detail.monitor.checked_at) }}</dd><template v-if="detail.monitor.effective_enabled"><dt>下次检查（上海时间）</dt><dd>{{ monitorNextCheck(detail.monitor) }}</dd></template><dt>HTTP / 响应时间</dt><dd>{{ detail.monitor.http_status ?? '—' }} / {{ detail.monitor.response_ms ?? '—' }} ms</dd><dt>最新页面标题</dt><dd>{{ detail.monitor.title || '未获取到标题' }}</dd><dt>最终地址</dt><dd>{{ detail.monitor.final_url || '—' }}</dd></dl>
       <p class="page-muted">标题用于辅助识别停放页；HTTP 正常不等于网站安全。</p>
@@ -15,11 +15,12 @@
       <h3>检查历史 · {{ detail.history.length }} 条（最多 100 条）</h3>
       <div class="monitor-table-scroll"><el-table :data="detail.history" size="small" empty-text="暂无检查历史"><el-table-column label="时间（上海）" width="185"><template #default="{ row }">{{ monitorTime(row.checked_at) }}</template></el-table-column><el-table-column prop="domain" label="检查域名" min-width="160" /><el-table-column label="页面标题" min-width="240" class-name="monitor-page-title"><template #default="{ row }">{{ row.title || '未获取到标题' }}</template></el-table-column><el-table-column label="结果" width="110"><template #default="{ row }">{{ monitorLabels[row.outcome as MonitorStatus] || row.outcome }}</template></el-table-column><el-table-column label="原因" min-width="140"><template #default="{ row }">{{ monitorReason(row.reason, row.http_status) }}</template></el-table-column><el-table-column prop="http_status" label="HTTP" width="75" /><el-table-column prop="response_ms" label="耗时 ms" width="90" /><el-table-column prop="final_url" label="最终地址" min-width="180" /></el-table></div>
       <h3>事件记录</h3><p v-if="!detail.incidents.length" class="page-muted">暂无事件</p>
-      <div v-for="incident in detail.incidents" :key="incident.id" class="monitor-incident"><span>{{ monitorReason(incident.reason) }} · {{ monitorTime(incident.opened_at) }} · {{ incident.resolved_at ? '已恢复' : '未恢复' }}<small>最近出现 {{ monitorTime(incident.last_seen_at) }}<template v-if="incident.resolved_at"> · 恢复 {{ monitorTime(incident.resolved_at) }}</template></small></span><el-button v-if="!incident.read_at" :disabled="busy" @click="markRead(incident.id)">标为已读</el-button></div>
+      <div v-for="incident in detail.incidents" :key="incident.id" class="monitor-incident"><span>{{ monitorReason(incident.reason) }} · {{ monitorTime(incident.opened_at) }} · {{ incident.resolved_at ? '已恢复' : '未恢复' }}<small>最近出现 {{ monitorTime(incident.last_seen_at) }}<template v-if="incident.resolved_at"> · 恢复 {{ monitorTime(incident.resolved_at) }}</template></small></span><UiIconButton icon="check" label="标为已读" v-if="!incident.read_at" :disabled="busy" @click="markRead(incident.id)" /></div>
     </template>
   </section>
 </template>
 <script setup lang="ts">
+import UiIconButton from './UiIconButton.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 import { getWebsiteMonitor, checkMonitor, updateMonitor, readIncident, monitorLabels, monitorReason, monitorCurrentReason, monitorTone, monitorTime, monitorNextCheck, monitorError, type MonitorDetail, type MonitorStatus } from '../api/monitor'

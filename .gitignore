@@ -30,3 +30,8 @@ wrangler.toml
 
 # Wrangler local runtime and generated bundles
 /.wrangler/
+
+# Private Chrome extension build
+/dist-extension/
+/dist-extension [0-9]*/
+/dist-extension.zip

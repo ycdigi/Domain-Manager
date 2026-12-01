@@ -8,9 +8,10 @@ const validMonth = (value: unknown) => typeof value === 'string' && /^\d{4}-(0[1
 export const onRequestGet: PagesFunction<Env> = async context => {
     const authError = await checkAuth(context); if (authError) return authError
     try {
+        const extensionView = new URL(context.request.url).searchParams.get('view') === 'extension'
         const rows = await context.env.DB.prepare(`
             ${websiteIncomeRowsCte}
-            SELECT id, income_month, source, currency, amount, origin
+            SELECT id, income_month, source, currency, amount, origin${extensionView ? ", CASE WHEN origin='website' THEN (SELECT memo FROM website_income WHERE id=website_income_rows.id) ELSE NULL END AS memo" : ''}
             FROM website_income_rows
             WHERE website_id=?
             ORDER BY income_month DESC, source COLLATE NOCASE, currency COLLATE NOCASE

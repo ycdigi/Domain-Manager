@@ -1,22 +1,23 @@
 <template>
   <div class="workspace-page monitor-page">
-    <WorkspaceHeading title="网站监控" :subtitle="monitorSubtitle"><div class="monitor-filters"><el-input v-model="search" placeholder="搜索网站或域名" clearable /><el-select v-model="status" aria-label="监控状态" placeholder="全部状态"><el-option label="全部状态" value="" /><el-option v-for="(label, key) in monitorLabels" :key="key" :label="label" :value="key" /></el-select><el-button :loading="loading" @click="load(true)">刷新</el-button></div></WorkspaceHeading>
-    <div v-if="error" class="page-error" role="alert">{{ error }}<el-button @click="load(true)">重试</el-button></div>
+    <WorkspaceHeading title="网站监控" :subtitle="monitorSubtitle"><div class="monitor-filters"><el-input v-model="search" placeholder="搜索网站或域名" clearable /><el-select v-model="status" aria-label="监控状态" placeholder="全部状态"><el-option label="全部状态" value="" /><el-option v-for="(label, key) in monitorLabels" :key="key" :label="label" :value="key" /></el-select><UiIconButton icon="refresh" label="刷新" :loading="loading" @click="load(true)" /></div></WorkspaceHeading>
+    <div v-if="error" class="page-error" role="alert">{{ error }}<UiIconButton icon="refresh" label="重试" @click="load(true)" /></div>
     <template v-if="overview">
       <el-alert v-if="staleRunner" title="超过 10 分钟未完成巡检" type="warning" :closable="false" />
       <el-alert v-if="overview.runner?.last_error" :title="overview.runner.last_error" type="error" :closable="false" />
       <div class="page-panel monitor-table-scroll" v-loading="loading">
-        <table class="monitor-table"><thead><tr><th>网站 / 域名</th><th>页面标题</th><th>状态</th><th>HTTP / 耗时</th><th>最近检查</th><th>下次检查</th><th>操作</th></tr></thead><tbody><tr v-for="monitor in filtered" :key="monitor.website_id" :data-monitor-site="monitor.website_id"><td><strong>{{ monitor.website_name }}</strong><small>{{ monitor.domain || '未绑定主域名' }}</small></td><td class="monitor-page-title">{{ monitor.title || '未获取到标题' }}</td><td><el-tag :type="monitorTone(monitor.status)">{{ monitorLabels[monitor.status] }}</el-tag><small v-if="monitorCurrentReason(monitor)">{{ monitorCurrentReason(monitor) }}</small></td><td>{{ monitor.http_status ?? '—' }} / {{ monitor.response_ms ?? '—' }} ms</td><td>{{ monitorTime(monitor.checked_at) }}</td><td>{{ monitorNextCheck(monitor) }}</td><td><div class="monitor-actions"><el-switch :model-value="monitor.enabled" :disabled="busy.has(monitor.website_id)" :aria-label="`自动监控：${monitor.website_name}`" @change="value => toggle(monitor.website_id, Boolean(value))" /><el-button :loading="busy.has(monitor.website_id)" @click="check(monitor.website_id)">立即检查</el-button><el-button @click="openSite(monitor.website_id)">详情</el-button></div><p v-if="rowErrors[monitor.website_id]" role="alert" class="monitor-row-error">{{ rowErrors[monitor.website_id] }}</p></td></tr></tbody></table>
+        <table class="monitor-table"><thead><tr><th>网站 / 域名</th><th>页面标题</th><th>状态</th><th>HTTP / 耗时</th><th>最近检查</th><th>下次检查</th><th>操作</th></tr></thead><tbody><tr v-for="monitor in filtered" :key="monitor.website_id" :data-monitor-site="monitor.website_id"><td><strong>{{ monitor.website_name }}</strong><small>{{ monitor.domain || '未绑定主域名' }}</small></td><td class="monitor-page-title">{{ monitor.title || '未获取到标题' }}</td><td><el-tag :type="monitorTone(monitor.status)">{{ monitorLabels[monitor.status] }}</el-tag><small v-if="monitorCurrentReason(monitor)">{{ monitorCurrentReason(monitor) }}</small></td><td>{{ monitor.http_status ?? '—' }} / {{ monitor.response_ms ?? '—' }} ms</td><td>{{ monitorTime(monitor.checked_at) }}</td><td>{{ monitorNextCheck(monitor) }}</td><td><div class="monitor-actions"><el-switch :model-value="monitor.enabled" :disabled="busy.has(monitor.website_id)" :aria-label="`自动监控：${monitor.website_name}`" @change="value => toggle(monitor.website_id, Boolean(value))" /><UiIconButton icon="search" label="立即检查" :loading="busy.has(monitor.website_id)" @click="check(monitor.website_id)" /><UiIconButton icon="view" label="详情" @click="openSite(monitor.website_id)" /></div><p v-if="rowErrors[monitor.website_id]" role="alert" class="monitor-row-error">{{ rowErrors[monitor.website_id] }}</p></td></tr></tbody></table>
         <el-empty v-if="!filtered.length" :description="overview.monitors.length ? '没有匹配的网站' : '暂无网站监控'" />
       </div>
 
     </template>
     <div v-else-if="loading" v-loading="true" class="page-panel" aria-label="加载监控" style="min-height: 160px" />
-    <div v-if="detailError" class="page-error" role="alert">{{ detailError }}<el-button @click="loadSites(true)">重试</el-button></div>
+    <div v-if="detailError" class="page-error" role="alert">{{ detailError }}<UiIconButton icon="refresh" label="重试" @click="loadSites(true)" /></div>
     <WebsiteDetailDrawer :visible="Boolean(route.query.site && selected)" :website="selected" @update:visible="closeSite" @changed="refreshSites" />
   </div>
 </template>
 <script setup lang="ts">
+import UiIconButton from '../components/UiIconButton.vue'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import WorkspaceHeading from '../components/WorkspaceHeading.vue'

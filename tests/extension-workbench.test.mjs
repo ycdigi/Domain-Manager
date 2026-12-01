@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict'
+import { test, after } from 'node:test'
+import { createServer } from 'vite'
+import { database } from './helpers/database.mjs'
+const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false},appType:'custom'})
+after(()=>server.close())
+const transport=()=>{
+ const state={connection:{origin:'https://example.test',token:'session'}}
+ const reads=[]
+ const browser={storage:{local:{get:async()=>state,set:async values=>Object.assign(state,values),remove:async keys=>{for(const key of Array.isArray(keys)?keys:[keys])delete state[key]}}},tabs:{query:async()=>[{id:1,url:'https://example.test/article',title:'Example article'}]}}
+ return {state,reads,browser,fetcher:async(url,options)=>{reads.push([url,options]);return Response.json({status:200,data:{id:1,name:'Example',tasks:[],domains:[]}})}}
+}
+test('current site context is cached across sidebar reopen and refreshed only after its edits',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
+ assert.equal((await bridge({type:'CONTEXT',id:1})).name,'Example')
+ await bridge({type:'CONTEXT',id:1});assert.equal(t.reads.length,1)
+ await bridge({type:'API',path:'/api/websites/2',method:'PATCH',body:{stage:'维护'}})
+ await bridge({type:'CONTEXT',id:1});assert.equal(t.reads.length,2)
+ await bridge({type:'API',path:'/api/websites/1',method:'PATCH',body:{stage:'维护'}})
+ await bridge({type:'CONTEXT',id:1});assert.equal(t.reads.length,4)
+ await bridge({type:'CONTEXT',id:1,force:true});assert.equal(t.reads.length,5)
+ const current=await bridge({type:'CURRENT_PAGE'});assert.equal(current.url,'https://example.test/article')
+})
+test('per-site local drafts stay isolated and logout removes them without sending draft API requests',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
+ await bridge({type:'TOOL_DRAFT',key:'context:1',value:{next_action:'Review A'}})
+ await bridge({type:'TOOL_DRAFT',key:'context:2',value:{next_action:'Review B'}})
+ assert.equal((await bridge({type:'TOOL_DRAFT',key:'context:1'})).next_action,'Review A')
+ assert.equal((await bridge({type:'TOOL_DRAFT',key:'context:2'})).next_action,'Review B')
+ await bridge({type:'LOGOUT'});assert.equal(await bridge({type:'TOOL_DRAFT',key:'context:1'}),null);assert.equal(t.reads.length,0)
+})
+test('single-site context includes only that site and exposes no secret resource/account fields',async()=>{
+ const store=database();store.init()
+ try{
+  store.sql("INSERT INTO websites(id,name,next_action) VALUES(1,'Example','Review title'),(2,'Other','Private'); INSERT INTO domains(id,website_id,domain,registrar,registrar_date,expiry_date,service_type) VALUES(1,1,'example.test','r','2026-01-01','2027-01-01','网站'); INSERT INTO website_tasks(website_id,title,task_type) VALUES(1,'Do this','SEO'),(2,'Other task','技术')")
+  const {issueSessionToken}=await server.ssrLoadModule('/functions/utils/auth.ts'),token=await issueSessionToken('test','secret')
+  const mod=await server.ssrLoadModule('/functions/api/websites/[id]/extension-context.ts')
+  const ctx=id=>({env:{DB:store.db,USER:'test',PASS:'secret'},params:{id},request:new Request('https://example.test/api',{headers:{Authorization:'Bearer '+token}})})
+  const response=await mod.onRequestGet(ctx('1'));assert.equal(response.status,200)
+  const {data}=await response.json();assert.equal(data.website.next_action,'Review title');assert.equal(data.domains[0].domain,'example.test');assert.deepEqual(data.tasks.map(row=>row.title),['Do this'])
+  assert.equal(data.website.potential,undefined);assert.equal(data.accounts,undefined)
+  assert.equal((await mod.onRequestGet(ctx('999'))).status,404)
+ }finally{store.close()}
+})
+test('renewal recognition binds a labeled expiry to its own domain and never uses registration dates',async()=>{
+ const {recognizeRenewals}=await server.ssrLoadModule('/extension/src/recognize.ts')
+ assert.deepEqual(recognizeRenewals('Domain: example.test\nRegistration: 2026-01-01\nExpires: 2028-01-01'),[{domain:'example.test',expiry_date:'2028-01-01'}])
+ assert.deepEqual(recognizeRenewals('example.test\nRegistered: 2026-01-01'),[])
+ assert.deepEqual(recognizeRenewals('example.test other.test\nExpires: 2028-01-01'),[])
+ assert.deepEqual(recognizeRenewals('域名\t到期日期\nexample.test\t2028-01-01\nother.test\t2029-01-01'),[{domain:'example.test',expiry_date:'2028-01-01'},{domain:'other.test',expiry_date:'2029-01-01'}])
+})
+test('concurrent draft writes for different sites are durable and failed authentication preserves local drafts',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ t.browser.storage.local.get=async()=>structuredClone(t.state)
+ const bridge=createBridge(t.browser,t.fetcher)
+ await Promise.all([bridge({type:'TOOL_DRAFT',key:'context:1',value:{text:'A'}}),bridge({type:'TOOL_DRAFT',key:'context:2',value:{text:'B'}})])
+ assert.equal((await bridge({type:'TOOL_DRAFT',key:'context:1'})).text,'A');assert.equal((await bridge({type:'TOOL_DRAFT',key:'context:2'})).text,'B')
+})
+test('prompt search and bodies use local cache; favorite invalidates search without rewriting prompt text',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
+ await bridge({type:'PROMPTS',q:'\\- literal',page:1,favorite:true});await bridge({type:'PROMPTS',q:'\\- literal',page:1,favorite:true});assert.equal(t.reads.length,1)
+ assert.ok(t.reads[0][0].includes('favorite=1'));assert.ok(t.reads[0][0].includes('q=%5C-+literal'))
+ await bridge({type:'PROMPT',id:9});await bridge({type:'PROMPT',id:9});assert.equal(t.reads.length,2)
+ await bridge({type:'API',path:'/api/prompts/9',method:'PATCH',body:{is_favorite:true}})
+ await bridge({type:'PROMPTS',q:'\\- literal',page:1,favorite:true});assert.equal(t.reads.length,4)
+ await assert.rejects(bridge({type:'API',path:'/api/resources/credentials/1',method:'GET'}),/接口/)
+})
+test('maintenance links normalize GitHub subpages and remove WordPress secrets; monthly income never infers an estimate',async()=>{
+ const {maintenanceAddress,recognizeIncome,recognizeCounts}=await server.ssrLoadModule('/extension/src/recognize.ts')
+ assert.equal(maintenanceAddress('github','https://github.com/acme/demo/tree/main?token=SECRET'),'https://github.com/acme/demo.git')
+ assert.equal(maintenanceAddress('wordpress','https://example.test/wp-admin/edit.php?token=SECRET'),'https://example.test/wp-admin/')
+ assert.throws(()=>maintenanceAddress('github','https://evil.test/acme/demo'))
+ assert.deepEqual(recognizeIncome('月份: 2026-11\n币种: USD\n月收入: 0.00'),{income_month:'2026-11',currency:'USD',amount:0})
+ assert.throws(()=>recognizeIncome('月份: 2026-11\n币种: USD\n预计收入: 100.00'),/估算|明确/)
+ assert.deepEqual(recognizeCounts('公开页面总量: 124\n文章数量: 30\n计算器数量: 18'),{page_count:124,article_count:30,calculator_count:18})
+ assert.deepEqual(recognizeCounts('All (120) Draft (12) Showing 20 items'),{})
+ assert.deepEqual(recognizeCounts('未发布文章数量: 12\n筛选后公开页面总量: 5'),{})
+})
+test('atomic project capture reuses a resource, isolates its account, and rolls back invalid bindings',async()=>{
+ const store=database();store.init()
+ try{
+  store.sql("INSERT INTO websites(id,name) VALUES(1,'Example'); INSERT INTO provider_accounts(id,provider,name) VALUES(1,'cloudflare','CF'),(2,'github','GH')")
+  const {issueSessionToken}=await server.ssrLoadModule('/functions/utils/auth.ts'),token=await issueSessionToken('test','secret')
+  const mod=await server.ssrLoadModule('/functions/api/websites/[id]/extension-resource.ts')
+  const ctx=body=>({env:{DB:store.db,USER:'test',PASS:'secret'},params:{id:'1'},request:new Request('https://example.test/api',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)})})
+  const body={account_id:1,provider:'cloudflare',name:'demo',resource_url:'https://dash.cloudflare.com/123/pages/view/demo',role:'托管',is_primary:true}
+  assert.equal((await mod.onRequestPost(ctx(body))).status,201);assert.equal((await mod.onRequestPost(ctx(body))).status,201)
+  assert.equal(store.sql('SELECT COUNT(*) n FROM provider_resources')[0].n,1);assert.equal(store.sql('SELECT COUNT(*) n FROM website_resources')[0].n,1)
+  assert.equal((await mod.onRequestPost(ctx({...body,name:'wrong',role:'代码仓库'}))).status,400)
+  assert.equal((await mod.onRequestPost(ctx({...body,name:'wrong',account_id:2}))).status,400)
+  assert.equal(store.sql('SELECT COUNT(*) n FROM provider_resources')[0].n,1)
+ }finally{store.close()}
+})
+test('quick forms keep the original target and values when moving between websites',async()=>{
+ const {switchQuickWebsite,emptyQuickForm}=await server.ssrLoadModule('/extension/src/model.ts')
+ const state={quick:{...emptyQuickForm('2026-12-01'),website_id:'1',kind:'task',title:'Only A'},quickDrafts:{}}
+ switchQuickWebsite(state,'2','2026-12-01');assert.equal(state.quick.website_id,'2');assert.equal(state.quick.title,'')
+ state.quick.title='Only B';switchQuickWebsite(state,'1','2026-12-01');assert.equal(state.quick.title,'Only A');assert.equal(state.quick.website_id,'1')
+})
+test('a concurrent conflicting resource cannot demote the existing primary or report false success',async()=>{
+ const store=database();store.init()
+ try{
+  store.sql("INSERT INTO websites(id,name) VALUES(1,'Example'); INSERT INTO provider_accounts(id,provider,name) VALUES(1,'cloudflare','CF'); INSERT INTO provider_resources(id,account_id,provider,name,resource_url) VALUES(1,1,'cloudflare','old','https://dash.cloudflare.com/abc/pages/view/old'); INSERT INTO website_resources(website_id,resource_id,role,is_primary) VALUES(1,1,'托管',1)")
+  const {issueSessionToken}=await server.ssrLoadModule('/functions/utils/auth.ts'),token=await issueSessionToken('test','secret'),mod=await server.ssrLoadModule('/functions/api/websites/[id]/extension-resource.ts')
+  const db={...store.db,batch:async writes=>{store.sql("INSERT INTO provider_resources(account_id,provider,name,resource_url) VALUES(1,'cloudflare','demo','https://dash.cloudflare.com/abc/pages/view/different')");return store.db.batch(writes)}}
+  const ctx={env:{DB:db,USER:'test',PASS:'secret'},params:{id:'1'},request:new Request('https://example.test/api',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({account_id:1,provider:'cloudflare',name:'demo',resource_url:'https://dash.cloudflare.com/abc/pages/view/demo',role:'托管',is_primary:true})})}
+  assert.equal((await mod.onRequestPost(ctx)).status,409)
+  assert.equal(store.sql('SELECT is_primary FROM website_resources WHERE resource_id=1')[0].is_primary,1)
+ }finally{store.close()}
+})
+test('unauthorized saves retain local drafts and same-workspace reauthentication restores them',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ t.browser.permissions={contains:async()=>true}
+ const bridge=createBridge(t.browser,async url=>url.endsWith('/api/login')?Response.json({data:{token:'renewed'}}):Response.json({message:'登录失效'},{status:401}))
+ await bridge({type:'TOOL_DRAFT',key:'context:1',value:{text:'unfinished'}})
+ await assert.rejects(bridge({type:'API',path:'/api/websites/1',method:'PATCH',body:{stage:'维护'}}))
+ assert.equal((await bridge({type:'TOOL_DRAFT',key:'context:1'})).text,'unfinished')
+ await bridge({type:'LOGIN',origin:'https://example.test',username:'same',password:'secret'})
+ assert.equal((await bridge({type:'TOOL_DRAFT',key:'context:1'})).text,'unfinished')
+})
+test('renewal columns choose expiry rather than registration and reject unlabelled trailing dates',async()=>{
+ const {recognizeRenewals}=await server.ssrLoadModule('/extension/src/recognize.ts')
+ assert.deepEqual(recognizeRenewals('Domain\tRegistration Date\tExpiration Date\nexample.test\t2026-01-01\t2028-01-01'),[{domain:'example.test',expiry_date:'2028-01-01'}])
+ assert.deepEqual(recognizeRenewals('Domain\tExpiry\nexample.test\t2028-01-01\n\nother.test Registered: 2026-01-01'),[{domain:'example.test',expiry_date:'2028-01-01'}])
+})
+test('catalog excludes account secrets and income extension view preserves memos without altering the normal response',async()=>{
+ const store=database();store.init()
+ try{
+  store.sql("INSERT INTO websites(id,name) VALUES(1,'Example'); INSERT INTO provider_accounts(id,provider,name,memo,login_email) VALUES(1,'github','GH','SECRET','private@example.test'); INSERT INTO website_income(website_id,income_month,source,currency,amount,memo) VALUES(1,'2026-11','Affiliate','USD',10,'keep')")
+  const {issueSessionToken}=await server.ssrLoadModule('/functions/utils/auth.ts'),token=await issueSessionToken('test','secret')
+  const ctx=path=>({env:{DB:store.db,USER:'test',PASS:'secret'},params:{id:'1'},request:new Request('https://example.test'+path,{headers:{Authorization:'Bearer '+token}})})
+  const catalog=await server.ssrLoadModule('/functions/api/extension-catalog/index.ts'),income=await server.ssrLoadModule('/functions/api/websites/[id]/income/index.ts')
+  const accounts=(await (await catalog.onRequestGet(ctx('/api/extension-catalog?kind=accounts'))).json()).data
+  assert.deepEqual(accounts,[{id:1,name:'GH',provider:'github',status:'正常'}])
+  const normal=(await (await income.onRequestGet(ctx('/api/websites/1/income'))).json()).data
+  const extension=(await (await income.onRequestGet(ctx('/api/websites/1/income?view=extension'))).json()).data
+  assert.equal(normal[0].memo,undefined);assert.equal(extension[0].memo,'keep')
+  const unauthorized=ctx('/api/extension-catalog?kind=accounts');unauthorized.request=new Request('https://example.test/api/extension-catalog?kind=accounts')
+  assert.equal((await catalog.onRequestGet(unauthorized)).status,401)
+ }finally{store.close()}
+})
+test('an old in-flight read cannot refill invalidated context or join a new session',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ let release,reads=0
+ const bridge=createBridge(t.browser,async(_url,options)=>{
+  if(options.method==='PATCH')return Response.json({data:{id:1}})
+  reads++;if(reads===1)return new Promise(resolve=>{release=()=>resolve(Response.json({data:{name:'stale'}}))})
+  return Response.json({data:{name:'fresh'}})
+ })
+ const pending=bridge({type:'CONTEXT',id:1});while(!release)await new Promise(resolve=>setImmediate(resolve))
+ await bridge({type:'API',path:'/api/websites/1',method:'PATCH',body:{next_action:'changed'}})
+ const newRead=bridge({type:'CONTEXT',id:1});await new Promise(resolve=>setImmediate(resolve));release();const fresh=await newRead;assert.equal(fresh.name,'fresh')
+ release();await assert.rejects(pending,/变化|更新|失效/)
+ assert.equal((await bridge({type:'CONTEXT',id:1})).name,'fresh');assert.equal(reads,2)
+})
+test('a delayed unauthorized response does not sign out a newly authenticated session',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ t.browser.permissions={contains:async()=>true};let release
+ const bridge=createBridge(t.browser,async url=>url.endsWith('/api/login')?Response.json({data:{token:'new-session'}}):new Promise(resolve=>{release=()=>resolve(Response.json({message:'old session'},{status:401}))}))
+ const pending=bridge({type:'API',path:'/api/websites/1',method:'PATCH',body:{stage:'验证'}});while(!release)await new Promise(resolve=>setImmediate(resolve))
+ await bridge({type:'LOGIN',origin:'https://example.test',username:'same',password:'secret'})
+ release();await assert.rejects(pending,/重新登录/)
+ assert.equal((await bridge({type:'STATE'})).authenticated,true);assert.equal(t.state.connection.token,'new-session')
+})
+test('changing login identity discards drafts belonging to the former workspace user',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ t.browser.permissions={contains:async()=>true};t.state.draftOwner='https://example.test|former'
+ const bridge=createBridge(t.browser,async()=>Response.json({data:{token:'new-user'}}))
+ await bridge({type:'DRAFT',draft:{websiteId:'1',quick:{content:'former user private draft'}}})
+ await bridge({type:'TOOL_DRAFT',key:'context:1',value:{text:'private'}})
+ await bridge({type:'LOGIN',origin:'https://example.test',username:'new',password:'secret'})
+ assert.equal((await bridge({type:'STATE'})).draft,null);assert.equal(await bridge({type:'TOOL_DRAFT',key:'context:1'}),null)
+})
+test('a delayed successful save cannot update the cache of a different login',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ t.browser.permissions={contains:async()=>true};let release
+ const bridge=createBridge(t.browser,async url=>url.endsWith('/api/login')?Response.json({data:{token:'new-session'}}):new Promise(resolve=>{release=()=>resolve(Response.json({data:{gsc_saved_at:'2026-12-01T00:00:00Z'}}))}))
+ const pending=bridge({type:'API',path:'/api/websites/1/top-pages',method:'POST',body:{pages:[]}});while(!release)await new Promise(resolve=>setImmediate(resolve))
+ await bridge({type:'LOGIN',origin:'https://example.test',username:'new',password:'secret'})
+ t.state.sites={items:[{id:1,name:'new user site'}]}
+ release();await assert.rejects(pending,/会话|登录/);assert.equal(t.state.sites.items[0].gsc_saved_at,undefined)
+})
+test('website creation invalidates the catalog containing its newly created first domain',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ let domains=[]
+ const bridge=createBridge(t.browser,async(url,options)=>{if(options.method==='POST')domains=[{id:1,domain:'new.test'}];return Response.json({data:domains})})
+ assert.deepEqual(await bridge({type:'CATALOG',kind:'domains'}),[])
+ await bridge({type:'API',path:'/api/websites',method:'POST',body:{name:'New',domain:{domain:'new.test'}}})
+ assert.equal((await bridge({type:'CATALOG',kind:'domains'}))[0]?.domain,'new.test')
+})

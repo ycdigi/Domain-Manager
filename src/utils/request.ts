@@ -1,3 +1,4 @@
+import { readApiResponse } from '../../shared/api-response'
 import { useAuth } from './auth'
 import router from '../router'
 
@@ -25,11 +26,13 @@ type RequestOptions = Omit<RequestInit, 'body'> & {
     responseType?: 'json' | 'blob'
 }
 
-const parseResponse = async <T>(response: Response, responseType: 'json' | 'blob') => {
-    if (responseType === 'blob') return await response.blob() as T
-    const text = await response.text()
-    if (!text) return null as T
-    try { return JSON.parse(text) as ApiResponse<T> } catch { throw new ApiError('服务器返回格式无效', response.status) }
+const parseResponse = async <T>(response: Response, responseType: 'json' | 'blob', url: string) => {
+    if (responseType === 'blob') {
+        if ((response.headers.get('Content-Type') || '').includes('text/html')) await readApiResponse(response,url)
+        return await response.blob() as T
+    }
+    try { return await readApiResponse<T>(response, url) }
+    catch (error) { throw new ApiError((error as Error).message, response.status) }
 }
 
 const request = async <T = unknown>(url: string, options: RequestOptions = {}): Promise<T> => {
@@ -52,7 +55,7 @@ const request = async <T = unknown>(url: string, options: RequestOptions = {}): 
         await router.push({ name: 'Login' })
         throw new ApiError('登录状态无效，请重新登录', 401)
     }
-    const parsed = await parseResponse<T>(response, responseType)
+    const parsed = await parseResponse<T>(response, responseType, url)
     if (responseType === 'blob') {
         if (!response.ok) throw new ApiError('文件下载失败', response.status)
         return parsed as T
@@ -84,6 +87,7 @@ export const api = {
             throw new ApiError('登录状态无效，请重新登录', 401)
         }
         if (!response.ok) throw new ApiError('文件下载失败', response.status)
+        if ((response.headers.get('Content-Type') || '').includes('text/html')) await readApiResponse(response,url)
         return { blob: await response.blob(), headers: response.headers }
     }
 }

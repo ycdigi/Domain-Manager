@@ -1,10 +1,10 @@
 <template>
   <div class="workspace-page">
     <WorkspaceHeading title="网站管理" subtitle="工作登记、最近调整与 GSC 账号归属">
-      <el-button :disabled="busy.size>0 || historyBusy" :loading="loading" @click="load(true)">刷新</el-button><el-button @click="openAccounts">管理 GSC 账号</el-button>
+      <UiIconButton icon="refresh" label="刷新" :disabled="busy.size>0 || historyBusy" :loading="loading" @click="load(true)" /><UiIconButton icon="settings" label="管理 GSC 账号" @click="openAccounts" />
     </WorkspaceHeading>
-    <div v-if="error" class="page-error" role="alert">{{ error }}<el-button @click="load(true)">重试</el-button></div>
-    <div v-if="notice" class="management-notice" role="status"><span>{{ notice.domain }} · {{ notice.record.kind }}已记录</span><el-button text :loading="undoing" @click="undoLast">撤销本次</el-button><el-button text aria-label="关闭记录提示" @click="notice=undefined">关闭</el-button></div>
+    <div v-if="error" class="page-error" role="alert">{{ error }}<UiIconButton icon="refresh" label="重试" @click="load(true)" /></div>
+    <div v-if="notice" class="management-notice" role="status"><span>{{ notice.domain }} · {{ notice.record.kind }}已记录</span><UiIconButton icon="reset" label="撤销本次" text :loading="undoing" @click="undoLast" /><UiIconButton icon="close" label="关闭" text aria-label="关闭记录提示" @click="notice=undefined" /></div>
     <div class="management-filters">
       <el-input :model-value="query('q')" clearable placeholder="搜索网站或域名" aria-label="搜索网站或域名" @update:model-value="value=>filter('q',value)" />
       <el-select :model-value="query('view')" clearable placeholder="全部网站" aria-label="网站状态筛选" @change="value=>filter('view',value)"><el-option label="全部网站" value="all" /><el-option label="经营中" value="active" /><el-option label="停止经营" value="stopped" /></el-select>
@@ -13,7 +13,7 @@
       <el-select :model-value="query('gsc')" clearable placeholder="全部 GSC 账号" aria-label="GSC 账号筛选" @change="value=>filter('gsc',value)"><el-option label="全部 GSC 账号" value="" /><el-option label="未关联" value="none" /><el-option v-for="account in accounts" :key="account.id" :label="account.name" :value="String(account.id)" /></el-select>
       <el-select :model-value="query('sort')" clearable placeholder="默认顺序" aria-label="记录排序" @change="value=>filter('sort',value)"><el-option label="默认顺序" value="" /><el-option label="最近登记优先" value="recent" /><el-option label="最久未登记优先" value="oldest" /></el-select>
     </div>
-    <div class="management-results"><span role="status">{{ visibleRows.length }} / {{ rows.length }} 个网站</span><el-button v-if="hasFilters" text @click="clearFilters">清除全部条件</el-button></div>
+    <div class="management-results"><span role="status">{{ visibleRows.length }} / {{ rows.length }} 个网站</span><UiIconButton icon="close" label="清除全部条件" v-if="hasFilters" text @click="clearFilters" /></div>
     <div class="management-table-wrap" role="region" aria-label="网站工作记录，可横向滚动" tabindex="0" :aria-busy="loading">
       <table class="management-table" aria-label="网站管理工作登记与 GSC 归属"><colgroup><col class="management-domain-column" /><col v-for="kind in workKinds" :key="kind" class="management-work-column" /><col class="management-gsc-column" /></colgroup>
         <thead><tr><th scope="col">网站域名</th><th v-for="kind in workKinds" :key="kind" scope="col">{{ kind }}</th><th scope="col">GSC归属</th></tr></thead>
@@ -33,6 +33,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import UiIconButton from '../components/UiIconButton.vue'
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

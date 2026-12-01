@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "网站管理助手（私有）",
+  "version": "0.4.0",
+  "minimum_chrome_version": "116",
+  "description": "GSC 榜单、网站待办、续费、维护地址、月收入与提示词的私人侧栏。",
+  "permissions": ["sidePanel", "storage", "contextMenus", "activeTab", "scripting"],
+  "host_permissions": ["https://search.google.com/*", "https://domain-manager-4j0.pages.dev/*"],
+  "optional_permissions": ["clipboardWrite"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "background": {"service_worker": "background.js", "type": "module"},
+  "action": {"default_title": "打开网站管理助手"},
+  "side_panel": {"default_path": "sidepanel.html"},
+  "content_security_policy": {"extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none';"}
+}

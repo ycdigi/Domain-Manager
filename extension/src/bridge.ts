@@ -1,0 +1,171 @@
+import { readAhrefsPage } from './ahrefs-reader'
+import { ahrefsDecision, validateAhrefsItem } from '../../shared/ahrefs'
+import { readApiResponse } from '../../shared/api-response'
+import { defaultOrigin, serviceOrigin } from './model'
+import { gscCanUpdate, gscNextUpdate, gscIntervalMs } from '../../shared/gsc'
+import { readContentCounts } from './content-reader'
+import { readGscPage } from './gsc-reader'
+
+// Browser API and fetch are the two external boundaries; UI messages never receive tokens.
+export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
+ const store=browser.storage.local
+ const state=()=>store.get(['connection','sites','cooldowns','pendingCapture','draft','cache','toolDrafts','draftOwner','ahrefsReceipts'])
+ let storageQueue=Promise.resolve()
+ const change=async(edit:(data:any)=>Promise<void>)=>{
+  const pending=storageQueue.then(async()=>edit(await state()));storageQueue=pending.catch(()=>{});return pending
+ }
+ let generation=0
+ const inFlight=new Map<string,Promise<any>>()
+ const cached=async(key:string,ttl:number,force:boolean,load:()=>Promise<any>)=>{
+  const {connection,cache={}}=await state();if(!connection?.token)throw new Error('请先登录')
+  const entry=cache[key]
+  if(!force&&entry?.origin===connection.origin&&Date.now()-entry.saved_at<ttl)return entry.value
+  const version=generation,flightKey=connection.token+'|'+version+'|'+key
+  if(inFlight.has(flightKey))return inFlight.get(flightKey)
+  const pending=(async()=>{const value=await load();await change(async latest=>{if(latest.connection?.token!==connection.token||generation!==version)throw new Error('资料已变化，请重新读取');const entries=Object.entries(latest.cache||{}).slice(-49);await store.set({cache:{...Object.fromEntries(entries),[key]:{origin:connection.origin,saved_at:Date.now(),value}}})});return value})()
+  inFlight.set(flightKey,pending);try{return await pending}finally{inFlight.delete(flightKey)}
+ }
+ // A refreshed per-site receipt supersedes metadata retained by an older site-list cache.
+ const storedGscReceipt=(data:any,id:number)=>{
+  const entry=data.cache?.[`gsc:${id}`]
+  return entry&&entry.origin===data.connection?.origin&&Date.now()-entry.saved_at<86400000?entry.value.gsc_saved_at:data.sites?.items.find((site:any)=>site.id===id)?.gsc_saved_at
+ }
+ const readGscStatus=(id:number,force=false)=>cached(`gsc:${id}`,86400000,force,async()=>{
+  const data=await api(`/api/websites/${id}/extension-context?view=gsc`)
+  if(!data||!Object.prototype.hasOwnProperty.call(data,'gsc_saved_at')||data.gsc_saved_at!==null&&(typeof data.gsc_saved_at!=='string'||!Number.isFinite(Date.parse(data.gsc_saved_at))))throw new Error('GSC 更新时间格式不匹配，请更新网站管理服务')
+  return data
+ })
+ const api=async(path:string,method='GET',body?:unknown)=>{
+  const {connection}=await state();if(!connection?.token)throw new Error('请先登录网站管理系统')
+  const route=method+' '+path
+  if(!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
+  const id=path.match(/^\/api\/websites\/(\d+)\/top-pages$/)?.[1]
+  if(method==='POST'&&id&&(body as any)?.gsc){
+   const local=await state(),{cooldowns}=local;let saved=storedGscReceipt(local,Number(id))
+   if(saved===undefined&&!(cooldowns?.[id]&&Date.now()<Date.parse(cooldowns[id])))saved=(await readGscStatus(Number(id))).gsc_saved_at
+   const next=[gscNextUpdate(saved),cooldowns?.[id]].filter(Boolean).sort().pop()
+   if(!gscCanUpdate(saved)||next&&Date.now()<Date.parse(next))throw new Error('GSC 距上次更新须超过 20 天，下次可更新：'+next)
+  }
+  const response=await fetcher(serviceOrigin(connection.origin)+path,{method,headers:{Authorization:`Bearer ${connection.token}`,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(20000)})
+  if(response.status===401){await change(async latest=>{if(latest.connection?.token===connection.token){generation++;await store.remove(['connection','cache','sites','cooldowns'])}});throw new Error('登录状态无效，请重新登录')}
+  const result=await readApiResponse<any>(response,path)
+  if(!response.ok||(result.status??0)>=400){
+   if(response.status===429&&id&&result.data?.next_update_at){
+    await change(async latest=>{if(latest.connection?.token!==connection.token)return;const {cooldowns={},sites}=latest,next=result.data.next_update_at
+    await store.set({cooldowns:{...cooldowns,[id]:next},...(sites?{sites:{...sites,items:sites.items.map((site:any)=>site.id===Number(id)?{...site,gsc_saved_at:new Date(Date.parse(next)-gscIntervalMs-1).toISOString()}:site)}}:{})})})
+   }
+   const error=new Error(result.message||'保存失败，请重试') as Error&{data?:unknown};error.data=result.data;throw error
+  }
+  if((await state()).connection?.token!==connection.token)throw new Error('会话已切换，请检查原工作区的保存结果后继续')
+  if(method!=='GET'){generation++;await change(async latest=>{
+   if(latest.connection?.token!==connection.token)throw new Error('登录会话已切换')
+   const {cache={},sites}=latest
+   if(id&&result.data?.gsc_saved_at){const cooldowns={...latest.cooldowns};delete cooldowns[id];await store.set({cooldowns,...(sites?{sites:{...sites,items:sites.items.map((site:any)=>site.id===Number(id)?{...site,gsc_saved_at:result.data.gsc_saved_at}:site)}}:{})})}
+   if(method==='POST'&&['/api/websites','/api/domains'].includes(path))await store.remove('sites')
+   const siteId=path.match(/^\/api\/websites\/(\d+)(?:\/|$)/)?.[1]
+   const keep=(key:string)=>!(siteId&&(key===`context:${siteId}`||key===`gsc:${siteId}`)||path.startsWith('/api/prompts')&&key.startsWith('prompt')||path.startsWith('/api/domains')&&(key.startsWith('context:')||key==='catalog:domains')||path.endsWith('/extension-resource')&&key==='catalog:resources'||path==='/api/websites'&&key==='catalog:domains')
+   await store.set({cache:Object.fromEntries(Object.entries(cache).filter(([key])=>keep(key)))})
+  })}
+  return result.data
+ }
+ return async(message:any):Promise<any>=>{
+  if(message.type==='STATE'){const data=await state();return {origin:data.connection?.origin||defaultOrigin,authenticated:Boolean(data.connection?.token),pendingCapture:data.pendingCapture||null,draft:data.draft||null}}
+  if(message.type==='LOGIN'){
+   const origin=serviceOrigin(message.origin)
+   if(!await browser.permissions.contains({origins:[origin+'/*']}))throw new Error('请先允许访问此服务地址')
+   const response=await fetcher(origin+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:message.username,password:message.password}),redirect:'error',signal:AbortSignal.timeout(20000)})
+   const result=await readApiResponse<{token:string}>(response,'/api/login');if(!response.ok||(result.status??0)>=400||!result.data?.token)throw new Error(result.message||'登录失败')
+   const token=result.data.token
+   generation++;await change(async previous=>{
+    const owner=previous.draftOwner,identity=origin+'|'+message.username
+    if(owner&&owner!==identity)await store.remove(['toolDrafts','draft','pendingCapture','ahrefsReceipts'])
+    await store.set({connection:{origin,token},draftOwner:identity})
+    await store.remove(['sites','cooldowns','cache'])
+   });return {origin}
+  }
+  if(message.type==='LOGOUT'){generation++;await change(async()=>{await store.remove(['connection','sites','cooldowns','draft','pendingCapture','cache','toolDrafts','draftOwner','ahrefsReceipts'])});return null}
+  if(message.type==='AHREFS_PREVIEW'||message.type==='AHREFS_SAVE'){
+   const local=await state(),connection=local.connection
+   if(!connection?.token)throw new Error('请先登录')
+   const items=message.items
+   if(!Array.isArray(items)||!items.length||items.length>100)throw new Error('每次处理 1–100 个域名')
+   const seen=new Set<number>()
+   for(const item of items){const error=validateAhrefsItem(item);if(error||seen.has(item.domain_id))throw new Error(error||'域名重复');seen.add(item.domain_id)}
+   const receipts={...local.ahrefsReceipts}
+   const receipt=(item:any)=>{const entry=receipts[item.domain_id];return entry?.domain===item.domain?entry:undefined}
+   const remember=async(rows:any[])=>change(async latest=>{
+    if(latest.connection?.token!==connection.token)throw new Error('登录会话已切换')
+    const values={...latest.ahrefsReceipts}
+    for(const row of rows)values[row.domain_id]={domain:row.domain,latest:row.latest,checked_at:Date.now()}
+    await store.set({ahrefsReceipts:values});Object.assign(receipts,values)
+   })
+   if(message.type==='AHREFS_PREVIEW'){
+    const needed=items.filter(item=>{const entry=receipt(item);return !entry||ahrefsDecision(entry.latest,item.metrics.organic_keywords).eligible&&Date.now()-entry.checked_at>=86400000})
+    if(needed.length)await remember(await api('/api/domain-seo?ids='+needed.map(item=>item.domain_id).join(',')))
+    return items.map(item=>({domain_id:item.domain_id,domain:item.domain,latest:receipt(item)?.latest||null,...ahrefsDecision(receipt(item)?.latest,item.metrics.organic_keywords)}))
+   }
+   const pending=items.filter(item=>ahrefsDecision(receipt(item)?.latest,item.metrics.organic_keywords).eligible)
+   const skipped=items.filter(item=>!pending.includes(item)).map(item=>({domain_id:item.domain_id,domain:item.domain,latest:receipt(item)?.latest,...ahrefsDecision(receipt(item)?.latest,item.metrics.organic_keywords)}))
+   if(!pending.length)return skipped
+   const rows=await api('/api/domain-seo','POST',{items:pending});await remember(rows);return [...skipped,...rows]
+  }
+  if(message.type==='CAPTURE_AHREFS'){
+   const [tab]=await browser.tabs.query({active:true,currentWindow:true});if(!tab?.id)throw new Error('未找到当前标签页')
+   const result=await browser.scripting.executeScript({target:{tabId:tab.id},func:readAhrefsPage})
+   const data=result[0]?.result;if(!data)throw new Error('页面未返回内容');if(data.error)throw new Error(data.error);return data
+  }
+  if(message.type==='CURRENT_PAGE'){
+   const [tab]=await browser.tabs.query({active:true,currentWindow:true});return {url:tab?.url||'',title:tab?.title||''}
+  }
+  if(message.type==='GSC_STATUS'){
+   if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error('请选择网站')
+   const local=await state(),{cooldowns={}}=local,saved=storedGscReceipt(local,message.id)
+   const cooldown=Date.parse(cooldowns[message.id]||'')
+   if(!message.force&&Date.now()<cooldown&&(!saved||Date.parse(saved)<cooldown-gscIntervalMs-1))return {gsc_saved_at:new Date(cooldown-gscIntervalMs-1).toISOString()}
+   if(!message.force&&saved!==undefined)return {gsc_saved_at:saved}
+   return readGscStatus(message.id,Boolean(message.force))
+  }
+  if(message.type==='CONTEXT'){
+   if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error('请选择网站')
+   return cached(`context:${message.id}`,15*60000,Boolean(message.force),()=>api(`/api/websites/${message.id}/extension-context`))
+  }
+  if(message.type==='CATALOG'){
+   if(!['domains','accounts','adsense','resources'].includes(message.kind))throw new Error('资料类型无效')
+   return cached(`catalog:${message.kind}`,86400000,Boolean(message.force),()=>api(`/api/extension-catalog?kind=${message.kind}`))
+  }
+  if(message.type==='PROMPTS'){
+   const q=String(message.q||'');if(q.length>1000||!Number.isSafeInteger(message.page)||message.page<1)throw new Error('搜索参数无效')
+   const query=new URLSearchParams({q,page:String(message.page),page_size:'20'});if(message.favorite)query.set('favorite','1')
+   return cached('prompts:'+query,15*60000,Boolean(message.force),()=>api('/api/prompts?'+query))
+  }
+  if(message.type==='PROMPT'){
+   if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error('提示词编号无效')
+   return cached(`prompt:${message.id}`,15*60000,Boolean(message.force),()=>api(`/api/prompts/${message.id}`))
+  }
+  if(message.type==='TOOL_DRAFT'){
+   if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income):[a-z0-9-]+|markdown:global)$/.test(message.key))throw new Error('草稿编号无效')
+   if(message.value===undefined){await storageQueue;const latest=await state(),value=latest.toolDrafts?.[message.key]??null;return message.withOwner?{value,owner:latest.draftOwner??null}:value}
+   await change(async({toolDrafts={},draftOwner})=>{
+    if(message.key==='markdown:global'&&Object.prototype.hasOwnProperty.call(message,'owner')&&message.owner!==(draftOwner??null))throw new Error('工作区已切换，请重新打开 Markdown')
+    if(message.value===null)delete toolDrafts[message.key];else toolDrafts[message.key]=message.value
+    await store.set({toolDrafts})
+   });return null
+  }
+  if(message.type==='DRAFT'){await change(async()=>{await store.set({draft:message.draft})});return null}
+  if(message.type==='CONSUME_CAPTURE'){await store.remove('pendingCapture');return null}
+  if(message.type==='SITES'){
+   const {sites,connection}=await state();if(!connection?.token)throw new Error('请先登录')
+   if(!message.force&&sites?.origin===connection.origin&&Date.now()-sites.saved_at<86400000)return sites.items
+   const version=generation,items=await api('/api/websites?view=extension');await change(async latest=>{if(latest.connection?.token!==connection.token||generation!==version)throw new Error('资料已变化，请重新读取');await store.set({sites:{origin:connection.origin,saved_at:Date.now(),items}})});return items
+  }
+  if(message.type==='API')return api(message.path,message.method,message.body)
+  if(message.type==='CAPTURE_GSC'||message.type==='CAPTURE_PAGE'||message.type==='CAPTURE_TEXT'||message.type==='CAPTURE_COUNTS'){
+   const [tab]=await browser.tabs.query({active:true,currentWindow:true});if(!tab?.id)throw new Error('未找到当前标签页')
+   try{
+    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_GSC'?{args:[message.daily?'daily':'pages']}:{}),func:message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
+    if(!result[0]?.result)throw new Error('页面未返回可识别内容');if(result[0].result.error)throw new Error(result[0].result.error);return result[0].result
+   }catch(error){throw new Error(error instanceof Error?error.message:'读取失败，请在目标网页再次点击扩展图标或使用右键收集')}
+  }
+  throw new Error('未知操作')
+ }
+}

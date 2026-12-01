@@ -12,8 +12,9 @@ export const onRequestGet: PagesFunction<Env> = async context => {
         const websiteId = params.get('website_id')
         if (websiteId && !/^[1-9]\d*$/.test(websiteId)) return json(null, 400, 'website_id 必须是正整数')
         if (websiteId && !await context.env.DB.prepare('SELECT id FROM websites WHERE id=?').bind(websiteId).first()) return json(null, 404, '网站不存在')
-        const rows = await context.env.DB.prepare(`SELECT d.*, w.name AS website_name, w.stage AS website_stage
+        const rows = await context.env.DB.prepare(`SELECT d.*, w.name AS website_name, w.stage AS website_stage, seo.saved_at AS seo_saved_at, seo.organic_keywords AS seo_keywords, json_extract(seo.metrics_json,'$.dr') AS seo_dr
             FROM domains d LEFT JOIN websites w ON w.id=d.website_id
+            LEFT JOIN domain_seo_snapshots seo ON seo.id=(SELECT id FROM domain_seo_snapshots WHERE domain_id=d.id AND domain=lower(rtrim(d.domain,'.')) ORDER BY saved_at DESC LIMIT 1)
             ${websiteId ? 'WHERE d.website_id=?' : ''}
             ORDER BY w.id IS NULL, w.id, d.is_primary DESC, d.domain`)
             .bind(...(websiteId ? [websiteId] : [])).all()

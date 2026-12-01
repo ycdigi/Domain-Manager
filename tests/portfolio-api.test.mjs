@@ -272,10 +272,11 @@ test('a task can use its own waiting period and equal comparison windows', async
 test('AI sync addresses a stable website and rejects review conclusions before due date', async () => {
   await call(sites.onRequestPost, context('/api/websites', { name: 'AI', domain: { domain: 'ai.test', registrar: 'r', registrar_date: '2026-01-01', expiry_date: '2027-01-01', service_type: '网站' } }, 'POST'), 201)
   await call(tasks.onRequestPost, context('/api/websites/1/tasks', { task_type: 'SEO', title: 'AI task' }, 'POST'), 201)
-  await call(taskEdit.onRequestPut, context('/api/websites/1/tasks/1', { status: '已完成', completed_at: '2026-11-01' }, 'PUT'))
-  const early = await sync.onRequestPost(context('/api/ai/sync', { website_id: 1, task_updates: [{ task_id: 2, review: { after: { period_start: '2026-11-01', period_end: '2026-11-28', clicks: 12 }, conclusion: '提升' } }] }, 'POST', true))
+  await call(taskEdit.onRequestPut, context('/api/websites/1/tasks/1', { status: '已完成', completed_at: shanghaiDateAfter(0) }, 'PUT'))
+  const review = { after: { period_start: shanghaiDateAfter(1), period_end: shanghaiDateAfter(28), clicks: 12 }, conclusion: '提升', basis: '等待完整的复查窗口' }
+  const early = await sync.onRequestPost(context('/api/ai/sync', { website_id: 1, task_updates: [{ task_id: 2, review }] }, 'POST', true))
   assert.equal(early.status, 409)
-  const partial = await sync.onRequestPost(context('/api/ai/sync', { website_id: 1, fields: { gsc_connected: '已开通' }, task_updates: [{ task_id: 2, review: { after: { period_start: '2026-11-01', period_end: '2026-11-28', clicks: 12 }, conclusion: '提升' } }] }, 'POST', true))
+  const partial = await sync.onRequestPost(context('/api/ai/sync', { website_id: 1, fields: { gsc_connected: '已开通' }, task_updates: [{ task_id: 2, review }] }, 'POST', true))
   assert.equal(partial.status, 200)
   assert.deepEqual(store.sql('SELECT gsc_connected, name FROM websites WHERE id=1;'), [{ gsc_connected: '已开通', name: 'AI' }])
   assert.equal(store.sql('SELECT review_conclusion FROM website_tasks WHERE id=2;')[0].review_conclusion, null)

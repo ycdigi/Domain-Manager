@@ -1,0 +1,153 @@
+<template>
+ <header class="panel-header"><div><strong>网站管理助手</strong></div><div class="header-actions"><IconButton icon="help" label="使用说明" :aria-expanded="helpOpen" aria-controls="panel-help" @click="helpOpen=!helpOpen" /><IconButton v-if="authenticated" icon="logout" label="退出" description="退出并清除本机草稿" @click="logout" :disabled="busy" /></div></header>
+ <aside v-if="helpOpen" id="panel-help" class="panel-help" aria-label="使用说明"><div class="section-heading"><strong>使用说明</strong><IconButton icon="close" label="收起说明" @click="helpOpen=false" /></div><p>草稿仅保存在本机；确认保存后才写入工作区。主动退出会清除本机草稿和缓存。</p><p>Markdown 不写入工作区。双击编辑器复制处理后的 Markdown，双击预览或 HTML 复制 HTML；原文保留到手动替换。Word 导出为 .doc，PDF 为页面图像。</p><p>刷新会主动读取最新资料；平时使用本机缓存，不后台巡站。</p></aside>
+ <main>
+  <p v-if="error" ref="errorSummary" role="alert" tabindex="-1" class="error">{{ error }}</p>
+  <form v-if="!authenticated" aria-label="连接网站管理系统" @submit.prevent="login">
+   <h1>连接你的工作区</h1><p class="hint">使用现有网站管理账号登录。密码只用于本次登录。</p>
+   <label for="origin">服务地址</label><input id="origin" v-model.trim="origin" type="url" name="origin" required autocapitalize="none" spellcheck="false" />
+   <label for="username">用户名</label><input id="username" v-model="username" name="username" required autocomplete="username" autocapitalize="none" />
+   <label for="password">密码</label><input id="password" v-model="password" name="password" type="password" required autocomplete="current-password" />
+   <button class="primary" type="submit" :disabled="busy"><ActionIcon name="connect" />{{ busy?'正在连接…':'登录并连接' }}</button>
+  </form>
+  <template v-else>
+   <nav aria-label="收集入口"><button v-for="entry in entries" :key="entry.key" :aria-pressed="ui.tab===entry.key" :disabled="busy" @click="changeTab(entry.key)">{{ entry.label }}</button></nav>
+   <aside v-if="pending" class="capture"><span>已收集：{{ pending.title || pending.url || '选中文本' }}</span><IconButton icon="download" label="载入收集内容" @click="loadCapture" :disabled="busy" /></aside>
+   <section v-if="['context','maintenance','income'].includes(ui.tab) || ui.tab==='gsc' || ui.tab==='quick' && !['website','ahrefs'].includes(ui.quick.kind)" class="site-picker"><label for="website">{{ ui.tab==='quick'&&ui.quick.kind==='domain'?'关联网站（可选）':'目标网站' }}</label><div class="inline"><select id="website" v-model="websiteId" :disabled="busy"><option value="">请选择网站</option><option v-for="site in sites" :key="site.id" :value="String(site.id)">{{ site.domains[0] || '无域名' }}</option></select><IconButton icon="refresh" label="刷新网站列表" @click="loadSites(true)" :disabled="busy" /></div><p v-if="!sites.length" class="hint">尚无网站，先用快捷录入新增；读取失败可点击刷新。</p></section>
+   <aside v-if="ui.tab!=='markdown'&&currentSiteId&&String(currentSiteId)!==websiteId" class="capture"><span>当前页面对应：{{ sites.find(site=>site.id===currentSiteId)?.domains[0] }}</span><IconButton icon="current" label="使用当前网站" @click="useCurrentSite" :disabled="busy" /></aside>
+   <SiteContext v-if="ui.tab==='context'" :key="websiteId" :website-id="Number(websiteId)||0" :origin="origin" @quick="openQuick" @gsc="ui.tab='gsc'" @busy="busy=$event" />
+   <section v-else-if="ui.tab==='gsc'" aria-label="GSC 采集">
+    <h1>GSC · 近 3 个月</h1><details class="collection-requirements"><summary>采集要求</summary><p class="hint">Web · 无筛选 · 点击降序。每站距上次成功保存超过 20 天才可更新。先读取网页 Top 10，再切换日期表读取每日明细。</p></details>
+    <p v-if="gscLoading" class="hint" role="status">正在检查本站更新时间…</p><p v-if="gscStatusError" class="error" role="alert">{{ gscStatusError }} <IconButton icon="refresh" label="重试检查" @click="loadGscStatus(true)" :disabled="busy" /></p><p v-if="nextUpdate" class="gsc-availability">{{ eligible?'可更新':'下次可更新：'+formatTime(nextUpdate) }}</p>
+    <button type="button" :class="{primary:!ui.gsc}" @click="captureGsc" :disabled="busy || !eligible"><ActionIcon name="read" />读取当前 GSC 页面</button>
+    <details class="manual"><summary>识别失败？粘贴补齐</summary><label for="gsc-raw">网页榜单（URL、展示、点击）</label><textarea id="gsc-raw" v-model="ui.manual.raw" rows="5" placeholder="URL 展示 点击" />
+     <label for="gsc-daily">整站每日表格（日期、点击、展示、CTR、平均排名）</label><textarea id="gsc-daily" v-model="ui.manual.daily" rows="5" placeholder="日期&#9;点击&#9;展示&#9;CTR&#9;平均排名" />
+     <label for="gsc-property">GSC 资源</label><input id="gsc-property" v-model.trim="ui.manual.property" placeholder="https://example.com/ 或 sc-domain:example.com" />
+     <div class="two"><div><label for="period-start">统计开始日期</label><input id="period-start" v-model="ui.manual.period_start" type="date" /></div><div><label for="period-end">统计结束日期</label><input id="period-end" v-model="ui.manual.period_end" type="date" /></div></div>
+     <div class="two"><div v-for="metric in summaryFields" :key="metric.key"><label :for="'manual-'+metric.key">{{ metric.label }}</label><input :id="'manual-'+metric.key" v-model="ui.manual[metric.key]" inputmode="decimal" /></div></div>
+     <label class="check"><input v-model="ui.manual.confirmed" type="checkbox" />确认来源为近 3 个月、Web、无筛选、完整 Top 10（点击降序）及每日表格</label><button @click="recognizeGsc" :disabled="busy"><ActionIcon name="preview" />识别并预览</button>
+    </details>
+    <div v-if="ui.gsc" class="preview">
+     <h2>检查后保存</h2><p class="hint">{{ ui.gsc.gsc.property }}<br>{{ ui.gsc.gsc.period_start }} 至 {{ ui.gsc.gsc.period_end }}</p>
+     <dl class="summary-grid"><div v-for="metric in summaryFields" :key="metric.key"><dt>{{ metric.label }}</dt><dd>{{ ui.gsc.gsc.summary[metric.key] ?? '—' }}{{ metric.key==='ctr'&&ui.gsc.gsc.summary.ctr!=null?'%':'' }}</dd></div></dl>
+     <div class="scroll" tabindex="0" role="region" aria-label="GSC 网页预览"><table><thead><tr><th>URL</th><th>展示</th><th>点击</th></tr></thead><tbody><tr v-for="(row,index) in ui.gsc.pages" :key="index"><td class="url" :title="row.url">{{ row.url }}</td><td>{{ row.impressions ?? '—' }}</td><td>{{ row.clicks ?? '—' }}</td></tr></tbody></table></div>
+     <p class="hint">{{ ui.gsc.gsc.daily?.length ? `每日数据：${ui.gsc.gsc.daily.length} 天` : '还需每日数据：在 GSC 切换到「日期 / Dates」标签，每页选择 100 行，再点击下方按钮。' }}</p><button @click="captureDaily" :disabled="busy||!eligible"><ActionIcon name="read" />读取每日明细</button>
+     <details v-if="ui.gsc.gsc.daily?.length"><summary>检查每日数据</summary><div class="scroll"><table><thead><tr><th>日期</th><th>点击</th><th>展示</th><th>CTR</th><th>排名</th></tr></thead><tbody><tr v-for="day in ui.gsc.gsc.daily" :key="day.date"><td>{{ day.date }}</td><td>{{ day.clicks }}</td><td>{{ day.impressions }}</td><td>{{ day.ctr ?? '—' }}</td><td>{{ day.position ?? '—' }}</td></tr></tbody></table></div></details>
+     <button class="primary" :disabled="busy||!eligible||!ui.gsc.gsc.daily?.length" @click="saveGsc"><ActionIcon name="save" />{{ busy?'正在保存…':'确认保存 GSC 记录' }}</button>
+    </div><InlineNotice v-model="notice" />
+   </section>
+   <form v-else-if="ui.tab==='quick'" aria-label="快捷录入" @submit.prevent="saveQuick"><fieldset :disabled="busy">
+    <div class="section-heading"><h1>快捷录入</h1><IconButton v-if="ui.quick.kind!=='ahrefs'" icon="read" label="带入当前网页资料" @click="capturePage" :disabled="busy" /></div><label for="quick-kind">录入内容</label><select id="quick-kind" v-model="ui.quick.kind" :disabled="busy"><option value="metrics">网站指标</option><option value="ahrefs">Ahrefs 指标</option><option value="website">新增网站</option><option value="domain">新增域名</option><option value="work">工作登记</option><option value="task">网站任务</option><option value="note">运营想法</option></select>
+    <AhrefsCollector v-if="ui.quick.kind==='ahrefs'" @busy="busy=$event" /><template v-else>
+    <template v-if="ui.quick.kind==='metrics'"><p class="hint">留空项不改动</p><details><summary>识别内容数量</summary><label for="counts-raw">明确的统计字段</label><textarea id="counts-raw" v-model="countsRaw" rows="3" @input="countsPreview=null" /><div class="button-row"><button type="button" @click="previewCounts" :disabled="busy"><ActionIcon name="search" />识别统计文字</button><IconButton icon="read" label="读取 WordPress 已发布数" :disabled="busy" @click="captureCounts">WP</IconButton></div><div v-if="countsPreview"><p class="hint">{{ countsSource }}</p><pre>{{ countsPreview }}</pre><button type="button" @click="applyCounts"><ActionIcon name="download" />检查后带入数量</button></div></details><div class="two"><div v-for="field in countFields" :key="field.key"><label :for="field.key">{{ field.label }}</label><input :id="field.key" v-model="ui.quick[field.key]" type="number" min="0" step="1" /></div></div><label for="metric-date">统计日期</label><input id="metric-date" v-model="ui.quick.date" type="date" required /></template>
+    <template v-else-if="['website','domain'].includes(ui.quick.kind)"><template v-if="ui.quick.kind==='website'"><label for="site-name">网站名称</label><input id="site-name" v-model.trim="ui.quick.name" required maxlength="200" /></template><label for="domain">域名</label><input id="domain" v-model.trim="ui.quick.domain" required placeholder="example.com" autocapitalize="none" spellcheck="false" /><label for="registrar">注册商</label><input id="registrar" v-model.trim="ui.quick.registrar" required /><div class="two"><div><label for="registered">注册日期</label><input id="registered" v-model="ui.quick.registrar_date" type="date" required /></div><div><label for="expires">到期日期</label><input id="expires" v-model="ui.quick.expiry_date" type="date" required /></div></div><p class="hint">注册与到期日期须人工确认，不根据网页推算。</p></template>
+    <template v-else-if="ui.quick.kind==='work'"><label for="work-kind">工作类型</label><select id="work-kind" v-model="ui.quick.work_kind"><option v-for="kind in workKinds" :key="kind">{{ kind }}</option></select></template>
+    <template v-else><template v-if="ui.quick.kind==='task'"><label for="task-type">任务分类</label><select id="task-type" v-model="ui.quick.task_type"><option v-for="kind in ['SEO','内容','技术','其他']" :key="kind">{{ kind }}</option></select><label for="task-title">任务标题</label><input id="task-title" v-model="ui.quick.title" required maxlength="200" /></template><label for="quick-content">{{ ui.quick.kind==='task'?'任务描述':'想法内容' }}</label><textarea id="quick-content" v-model="ui.quick.content" rows="5" :required="ui.quick.kind==='note'" maxlength="5000" /></template>
+    <button class="primary" type="submit" :disabled="busy"><ActionIcon name="save" />{{ busy?'正在保存…':ui.quick.kind==='metrics'?'保存指标':'保存' }}</button><InlineNotice v-model="notice" /></template></fieldset>
+   </form>
+   <Maintenance v-else-if="ui.tab==='maintenance'" :key="websiteId" :website-id="Number(websiteId)||0" @busy="busy=$event" />
+   <Income v-else-if="ui.tab==='income'" :key="websiteId" :website-id="Number(websiteId)||0" @busy="busy=$event" />
+   <Renewal v-else-if="ui.tab==='renewal'" :key="websiteId" :website-id="Number(websiteId)||0" @busy="busy=$event" />
+   <MarkdownTool v-else-if="ui.tab==='markdown'" ref="markdownTool" @busy="busy=$event" />
+   <section v-else><PromptLibrary />
+   <details class="prompt-collection" :open="promptOpen" @toggle="promptOpen=($event.target as HTMLDetailsElement).open"><summary><ActionIcon :name="promptOpen?'minus':'plus'" />添加提示词</summary><form aria-label="快捷添加提示词" @submit.prevent="savePrompt">
+    <label for="prompt-raw">粘贴原始内容</label><textarea id="prompt-raw" v-model="ui.promptPaste" rows="5" placeholder="【提示词标题】运营.检查页面&#10;这里是提示词正文" /><button type="button" @click="recognizePrompt" :disabled="busy"><ActionIcon name="search" />识别</button>
+    <template v-if="ui.prompt"><label for="prompt-category">分类（可留空）</label><input id="prompt-category" v-model="ui.prompt.category_name" maxlength="50" /><label for="prompt-title">标题</label><input id="prompt-title" v-model="ui.prompt.title" maxlength="200" required /><label for="prompt-body">正文（原样保存）</label><textarea id="prompt-body" v-model="ui.prompt.content" rows="6" required maxlength="100000" /><button class="primary" type="submit" :disabled="busy"><ActionIcon name="plus" />{{ busy?'正在保存…':'添加提示词' }}</button></template>
+    <button v-if="duplicateId" type="button" @click="showDuplicate" :disabled="busy"><ActionIcon name="preview" />查看已有条目</button><details v-if="duplicate" open><summary>{{ duplicate.title }}</summary><pre>{{ duplicate.content }}</pre></details>
+   <InlineNotice v-model="notice" /></form></details></section>
+  </template>
+ </main>
+</template>
+<script setup lang="ts">
+import ActionIcon from './components/ActionIcon.vue'
+import AhrefsCollector from './AhrefsCollector.vue'
+import IconButton from './components/IconButton.vue'
+import InlineNotice from './components/InlineNotice.vue'
+import Maintenance from './Maintenance.vue'
+import Income from './Income.vue'
+import Renewal from './Renewal.vue'
+import PromptLibrary from './PromptLibrary.vue'
+import SiteContext from './SiteContext.vue'
+import { rpc } from './rpc'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { parsePromptPaste, validatePromptFields, type PromptFields } from '../../shared/prompts'
+import { workKinds } from '../../shared/website-management'
+import { recognizeTopPages, validateTopPageSnapshot, type TopPageSnapshot } from '../../shared/top-pages'
+import { gscCanUpdate, gscNextUpdate, gscIntervalMs, recognizeGscDays, validateGsc } from '../../shared/gsc'
+import { todayShanghaiDate } from '../../functions/utils/domain-validation'
+import { recognizeCounts } from './recognize'
+import { defaultOrigin, emptyQuickForm, matchWebsite, quickRequest, switchQuickWebsite, switchQuickKind, serviceOrigin, type SiteOption } from './model'
+const MarkdownTool=defineAsyncComponent(()=>import('./MarkdownTool.vue'))
+const markdownTool=ref<{flushDraft:()=>Promise<void>;discardDraft:()=>void}>()
+const changeTab=(tab:string)=>run(async()=>{await markdownTool.value?.flushDraft();ui.tab=tab})
+declare const chrome:any
+const origin=ref(defaultOrigin),username=ref(''),password=ref(''),authenticated=ref(false),busy=ref(false),error=ref(''),notice=ref(''),sites=ref<SiteOption[]>([]),pending=ref<any>(null),errorSummary=ref<HTMLElement>()
+const helpOpen=ref(false),promptOpen=ref(false)
+const entries=[{key:'context',label:'当前网站'},{key:'gsc',label:'GSC 采集'},{key:'quick',label:'快捷录入'},{key:'prompts',label:'提示词'},{key:'renewal',label:'域名续费'},{key:'maintenance',label:'维护地址'},{key:'income',label:'月收入'},{key:'markdown',label:'Markdown'}]
+const blank=()=>({tab:'context',websiteId:'',quick:emptyQuickForm(todayShanghaiDate()),quickDrafts:{} as Record<string,ReturnType<typeof emptyQuickForm>>,promptPaste:'',prompt:null as PromptFields|null,gsc:null as (TopPageSnapshot&{gsc:NonNullable<TopPageSnapshot['gsc']>})|null,manual:{raw:'',daily:'',property:'',period_start:'',period_end:'',clicks:'',impressions:'',ctr:'',position:'',confirmed:false}})
+const ui=reactive(blank()),websiteId=computed({get:()=>ui.websiteId,set:(v:string)=>{switchQuickWebsite(ui,v,todayShanghaiDate());ui.websiteId=v}})
+let switchingKind=false
+watch(()=>ui.quick.kind,(kind,previous)=>{if(!switchingKind&&kind!==previous){switchingKind=true;switchQuickKind(ui,previous,todayShanghaiDate());switchingKind=false}},{flush:'sync'})
+const currentPage=ref({url:'',title:''})
+const currentSiteId=computed(()=>{try{const url=new URL(currentPage.value.url);return matchWebsite(sites.value,url.origin==='https://search.google.com'?url.searchParams.get('resource_id')||url.href:url.href)}catch{return null}})
+const readCurrent=async()=>{try{currentPage.value=await rpc({type:'CURRENT_PAGE'});if(!websiteId.value&&currentSiteId.value)websiteId.value=String(currentSiteId.value)}catch{/* Current page metadata may be unavailable on protected browser tabs. */}}
+const useCurrentSite=()=>{if(currentSiteId.value){websiteId.value=String(currentSiteId.value);ui.tab='context'}}
+const openQuick=(kind:string)=>{ui.quick.kind=kind as typeof ui.quick.kind;ui.tab='quick'}
+const tabChanged=()=>{void readCurrent()}
+const tabUpdated=(_id:number,change:any,tab:any)=>{if(tab.active&&(change.url||change.status==='complete'))void readCurrent()}
+const selectedSite=computed(()=>sites.value.find(site=>site.id===Number(websiteId.value)))
+const gscStatus=ref<{id:number;saved_at:string|null}|null>(null),gscLoading=ref(false),gscStatusError=ref('')
+const statusKnown=computed(()=>!websiteId.value||gscStatus.value?.id===Number(websiteId.value))
+const nextUpdate=computed(()=>statusKnown.value?gscNextUpdate(gscStatus.value?.saved_at):null),eligible=computed(()=>!gscLoading.value&&statusKnown.value&&gscCanUpdate(gscStatus.value?.saved_at))
+let gscReadVersion=0
+const loadGscStatus=async(force=false)=>{
+ const version=++gscReadVersion,id=Number(websiteId.value);gscStatusError.value='';gscLoading.value=false
+ if(!id){gscStatus.value=null;return}
+ if(ui.tab!=='gsc')return
+ gscLoading.value=true
+ try{const data=await rpc({type:'GSC_STATUS',id,force});if(version===gscReadVersion)gscStatus.value={id,saved_at:data.gsc_saved_at}}
+ catch(e){if(version===gscReadVersion){gscStatus.value=null;gscStatusError.value=e instanceof Error?e.message:'更新时间读取失败'}}
+ finally{if(version===gscReadVersion)gscLoading.value=false}
+}
+watch(()=>[ui.tab,websiteId.value],()=>{void loadGscStatus()})
+const summaryFields=[{key:'clicks',label:'整站点击'},{key:'impressions',label:'整站展示'},{key:'ctr',label:'整站 CTR (%)'},{key:'position',label:'平均排名'}] as const
+const countsRaw=ref(''),countsPreview=ref<Record<string,number>|null>(null),countsSource=ref('')
+watch(()=>[ui.websiteId,ui.quick.kind],()=>{countsRaw.value='';countsPreview.value=null;countsSource.value=''},{flush:'sync'})
+const previewCounts=()=>run(()=>{const values=recognizeCounts(countsRaw.value);if(!Object.keys(values).length)throw new Error('未找到明确的公开页面总量、文章数量或计算器数量');countsPreview.value=values;countsSource.value='粘贴的明确统计字段'})
+const captureCounts=()=>run(async()=>{const result=await rpc({type:'CAPTURE_COUNTS'});countsPreview.value=result.values;countsSource.value=result.source+' · '+result.url})
+const applyCounts=()=>{if(countsPreview.value)for(const [key,value] of Object.entries(countsPreview.value))(ui.quick as any)[key]=String(value);countsPreview.value=null}
+const countFields=[{key:'page_count',label:'页面总量'},{key:'calculator_count',label:'计算器数量'},{key:'article_count',label:'文章数量'},{key:'daily_clicks',label:'日点击'}] as const
+const duplicateId=ref<number|null>(null),duplicate=ref<any>(null)
+const formatTime=(value:string)=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'medium',timeStyle:'short'}).format(new Date(value))
+const run=async(action:()=>Promise<void>|void)=>{if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await action()}catch(e){error.value=e instanceof Error?e.message:'操作失败';await nextTick();errorSummary.value?.focus()}finally{busy.value=false}}
+const restoreDraft=(draft:any)=>{switchingKind=true;Object.assign(ui,blank(),draft||{},{manual:{...blank().manual,...draft?.manual}});switchingKind=false}
+const login=()=>run(async()=>{const service=serviceOrigin(origin.value);if(!await chrome.permissions.contains({origins:[service+'/*']})&&!await chrome.permissions.request({origins:[service+'/*']}))throw new Error('未允许访问服务地址');await rpc({type:'LOGIN',origin:service,username:username.value,password:password.value});password.value='';const state=await rpc({type:'STATE'});ready=false;restoreDraft(state.draft);ready=true;authenticated.value=true;await fetchSites(false);await readCurrent()})
+const logout=()=>run(async()=>{markdownTool.value?.discardDraft();await rpc({type:'LOGOUT'});authenticated.value=false;sites.value=[];pending.value=null;Object.assign(ui,blank());password.value=''})
+const fetchSites=async(force:boolean)=>{sites.value=(await rpc({type:'SITES',force})).sort((a:SiteOption,b:SiteOption)=>(a.domains[0]||'').localeCompare(b.domains[0]||''))}
+const loadSites=(force:boolean)=>run(()=>fetchSites(force))
+const applyPage=(page:any)=>{if(!/^https?:/.test(page.url))throw new Error('当前页面不支持收集');const id=matchWebsite(sites.value,page.url);if(id)websiteId.value=String(id);ui.quick.name=page.title||'';ui.quick.domain=new URL(page.url).hostname;if(page.text)ui.quick.content=page.text+'\n\n来源：'+page.url;else if(!ui.quick.content)ui.quick.content=page.url}
+const capturePage=()=>run(async()=>{applyPage(await rpc({type:'CAPTURE_PAGE'}));notice.value='已带入网页资料，请检查后保存'})
+const loadCapture=()=>run(async()=>{await markdownTool.value?.flushDraft();if((ui.promptPaste||['name','title','content','domain','registrar','registrar_date','expiry_date','page_count','calculator_count','article_count','daily_clicks'].some(key=>(ui.quick as any)[key]!==''))&&!confirm('载入新收集的内容会替换当前相关草稿，是否继续？'))return;const capture=pending.value;if(capture.mode==='prompts'){ui.tab='prompts';ui.promptPaste=capture.text;ui.prompt=null}else{ui.tab='quick';if(capture.mode==='task'||capture.mode==='note')ui.quick.kind=capture.mode;else if(!matchWebsite(sites.value,capture.url))ui.quick.kind='website';applyPage(capture);if(capture.mode==='task'||capture.mode==='note')ui.quick.title=(capture.title||'页面发现').slice(0,200)}await rpc({type:'CONSUME_CAPTURE'});pending.value=null})
+const captureGsc=()=>run(async()=>{if(!eligible.value)throw new Error('距上次 GSC 更新须超过 20 天');const result=await rpc({type:'CAPTURE_GSC'});const id=matchWebsite(sites.value,result.gsc.property);websiteId.value=id?String(id):'';ui.gsc={...result,recorded_date:todayShanghaiDate()};const validation=validateTopPageSnapshot(ui.gsc);if(validation)throw new Error(validation);notice.value='Top 10 已读取，请继续读取每日明细'})
+const captureDaily=()=>run(async()=>{
+ if(!eligible.value)throw new Error('距上次 GSC 更新须超过 20 天')
+ if(!ui.gsc)throw new Error('请先读取网页 Top 10')
+ const result=await rpc({type:'CAPTURE_GSC',daily:true}),current=ui.gsc.gsc
+ if(result.gsc.property!==current.property||result.gsc.period_start!==current.period_start||result.gsc.period_end!==current.period_end||result.gsc.summary.clicks!==current.summary.clicks||result.gsc.summary.impressions!==current.summary.impressions)throw new Error('每日表与 Top 10 的资源、日期或整站汇总不同，请使用同一份报告重新读取')
+ const merged={...current,daily:result.daily},validation=validateGsc(merged,true);if(validation)throw new Error(validation)
+ ui.gsc.gsc=merged;notice.value='每日数据已读取，检查后可一次保存'
+})
+const recognizeGsc=()=>run(()=>{if(!ui.manual.confirmed)throw new Error('请先确认 GSC 统计口径与榜单完整性');const number=(value:string)=>value.trim()===''?null:Number(value.replace(/,/g,''));const m=ui.manual;const body={recorded_date:todayShanghaiDate(),pages:recognizeTopPages(m.raw),gsc:{property:m.property,period_start:m.period_start,period_end:m.period_end,preset:'3_months' as const,search_type:'web' as const,filters:[] as never[],sort:'clicks_desc' as const,daily:recognizeGscDays(m.daily),summary:{clicks:number(m.clicks) as number,impressions:number(m.impressions) as number,ctr:number(m.ctr),position:number(m.position)}}};const validation=validateTopPageSnapshot(body);if(validation)throw new Error(validation);ui.gsc=body;const id=matchWebsite(sites.value,m.property);websiteId.value=id?String(id):''})
+const saveGsc=()=>run(async()=>{if(!websiteId.value||!ui.gsc)throw new Error('请先选择网站并识别数据');if(!eligible.value)throw new Error('距上次 GSC 更新须超过 20 天');const validation=validateGsc(ui.gsc.gsc,true);if(validation)throw new Error(validation);try{const saved=await rpc({type:'API',path:`/api/websites/${websiteId.value}/top-pages`,method:'POST',body:ui.gsc});if(selectedSite.value)selectedSite.value.gsc_saved_at=saved.gsc_saved_at;gscStatus.value={id:Number(websiteId.value),saved_at:saved.gsc_saved_at};ui.gsc=null;notice.value='GSC 已保存，超过 20 天后可再次更新'}catch(e){const next=(e as any).data?.next_update_at;if(next&&selectedSite.value){selectedSite.value.gsc_saved_at=new Date(Date.parse(next)-gscIntervalMs-1).toISOString();gscStatus.value={id:Number(websiteId.value),saved_at:selectedSite.value.gsc_saved_at!}}throw e}})
+const saveQuick=()=>run(async()=>{const request=quickRequest(ui.quick);await rpc({type:'API',...request});notice.value='已保存到工作区';ui.quick=emptyQuickForm(todayShanghaiDate());ui.quick.website_id=websiteId.value;await fetchSites(false)})
+const recognizePrompt=()=>run(()=>{ui.prompt=parsePromptPaste(ui.promptPaste);duplicateId.value=null;duplicate.value=null})
+watch(()=>ui.promptPaste,()=>{ui.prompt=null;duplicateId.value=null;duplicate.value=null})
+watch(()=>[ui.tab,ui.promptPaste,ui.prompt],()=>{if(ui.tab==='prompts'&&(ui.promptPaste||ui.prompt))promptOpen.value=true},{immediate:true})
+const savePrompt=()=>run(async()=>{if(!ui.prompt)throw new Error('请先识别提示词');const fields=validatePromptFields(ui.prompt);try{await rpc({type:'API',path:'/api/prompts',method:'POST',body:fields});ui.promptPaste='';ui.prompt=null;notice.value='提示词已添加'}catch(e){duplicateId.value=(e as any).data?.existing_id||null;throw e}})
+const showDuplicate=()=>run(async()=>{duplicate.value=await rpc({type:'API',path:`/api/prompts/${duplicateId.value}`,method:'GET'})})
+let ready=false
+watch(ui,()=>{if(ready&&authenticated.value)void rpc({type:'DRAFT',draft:JSON.parse(JSON.stringify(ui))}).catch(()=>{})},{deep:true,flush:'sync'})
+const storageChanged=(changes:any,area:string)=>{if(area!=='local')return;if(changes.pendingCapture)pending.value=changes.pendingCapture.newValue||null;if(changes.connection&&!changes.connection.newValue)authenticated.value=false}
+onMounted(()=>run(async()=>{const state=await rpc({type:'STATE'});origin.value=state.origin;authenticated.value=state.authenticated;pending.value=state.pendingCapture;if(state.draft)restoreDraft(state.draft);if(authenticated.value){await fetchSites(false);await readCurrent()}ready=true;chrome.tabs.onActivated?.addListener(tabChanged);chrome.tabs.onUpdated?.addListener(tabUpdated);chrome.storage.onChanged.addListener(storageChanged)}))
+onUnmounted(()=>{chrome.storage.onChanged.removeListener(storageChanged);chrome.tabs.onActivated?.removeListener(tabChanged);chrome.tabs.onUpdated?.removeListener(tabUpdated)})
+</script>

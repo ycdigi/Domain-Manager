@@ -1,0 +1,115 @@
+"""Real unpacked MV3: local drafts, worker isolation, imports, permissions and downloads."""
+import json,tempfile,pathlib,shutil,threading,subprocess,re,io
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from playwright.sync_api import sync_playwright,expect
+from PIL import Image,ImageStat,ImageDraw
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+requests=[]
+class Handler(BaseHTTPRequestHandler):
+ def log_message(self,*args):pass
+ def do_GET(self):self.respond()
+ def do_POST(self):self.respond()
+ def respond(self):
+  requests.append((self.command,self.path))
+  if self.path=='/api/login':data={'token':'fixture'}
+  elif self.path=='/api/websites?view=extension':data=[{'id':1,'domains':['example.test']}]
+  elif self.path.startswith('/api/websites/1/extension-context'):data={'website':{'id':1,'name':'Example'},'domains':[],'tasks':[]}
+  else:raise AssertionError(self.path)
+  self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'status':200,'data':data}).encode())
+http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_address[1])
+with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_playwright() as p:
+ unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
+ assert manifest['version']=='0.4.0' and 'clipboardWrite' in manifest['optional_permissions'] and 'clipboardWrite' not in manifest['permissions']
+ context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000},accept_downloads=True)
+ worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
+ base='chrome-extension://'+worker.url.split('/')[2];panel=context.new_page();errors=[];assets=[]
+ panel.on('pageerror',lambda error:errors.append(str(error)));panel.on('request',lambda request:assets.append(request.url))
+ panel.goto(base+'/sidepanel.html');panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect(panel.get_by_role('button',name='Markdown',exact=True)).to_be_enabled()
+ assert not any('MarkdownTool.js' in url or '/pdf.js' in url for url in assets)
+ panel.get_by_role('button',name='Markdown',exact=True).click();tool=panel.get_by_role('region',name='Markdown 工具');source=tool.get_by_label('原始 Markdown',exact=False)
+ expect(source).to_be_enabled();expect(panel.get_by_label('目标网站')).to_have_count(0)
+ before=list(requests);assert not panel.evaluate("chrome.permissions.contains({permissions:['clipboardWrite']})")
+ expect(tool.get_by_label('粘贴／导入')).not_to_be_checked()
+ text='### H2: 中文测试\n正文 [22]\n\n| 名称 | 点击 |\n| 示例 | 12 |\n\n```md\n### H2: code\n[22]\n```'
+ source.fill(text);expect(tool.get_by_role('button',name='复制 HTML',exact=True)).to_be_enabled();tool.get_by_role('button',name='整理标题').click();expect(source).to_have_value(text.replace('### H2: 中文测试','## 中文测试'))
+ tool.get_by_role('button',name='预览',exact=True).click();expect(tool.locator('.md-document h2')).to_have_text('中文测试');expect(tool.locator('.md-document table')).to_be_visible();expect(tool.locator('.md-document pre')).to_contain_text('[22]')
+ tool.get_by_role('button',name='复制 HTML',exact=True).click();expect(tool.get_by_role('status').last).to_contain_text('HTML 已复制')
+ tool.get_by_role('button',name='HTML',exact=True).click()
+ assert '<table>' in tool.get_by_label('处理后的 HTML').input_value()
+ tool.get_by_role('button',name='编辑',exact=True).click()
+ assert '正文 [22]' in source.input_value()
+ # Navigation flushes before unmount even with no debounce wait, and raw input survives reopen.
+ source.fill('# 待保存\n原文 [22]');panel.get_by_role('button',name='快捷录入',exact=True).click();panel.get_by_role('button',name='Markdown',exact=True).click();expect(source).to_have_value('# 待保存\n原文 [22]')
+ panel.reload();expect(source).to_have_value('# 待保存\n原文 [22]');expect(tool.get_by_role('button',name='复制 Markdown',exact=True)).to_be_enabled()
+ # Denied permission stays manual; the permission boundary is controlled for both outcomes.
+ tool.locator('.md-options>summary').click()
+ panel.evaluate("()=>{window.realRequest=chrome.permissions.request;chrome.permissions.request=async()=>false}")
+ tool.get_by_role('checkbox',name='粘贴／导入').click();expect(tool.get_by_role('checkbox',name='粘贴／导入')).not_to_be_checked();expect(tool.get_by_role('alert')).to_contain_text('未允许')
+ panel.evaluate("()=>{chrome.permissions.request=async()=>true;window.realContains=chrome.permissions.contains;chrome.permissions.contains=async()=>true;window.copies=[];navigator.clipboard.writeText=async text=>{window.copies.push(text)}}")
+ tool.get_by_role('checkbox',name='粘贴／导入').check();expect(tool.get_by_role('checkbox',name='粘贴／导入')).to_be_checked()
+ source.fill('ordinary typing '*30);expect(tool.get_by_role('button',name='复制 HTML',exact=True)).to_be_enabled();assert panel.evaluate('window.copies.length')==0
+ long_text='# 自动复制\n'+'正文 '*120
+ source.evaluate('(el,text)=>{el.select();const data=new DataTransfer();data.setData("text/plain",text);el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}))}',long_text)
+ expect(tool.get_by_role('status').last).to_contain_text('HTML 已复制');assert '<h1>自动复制</h1>' in panel.evaluate('window.copies[0]')
+ # A revoked auto permission must not disable explicit manual copy.
+ panel.evaluate("()=>{chrome.permissions.contains=async()=>false}")
+ tool.get_by_role('button',name='复制 HTML',exact=True).click();expect(tool.get_by_role('status').last).to_contain_text('HTML 已复制')
+ # File import keeps default manual copy available; Word does not load PDF machinery.
+ tool.get_by_role('checkbox',name='粘贴／导入').uncheck();source.fill('');tool.locator('input[type=file]').set_input_files({'name':'sample.markdown','mimeType':'text/markdown','buffer':'# 导入测试\n\n正文 [22]'.encode()});expect(source).to_have_value('# 导入测试\n\n正文 [22]');expect(tool.get_by_role('button',name='Word',exact=True)).to_be_enabled()
+ with panel.expect_download() as info:tool.get_by_role('button',name='Word',exact=True).click()
+ download=info.value;doc=pathlib.Path(tmp)/download.suggested_filename;download.save_as(doc);assert doc.suffix=='.doc';value=doc.read_text();assert '导入测试' in value and '[22]' not in value and 'xmlns:w=' in value
+ assert not any('/pdf.js' in url for url in assets)
+ # Add/edit/reorder/delete/restore rules via the actual UI.
+ tool.get_by_role('button',name='规则',exact=True).click();tool.get_by_role('button',name='添加规则',exact=True).click();rule=tool.locator('.md-rules details').last;rule.get_by_label('规则名称',exact=True).fill('自定义');rule.get_by_label('正则表达式',exact=True).fill('正文');rule.get_by_label('替换为（可留空）',exact=True).fill('替换完成');rule.get_by_role('button',name='上移',exact=True).click()
+ custom=tool.locator('details').filter(has=panel.locator('summary',has_text='自定义'));custom.locator('summary').click() if custom.get_attribute('open') is None else None
+ custom.get_by_label('正则表达式',exact=True).fill('[');expect(tool.get_by_role('alert').last).to_contain_text('表达式或修饰符无效');custom.get_by_label('正则表达式',exact=True).fill('正文')
+ tool.get_by_role('button',name='HTML',exact=True).click();expect(tool.get_by_label('处理后的 HTML')).to_have_value(re.compile('替换完成'))
+ tool.get_by_role('button',name='规则',exact=True).click();custom.get_by_role('button',name='删除规则',exact=True).click();assert tool.locator('summary',has_text='自定义').count()==0
+ panel.reload();expect(tool.get_by_role('button',name='添加规则',exact=True)).to_be_visible();assert tool.locator('summary',has_text='自定义').count()==0
+ panel.once('dialog',lambda dialog:dialog.accept());tool.get_by_role('button',name='恢复默认规则',exact=True).click()
+ # Actual Worker termination: catastrophic regex never blocks UI or permits stale output.
+ tool.get_by_role('button',name='添加规则',exact=True).click();rule=tool.locator('.md-rules details').last;rule.get_by_label('规则名称',exact=True).fill('耗时规则');rule.get_by_label('正则表达式',exact=True).fill('(a+)+$')
+ tool.get_by_role('button',name='编辑',exact=True).click();source.fill('a'*100+'!');expect(tool.get_by_role('alert').last).to_contain_text('超过 2 秒',timeout=8000);expect(tool.get_by_role('button',name='复制 HTML',exact=True)).to_be_disabled()
+ tool.get_by_role('button',name='规则',exact=True).click();slow=tool.locator('.md-rules details').last;slow.locator('summary').click() if slow.get_attribute('open') is None else None;slow.get_by_label('启用本规则').uncheck();expect(tool.get_by_role('button',name='复制 HTML',exact=True)).to_be_enabled()
+ tool.get_by_role('button',name='编辑',exact=True).click();source.fill('# 最新内容');source.fill('# 最终版本');tool.get_by_role('button',name='预览',exact=True).click();expect(tool.locator('.md-document h1')).to_have_text('最终版本')
+ # A storage write failure preserves source and blocks leaving the tool until saved.
+ tool.get_by_role('button',name='编辑',exact=True).click();panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='TOOL_DRAFT'&&message.value?Promise.reject(new Error('fixture storage full')):window.realSend(message)}")
+ source.fill('保存失败也不能丢失');panel.get_by_role('button',name='快捷录入',exact=True).click();expect(source).to_have_value('保存失败也不能丢失');expect(tool.get_by_role('alert').last).to_contain_text('保存失败')
+ panel.evaluate('()=>{chrome.runtime.sendMessage=window.realSend}');panel.get_by_role('button',name='快捷录入',exact=True).click();panel.get_by_role('button',name='Markdown',exact=True).click();expect(source).to_have_value('保存失败也不能丢失')
+ # Clipboard failures and unsupported files are visible and keep all source text.
+ panel.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw new Error('fixture denied')}}");expect(tool.get_by_role('button',name='复制 HTML',exact=True)).to_be_enabled();tool.get_by_role('button',name='复制 HTML',exact=True).click();expect(tool.get_by_role('alert').last).to_contain_text('复制失败')
+ tool.locator('input[type=file]').set_input_files({'name':'wrong.txt','mimeType':'text/plain','buffer':b'no'});expect(tool.get_by_role('alert').last).to_contain_text('仅支持');expect(source).to_have_value('保存失败也不能丢失')
+ # Local image + Chinese, table and multi-page PDF use the production lazy exporter.
+ image=Image.new('RGB',(180,80),'#075ab9');draw=ImageDraw.Draw(image);draw.rectangle((8,8,172,72),fill='#f9b029');buffer=io.BytesIO();image.save(buffer,format='PNG')
+ source.fill('# 中文导出测试\n\n| 名称 | 点击 |\n| 中文数据 | 120 |\n\n'+('\n\n## 小节标题\n\n这是一段用于检查多页导出的中文正文，表格与图片也应保留。'*70)+'\n\n')
+ tool.locator('input[type=file]').set_input_files({'name':'example.png','mimeType':'image/png','buffer':buffer.getvalue()});expect(source).to_have_value(re.compile('data:image/png;base64,'));expect(tool.get_by_role('button',name='PDF',exact=True)).to_be_enabled()
+ colors=panel.evaluate('getComputedStyle(document.body).backgroundColor')
+ with panel.expect_download(timeout=60000) as info:tool.get_by_role('button',name='PDF',exact=True).click()
+ pdf=pathlib.Path('/tmp/domain-markdown-export.pdf');info.value.save_as(pdf)
+ details=subprocess.check_output(['pdfinfo',str(pdf)],text=True);pages=int(re.search(r'Pages:\s+(\d+)',details).group(1));assert pages>=2,details
+ subprocess.run(['pdftoppm','-scale-to','850','-png',str(pdf),'/tmp/domain-markdown-page'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+ for index in range(1,pages+1):
+  file=pathlib.Path('/tmp/domain-markdown-page-'+str(index).zfill(len(str(pages)))+'.png');im=Image.open(file).convert('L');assert ImageStat.Stat(im).stddev[0]>2,(index,'blank page')
+ assert panel.evaluate('getComputedStyle(document.body).backgroundColor')==colors
+ expect(tool.get_by_role('status').last).to_contain_text('PDF 已导出');assert any('/pdf.js' in url for url in assets)
+ # Compact surfaces at all requested widths, no horizontal overflow, keyboard reachable actions.
+ captures=[]
+ for width in [320,430,640]:
+  panel.set_viewport_size({'width':width,'height':900})
+  for label in ['编辑','预览','HTML','规则']:
+   tool.get_by_role('button',name=label,exact=True).click();assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth'),(width,label)
+   if width==430:
+    panel.evaluate('scrollTo(0,0)');captures.append(Image.open(io.BytesIO(panel.screenshot())).convert('RGB'))
+ tool.get_by_role('button',name='编辑',exact=True).click();source.focus();panel.keyboard.press('Tab');expect(tool.get_by_role('button',name='复制 Markdown',exact=True)).to_be_focused()
+ copy_button=tool.get_by_role('button',name='复制 Markdown',exact=True);expect(panel.get_by_role('tooltip')).to_be_visible();tip=panel.get_by_role('tooltip').bounding_box();assert tip['x']>=0 and tip['y']>=0 and tip['x']+tip['width']<=640 and tip['y']+tip['height']<=900
+ panel.keyboard.press('Escape');expect(panel.get_by_role('tooltip')).to_have_count(0)
+ panel.evaluate("()=>{navigator.clipboard.writeText=async()=>{}}");copy_button.click();expect(copy_button).to_be_focused();expect(copy_button).to_be_enabled();expect(tool.locator('.inline-notice')).to_contain_text('Markdown 已复制');expect(tool.locator('.inline-notice')).to_have_count(0,timeout=3500);expect(copy_button).to_be_focused()
+ sheet=Image.new('RGB',(430*4,900));[sheet.paste(im,(i*430,0)) for i,im in enumerate(captures)];sheet.save('/tmp/domain-markdown-surfaces.png')
+ assert requests==before,(before,requests)
+ assert not errors,errors
+ # Explicit logout clears the local tool draft; subsequent same-user login starts empty.
+ panel.get_by_role('button',name='退出',exact=True).click();expect(panel.get_by_label('密码',exact=True)).to_be_visible();stored=worker.evaluate("chrome.storage.local.get('toolDrafts')");assert not stored.get('toolDrafts')
+ panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();panel.get_by_role('button',name='Markdown',exact=True).click();expect(source).to_have_value('')
+ context.close()
+ print('Markdown MV3 passed: imports, draft/permission/failure cases, Worker timeout, PDF '+str(pages)+' pages, Word .doc, 320/430/640px')
+http.shutdown()

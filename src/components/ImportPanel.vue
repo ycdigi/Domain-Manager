@@ -1,7 +1,7 @@
 <template>
     <section class="page-panel">
         <div class="panel-heading"><h2>导入网站组合备份</h2></div>
-        <div class="import-batch-options" :inert="loading"><div class="import-batch-selection"><span v-if="selectedBatchLabel">导入批次：{{ selectedBatchLabel }}</span><span v-else class="page-muted">导入后不加入批次</span><el-button size="small" @click="batchPickerVisible = true">选择批次</el-button></div><el-button v-if="batchId || newBatchName" text size="small" @click="clearBatchSelection">清除批次</el-button></div>
+        <div class="import-batch-options" :inert="loading"><div class="import-batch-selection"><span v-if="selectedBatchLabel">导入批次：{{ selectedBatchLabel }}</span><span v-else class="page-muted">导入后不加入批次</span><el-button size="small" @click="batchPickerVisible = true">选择批次</el-button></div><UiIconButton icon="close" label="清除批次" v-if="batchId || newBatchName" text size="small" @click="clearBatchSelection" /></div>
         <div class="import-container" :aria-busy="loading">
             <el-upload class="upload-area" drag action="#" :auto-upload="false" :show-file-list="true" :limit="1"
                 :disabled="loading" accept=".json" :on-change="handleFileChange" :on-exceed="handleExceed" :on-remove="clearFile" :file-list="fileList">
@@ -18,7 +18,7 @@
 
             <div v-if="selectedFile" class="selected-file">
                 <span>已选择文件: {{ selectedFile.name }}</span>
-                <el-button type="danger" text size="small" @click="clearFile">清除</el-button>
+                <UiIconButton icon="close" label="清除" type="danger" text size="small" @click="clearFile" />
             </div>
 
             <div v-if="importResult" class="import-result" role="status" aria-live="polite">
@@ -58,7 +58,7 @@
 
         <div class="import-footer">
             <span class="dialog-footer">
-                <el-button :disabled="loading" @click="clearFile">清除文件</el-button>
+                <UiIconButton icon="delete" label="清除文件" :disabled="loading" @click="clearFile" />
                 <el-button type="primary" @click="handleImport" :loading="loading" :disabled="!selectedFile || imported">
                     {{ previewReady ? '确认导入' : '预览文件' }}
                 </el-button>
@@ -68,12 +68,13 @@
 </template>
 
 <script setup lang="ts">
+import UiIconButton from './UiIconButton.vue'
 import { ref, computed, onMounted } from 'vue'
 import { invalidateData } from '../utils/workspaceCache'
 import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 import { ElMessage } from 'element-plus'
 import { confirmAction } from '../utils/feedback'
-import { UploadFilled } from '@element-plus/icons-vue'
+
 import type { UploadUserFile, UploadProps } from 'element-plus'
 import { api } from '../utils/request'
 import { getBatches, type Batch, type BatchAssignmentPayload } from '../api/batches'
