@@ -59,12 +59,14 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  except Exception:
   print('Ahrefs capture state:',scope.inner_text());print('Granted:',panel.evaluate("chrome.permissions.contains({origins:['https://app.ahrefs.com/*']})"));raise
  assert len(reads)==1 and not writes
+ assert scope.locator('tbody tr').first.locator('td').last.inner_text()=='28'
  for width in [320,430,640]:
   panel.set_viewport_size({'width':width,'height':900});assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
   assert len(set(panel.get_by_role('navigation',name='收集入口').locator('button').evaluate_all('(nodes)=>nodes.map(n=>Math.round(n.getBoundingClientRect().top))')))==2
  panel.set_viewport_size({'width':430,'height':1000});scope.get_by_role('button',name='确认保存 1 个域名').click();expect(scope.get_by_role('status')).to_contain_text('已保存 1 个域名');assert len(writes)==1 and writes[0]['items'][0]['domain_id']==7 and writes[0]['items'][0]['domain']=='example.test'
  for keywords,message in [(28,'关键词未变'),(29,'未超过 15 天')]:
   page.set_content(fixture(keywords));page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()");expect(scope.get_by_role('button',name='读取 Ahrefs 当前页')).to_be_enabled();expect(scope.get_by_text(message,exact=False)).to_be_visible();expect(scope.get_by_role('button',name='确认保存 0 个域名')).to_be_disabled();assert len(reads)==1 and len(writes)==1
+  assert scope.locator('tbody tr').first.locator('td').last.inner_text()==('28' if keywords==28 else '28 → 29')
  panel.reload();expect(panel.get_by_label('录入内容')).to_have_value('ahrefs');page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()");expect(scope.get_by_role('button',name='读取 Ahrefs 当前页')).to_be_enabled();expect(scope.get_by_text('未超过 15 天',exact=False)).to_be_visible();assert len(reads)==1 and len(writes)==1
  panel.screenshot(path='/tmp/domain-ahrefs-plugin.png',full_page=True);assert not errors,errors
  context.close()

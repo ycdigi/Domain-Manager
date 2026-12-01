@@ -61,9 +61,30 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  panel.reload();expect(panel.get_by_label('目标网站').locator('option[value="1"]')).to_have_text('example.test');panel.get_by_label('目标网站').select_option('1')
  assert worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');return sites.items.every(site=>typeof site.domains[0]==='string'&&!('name' in site)&&!('current_income' in site))}")
  assert panel.get_by_role('navigation',name='收集入口').bounding_box()['height']<=84
+ assert not gsc_status_reads
+ # Rules stay beside the site label; help must not move the capture controls or query the API.
+ panel.get_by_role('button',name='GSC 采集',exact=True).click()
+ help_button=panel.get_by_role('button',name='GSC 采集规则',exact=True)
+ expect(help_button).to_be_visible()
+ for width in [320,430,640]:
+  panel.set_viewport_size({'width':width,'height':900})
+  label=panel.locator('label[for="website"]').bounding_box();meta=panel.get_by_text('GSC · 近 3 个月',exact=True).bounding_box();help_box=help_button.bounding_box()
+  assert label['x']+label['width']<=meta['x'] and meta['x']+meta['width']<=help_box['x']
+  assert abs(label['y']+label['height']/2-(meta['y']+meta['height']/2))<=2
+  before_help=panel.get_by_role('button',name='读取当前 GSC 页面',exact=True).bounding_box()
+  help_button.hover();tip=panel.get_by_role('tooltip');expect(tip).to_be_visible()
+  box=tip.bounding_box();assert box['x']>=8 and box['x']+box['width']<=width-8
+  tip.hover();expect(tip).to_be_visible()
+  panel.keyboard.press('Escape');expect(tip).not_to_be_visible()
+  help_button.focus();expect(tip).to_be_visible();panel.keyboard.press('Escape');expect(tip).not_to_be_visible()
+  help_button.click();expect(tip).to_be_visible()
+  panel.locator('.panel-header strong').click();expect(tip).not_to_be_visible()
+  assert panel.get_by_role('button',name='读取当前 GSC 页面',exact=True).bounding_box()==before_help
+ assert len(gsc_status_reads)==1 and not requests
+ panel.get_by_role('button',name='当前网站',exact=True).click()
  import io
  from PIL import Image,ImageDraw
- captures=[];assert not gsc_status_reads
+ captures=[]
  for width in [320,430,640]:
   panel.set_viewport_size({'width':width,'height':900})
   for nav in ['当前网站','GSC 采集','快捷录入','提示词','域名续费','维护地址','月收入','Markdown']:
@@ -98,14 +119,14 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  # Switching domains retains each unfinished expiry edit and raw source.
  renew.get_by_label('新的到期日').fill('2029-01-01');renew.get_by_label('续费页面内容').fill('Domain A draft');renew.get_by_label('已有域名').select_option('2');expect(renew.get_by_label('新的到期日')).to_have_value('');renew.get_by_label('新的到期日').fill('2030-01-01');renew.get_by_label('已有域名').select_option('1');expect(renew.get_by_label('新的到期日')).to_have_value('2029-01-01');expect(renew.get_by_label('续费页面内容')).to_have_value('Domain A draft');panel.reload();expect(renew.get_by_label('新的到期日')).to_have_value('2029-01-01')
  # Search is explicit; preview/copy retains raw text, favorite changes only the favorite flag.
- panel.get_by_role('button',name='提示词',exact=True).click();library=panel.get_by_role('region',name='搜索已有提示词');library.get_by_label('搜索标题、分类或正文').fill('原文');library.get_by_role('button',name='搜索',exact=True).click();library.get_by_role('button',name=re.compile('^(运营|技术) · 原文测试$')).click();expect(library.get_by_label('提示词原文')).to_have_value(prompts[0]['content']);library.get_by_role('button',name='收藏',exact=True).click();expect(library.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','prompts/9',dict(is_favorite=True))
+ panel.get_by_role('button',name='提示词',exact=True).click();library=panel.get_by_role('region',name='搜索已有提示词');library.get_by_role('searchbox',name='搜索提示词').fill('原文');library.get_by_role('button',name='搜索',exact=True).click();library.get_by_role('button',name=re.compile('^(运营|技术) · 原文测试$')).click();expect(library.get_by_label('提示词原文')).to_have_value(prompts[0]['content']);library.get_by_role('button',name='收藏',exact=True).click();expect(library.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','prompts/9',dict(is_favorite=True))
  library.get_by_role('button',name='复制原文').click();expect(library.get_by_role('status')).to_contain_text('已复制');panel.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw new Error('fixture clipboard denied')};return null}");library.get_by_role('button',name='复制原文').click();expect(library.get_by_role('alert')).to_contain_text('clipboard denied');expect(library.get_by_label('提示词原文')).to_have_value(prompts[0]['content'])
  library.get_by_role('button',name='下一页').click();expect(library.get_by_text('技术 · 原文测试',exact=True)).to_be_visible();library.get_by_role('button',name=re.compile('^(运营|技术) · 原文测试$')).click();expect(library.get_by_label('提示词原文')).to_have_value('page two raw');library.get_by_role('button',name='上一页').click();expect(library.get_by_text('运营 · 原文测试',exact=True)).to_be_visible()
  # A preview is invalidated as soon as its address changes.
  panel.get_by_role('button',name='维护地址',exact=True).click();maintenance=panel.get_by_role('region',name='维护地址',exact=True);maintenance.get_by_label('新的维护地址').fill('https://github.com/acme/demo/tree/main?token=SECRET');maintenance.get_by_role('button',name='检查并预览').click();expect(maintenance.get_by_role('button',name='确认更新')).to_be_visible();maintenance.get_by_label('新的维护地址').fill('https://github.com/acme/other');expect(maintenance.get_by_role('button',name='确认更新')).to_have_count(0);maintenance.get_by_role('button',name='检查并预览').click();maintenance.get_by_role('button',name='确认更新').click();expect(maintenance.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','websites/1',dict(github_push_url='https://github.com/acme/other.git'))
  maintenance.get_by_label('维护用途').select_option('resource');maintenance.get_by_label('服务账号').select_option('2');maintenance.get_by_label('资源名称').fill('demo');maintenance.get_by_label('项目或仓库地址').fill('https://dash.cloudflare.com/abc/pages/view/demo/production?token=SECRET');maintenance.get_by_role('button',name='检查并预览').click();maintenance.get_by_role('button',name='确认更新').click();expect(maintenance.get_by_role('status')).to_contain_text('已更新');assert requests[-1][2]['resource_url']=='https://dash.cloudflare.com/abc/pages/view/demo' and requests[-1][2]['account_id']==2
  # Existing month values must be read and previewed; AdSense auxiliary fields survive.
- panel.get_by_role('button',name='月收入',exact=True).click();income=panel.get_by_role('region',name='登记月收入',exact=True);income.get_by_text('从月度报表识别（可选）',exact=True).click();income.get_by_label('月度报表内容（可选）').fill('月份: 2026-11\n币种: USD\n月收入: 0.00');income.get_by_role('button',name='识别月度数据').click();income.get_by_label('收入来源').fill('Affiliate');income.get_by_label('已确认收入主体、月份和金额口径').check();income.get_by_role('button',name='读取已有值并预览').click();expect(income.get_by_text('已有值：10 USD',exact=True)).to_be_visible();income.get_by_role('button',name='确认保存').click();expect(income.get_by_role('status')).to_contain_text('已保存');assert requests[-1][2]['amount']==0 and requests[-1][2]['memo']=='keep'
+ panel.get_by_role('button',name='月收入',exact=True).click();income=panel.get_by_role('region',name='登记月收入',exact=True);income.get_by_text('从月度报表识别',exact=True).click();income.get_by_label('月度报表内容').fill('月份: 2026-11\n币种: USD\n月收入: 0.00');income.get_by_role('button',name='识别月度数据').click();income.get_by_label('收入来源').fill('Affiliate');income.get_by_label('已确认收入主体、月份和金额口径').check();income.get_by_role('button',name='读取已有值并预览').click();expect(income.get_by_text('已有值：10 USD',exact=True)).to_be_visible();income.get_by_role('button',name='确认保存').click();expect(income.get_by_role('status')).to_contain_text('已保存');assert requests[-1][2]['amount']==0 and requests[-1][2]['memo']=='keep'
  income.get_by_label('收入主体',exact=True).select_option('adsense');income.get_by_label('AdSense 账号',exact=True).select_option('3');income.get_by_label('美元金额').fill('120');income.get_by_label('已确认收入主体、月份和金额口径').check();income.get_by_role('button',name='读取已有值并预览').click();expect(income.get_by_text('已有值：100 USD',exact=True)).to_be_visible();income.get_by_role('button',name='确认保存').click();expect(income.get_by_role('status')).to_contain_text('已保存');assert requests[-1]==('POST','adsense/income',dict(adsense_account_id=3,income_month='2026-11',amount_usd=120,amount_cny=700,transfer_date='2026-12-01',memo='keep'))
  # Current-page discoveries retain external sources instead of creating an owned website.
  worker.evaluate("chrome.storage.local.set({pendingCapture:{id:'task-source',mode:'task',title:'Reference article',text:'Check calculator accuracy',url:'https://reference.test/article'}})")
@@ -130,12 +151,12 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  panel.get_by_label('用户名',exact=True).fill('another');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();panel.get_by_role('button',name='快捷录入',exact=True).click();expect(panel.get_by_label('文章数量',exact=True)).to_have_value('')
  # Failed initial catalog reads cannot prevent local draft restore or persistence.
  panel.get_by_label('目标网站').select_option('1');catalog_fail=True
- for nav,region,label,value in [('域名续费','域名续费资料','续费页面内容','offline renewal'),('维护地址','维护地址','新的维护地址','https://github.com/acme/offline'),('月收入','登记月收入','月度报表内容（可选）','offline income')]:
+ for nav,region,label,value in [('域名续费','域名续费资料','续费页面内容','offline renewal'),('维护地址','维护地址','新的维护地址','https://github.com/acme/offline'),('月收入','登记月收入','月度报表内容','offline income')]:
   worker.evaluate("chrome.storage.local.remove('cache')")
   panel.get_by_role('button',name=nav,exact=True).click();section=panel.get_by_role('region',name=region,exact=True);expect(section.get_by_role('alert')).to_be_visible();
-  if nav=='月收入':section.get_by_text('从月度报表识别（可选）',exact=True).click()
+  if nav=='月收入':section.get_by_text('从月度报表识别',exact=True).click()
   section.get_by_label(label,exact=True).fill(value);panel.get_by_role('button',name='快捷录入',exact=True).click();panel.get_by_role('button',name=nav,exact=True).click();
-  if nav=='月收入':section.get_by_text('从月度报表识别（可选）',exact=True).click()
+  if nav=='月收入':section.get_by_text('从月度报表识别',exact=True).click()
   expect(section.get_by_label(label,exact=True)).to_have_value(value)
  catalog_fail=False
  panel.get_by_role('button',name='当前网站',exact=True).click();panel.get_by_label('目标网站').select_option('1')

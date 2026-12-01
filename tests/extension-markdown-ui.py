@@ -28,6 +28,12 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  assert not any('MarkdownTool.js' in url or '/pdf.js' in url for url in assets)
  panel.get_by_role('button',name='Markdown',exact=True).click();tool=panel.get_by_role('region',name='Markdown 工具');source=tool.get_by_label('原始 Markdown',exact=False)
  expect(source).to_be_enabled();expect(panel.get_by_label('目标网站')).to_have_count(0)
+ # The editor must leave output actions visible in a shorter sidebar.
+ panel.set_viewport_size({'width':320,'height':600})
+ assert tool.locator('.md-output-buttons').bounding_box()['y']+tool.locator('.md-output-buttons').bounding_box()['height']<=600
+ short_editor_height=source.bounding_box()['height'];assert short_editor_height>=160
+ panel.set_viewport_size({'width':430,'height':1000})
+ assert source.bounding_box()['height']>=short_editor_height+300
  before=list(requests);assert not panel.evaluate("chrome.permissions.contains({permissions:['clipboardWrite']})")
  expect(tool.get_by_label('粘贴／导入')).not_to_be_checked()
  text='### H2: 中文测试\n正文 [22]\n\n| 名称 | 点击 |\n| 示例 | 12 |\n\n```md\n### H2: code\n[22]\n```'
@@ -60,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  download=info.value;doc=pathlib.Path(tmp)/download.suggested_filename;download.save_as(doc);assert doc.suffix=='.doc';value=doc.read_text();assert '导入测试' in value and '[22]' not in value and 'xmlns:w=' in value
  assert not any('/pdf.js' in url for url in assets)
  # Add/edit/reorder/delete/restore rules via the actual UI.
- tool.get_by_role('button',name='规则',exact=True).click();tool.get_by_role('button',name='添加规则',exact=True).click();rule=tool.locator('.md-rules details').last;rule.get_by_label('规则名称',exact=True).fill('自定义');rule.get_by_label('正则表达式',exact=True).fill('正文');rule.get_by_label('替换为（可留空）',exact=True).fill('替换完成');rule.get_by_role('button',name='上移',exact=True).click()
+ tool.get_by_role('button',name='规则',exact=True).click();tool.get_by_role('button',name='添加规则',exact=True).click();rule=tool.locator('.md-rules details').last;rule.get_by_label('规则名称',exact=True).fill('自定义');rule.get_by_label('正则表达式',exact=True).fill('正文');rule.get_by_label('替换为',exact=True).fill('替换完成');rule.get_by_role('button',name='上移',exact=True).click()
  custom=tool.locator('details').filter(has=panel.locator('summary',has_text='自定义'));custom.locator('summary').click() if custom.get_attribute('open') is None else None
  custom.get_by_label('正则表达式',exact=True).fill('[');expect(tool.get_by_role('alert').last).to_contain_text('表达式或修饰符无效');custom.get_by_label('正则表达式',exact=True).fill('正文')
  tool.get_by_role('button',name='HTML',exact=True).click();expect(tool.get_by_label('处理后的 HTML')).to_have_value(re.compile('替换完成'))
@@ -70,7 +76,7 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  # Actual Worker termination: catastrophic regex never blocks UI or permits stale output.
  tool.get_by_role('button',name='添加规则',exact=True).click();rule=tool.locator('.md-rules details').last;rule.get_by_label('规则名称',exact=True).fill('耗时规则');rule.get_by_label('正则表达式',exact=True).fill('(a+)+$')
  tool.get_by_role('button',name='编辑',exact=True).click();source.fill('a'*100+'!');expect(tool.get_by_role('alert').last).to_contain_text('超过 2 秒',timeout=8000);expect(tool.get_by_role('button',name='复制 HTML',exact=True)).to_be_disabled()
- tool.get_by_role('button',name='规则',exact=True).click();slow=tool.locator('.md-rules details').last;slow.locator('summary').click() if slow.get_attribute('open') is None else None;slow.get_by_label('启用本规则').uncheck();expect(tool.get_by_role('button',name='复制 HTML',exact=True)).to_be_enabled()
+ tool.get_by_role('button',name='规则',exact=True).click();slow=tool.locator('.md-rules details').last;slow.locator('summary').click() if slow.get_attribute('open') is None else None;slow.get_by_label('启用').uncheck();expect(tool.get_by_role('button',name='复制 HTML',exact=True)).to_be_enabled()
  tool.get_by_role('button',name='编辑',exact=True).click();source.fill('# 最新内容');source.fill('# 最终版本');tool.get_by_role('button',name='预览',exact=True).click();expect(tool.locator('.md-document h1')).to_have_text('最终版本')
  # A storage write failure preserves source and blocks leaving the tool until saved.
  tool.get_by_role('button',name='编辑',exact=True).click();panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='TOOL_DRAFT'&&message.value?Promise.reject(new Error('fixture storage full')):window.realSend(message)}")

@@ -1,10 +1,9 @@
 <template>
- <section aria-label="Ahrefs 指标">
-  <details class="collection-requirements"><summary>更新规则</summary><p class="hint">首次建立基线；以后超过 15 天且 Organic keywords 改变才保存。只读取当前已加载的整域名项目；K/M 缩写按近似值记录。</p></details>
+ <section class="ahrefs-collector" aria-label="Ahrefs 指标">
   <button type="button" @click="capture" :disabled="busy"><ActionIcon name="read" />{{ busy?'正在读取…':'读取 Ahrefs 当前页' }}</button>
   <p v-if="error" role="alert" class="error">{{ error }}</p>
   <template v-if="rows.length">
-   <div class="scroll ahrefs-preview" tabindex="0" role="region" aria-label="Ahrefs 预览"><table><thead><tr><th>域名</th><th>DR</th><th>引用域</th><th>自然流量</th><th>关键词</th></tr></thead><tbody><tr v-for="row in rows" :key="row.domain"><td><span class="url domain-name" :title="row.domain">{{ row.domain }}</span><small>{{ reasonLabel(row.reason) }}</small><small v-if="row.reason==='interval'">{{ formatDate(row.next_update_at) }}</small></td><td>{{ row.metrics.dr }}</td><td>{{ row.metrics.referring_domains }}</td><td>{{ row.metrics.organic_traffic }}</td><td>{{ row.latest?.organic_keywords ?? '—' }} → {{ row.metrics.organic_keywords }}</td></tr></tbody></table></div>
+   <div class="scroll ahrefs-preview" tabindex="0" role="region" aria-label="Ahrefs 预览"><table><thead><tr><th>域名</th><th>DR</th><th>引用域</th><th>自然流量</th><th>关键词</th></tr></thead><tbody><tr v-for="row in rows" :key="row.domain"><td><span class="url domain-name" :title="row.domain">{{ row.domain }}</span><small>{{ reasonLabel(row.reason) }}</small><small v-if="row.reason==='interval'">{{ formatDate(row.next_update_at) }}</small></td><td>{{ row.metrics.dr }}</td><td>{{ row.metrics.referring_domains }}</td><td>{{ row.metrics.organic_traffic }}</td><td><template v-if="row.latest&&row.latest.organic_keywords!==row.metrics.organic_keywords">{{ row.latest.organic_keywords }} → </template>{{ row.metrics.organic_keywords }}</td></tr></tbody></table></div>
    <button type="button" class="primary" @click="save" :disabled="busy||!eligible.length"><ActionIcon name="save" />确认保存 {{ eligible.length }} 个域名</button>
   </template>
   <InlineNotice v-model="notice" />
