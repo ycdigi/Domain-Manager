@@ -10,6 +10,15 @@ const transport=()=>{
  const browser={storage:{local:{get:async()=>state,set:async values=>Object.assign(state,values),remove:async keys=>{for(const key of Array.isArray(keys)?keys:[keys])delete state[key]}}},tabs:{query:async()=>[{id:1,url:'https://example.test/article',title:'Example article'}]}}
  return {state,reads,browser,fetcher:async(url,options)=>{reads.push([url,options]);return Response.json({status:200,data:{id:1,name:'Example',tasks:[],domains:[]}})}}
 }
+test('stage options and successful stage edits stay cached without a website refetch',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),{siteOptions}=await server.ssrLoadModule('/extension/src/model.ts'),t=transport()
+ assert.deepEqual(siteOptions([{id:1,domains:['example.test'],stage:'增长',name:'private'}]),[{id:1,domains:['example.test'],stage:'增长'}])
+ t.state.sites={origin:'https://example.test',saved_at:Date.now(),items:[{id:1,domains:['example.test'],stage:'增长'},{id:2,domains:['second.test'],stage:'验证'}]}
+ const bridge=createBridge(t.browser,t.fetcher)
+ await bridge({type:'API',path:'/api/websites/1',method:'PATCH',body:{stage:'下降'}})
+ assert.equal((await bridge({type:'SITES'}))[0].stage,'下降')
+ assert.equal(t.state.sites.items[1].stage,'验证');assert.equal(t.reads.length,1)
+})
 test('legacy full website cache becomes domain-only options without a server read',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),{matchWebsite}=await server.ssrLoadModule('/extension/src/model.ts'),t=transport()
  t.state.sites={origin:'https://example.test',saved_at:Date.now(),items:[{id:1,name:'Private website name',domains:[{domain:'alias.test',is_primary:0},{domain:'example.test',is_primary:1}],current_income:[{amount:123}]},{id:2,domains:['other.test']}]}

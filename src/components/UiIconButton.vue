@@ -1,5 +1,5 @@
 <template>
- <el-tooltip :content="description||label" :show-after="250" :persistent="false" :trigger="['hover','focus']" :trigger-keys="[]" placement="top" popper-class="ui-icon-tooltip">
+ <el-tooltip :content="description||label" :show-after="250" :enterable="false" :persistent="false" :trigger="['hover','focus']" :trigger-keys="[]" placement="top" popper-class="ui-icon-tooltip">
   <el-button v-bind="$attrs" :icon="icons[icon]" :aria-label="$attrs['aria-label'] || label" class="ui-icon-button" :class="{'has-caption':!!caption}"><template v-if="caption" #default>{{ caption }}</template></el-button>
  </el-tooltip>
 </template>

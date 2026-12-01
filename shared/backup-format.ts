@@ -50,6 +50,7 @@ export const backupColumns: Record<string, readonly string[]> = {
     "last_status_check_at",
     "created_at"
   ],
+  "website_search_snapshots": ["id","website_id","domain","query","scope","estimated_count","source_url","captured_at","saved_at"],
   "domain_seo_snapshots": ["id","domain_id","domain","source","organic_keywords","metrics_json","captured_at","saved_at"],
   "website_income": [
     "id",

@@ -25,7 +25,7 @@ const dialog=ref<HTMLDialogElement>(),rules=ref<ToolBinding[]>(props.initial.map
 async function save(){
  if(saving.value)return
  saving.value=true;error.value=''
- try{const value=validateToolBindings(rules.value);await rpc({type:'TOOL_DRAFT',key:'bindings:global',value:{version:1,rules:value},owner:props.owner});emit('saved',value);dialog.value?.close()}
+ try{const value=validateToolBindings(rules.value);await rpc({type:'TOOL_DRAFT',key:'bindings:global',value:{version:2,rules:value},owner:props.owner});emit('saved',value);dialog.value?.close()}
  catch(cause){error.value=(cause as Error).message}finally{saving.value=false}
 }
 onMounted(()=>dialog.value?.showModal())

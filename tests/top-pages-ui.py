@@ -11,6 +11,7 @@ with sync_playwright() as p:
  def handle(route):
   req=route.request;path=req.url.split('/api/')[-1].split('?')[0]
   data=sites if path=='websites' else dict(counts=dict(total=0),items=[]) if path=='work-queue' else []
+  if path=='websites/1/site-search':data=[dict(id=2,domain='example.test',query='site:example.test',scope='same',estimated_count=35,captured_at='2026-12-02T00:00:00Z',source_url='https://www.google.com/search?q=site%3Aexample.test'),dict(id=1,domain='example.test',query='site:example.test',scope='same',estimated_count=30,captured_at='2026-11-01T00:00:00Z',source_url='https://www.google.com/search?q=site%3Aexample.test')]
   if path=='websites/1/top-pages':
    if req.method=='POST':
     if fail:route.fulfill(status=500,json=dict(status=500,message='保存失败',data=None));return
@@ -72,5 +73,7 @@ with sync_playwright() as p:
   if width==390:page.screenshot(path='/tmp/domain-gsc-chart-mobile.png',full_page=True)
  page.set_viewport_size({'width':1172,'height':875})
  page.set_viewport_size({'width':1600,'height':1000});page.wait_for_function("Math.abs(document.querySelector('.top-pages').getBoundingClientRect().width-document.querySelector('.portfolio-table-wrap').clientWidth)<=1")
+ history=page.locator('.site-search-history');history.locator('summary').click();expect(history.get_by_role('region',name='Google Site 数量历史').locator('tbody tr')).to_have_count(2);expect(history.locator('tbody tr').first).to_contain_text('+5');expect(history.get_by_role('columnheader',name='估算数量')).to_be_visible()
+ page.screenshot(path='/tmp/domain-site-history-web.png',full_page=True)
  browser.close()
 print('Top 10 UI passed: full width, row/keyboard expansion, recognize before add, save retry, 2 new/2 dropped dated rows, persistence across reopen, GSC metric cards/multiple curves/keyboard day values, compact URL-only table, exact URL copy and denied clipboard')

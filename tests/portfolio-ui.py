@@ -7,6 +7,8 @@ from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright, expect
 
 sites=[dict(id=1,name='Astro site',batch_ids=[7,8],stage='验证',lifecycle='active',ownership='自营网站',platform='Astro',priority_order=0,page_count=25,calculator_count=0,article_count=12,computer_name='Mac Mini YC',daily_clicks=8,content_stats_updated_date='2026-11-21',clicks_updated_date='2026-11-21',next_action_status='待做',adsense_connected='已开通',adsense_account_id=10,adsense_account_name='Google main',gsc_connected='未知',domains=[dict(id=1,website_id=1,domain='example.test',is_primary=1)],hosting=None,provider_accounts=[dict(id=3,provider='cloudflare',provider_name=None,name='Suscoding@Gmail.Com'),dict(id=4,provider='github',provider_name=None,name='Coder@Example.Com')],repository=dict(id=1,name='org/repo',resource_url='https://github.com/org/repo',account_id=4,status='正常')),dict(id=2,name='WordPress site',batch_ids=[],stage='增长',lifecycle='active',ownership='自营网站',platform='WordPress',priority_order=1,page_count=40,calculator_count=3,article_count=20,computer_name='Macbook Pro',daily_clicks=None,next_action_status='待做',adsense_account_id=99,adsense_account_name='Not enabled account',adsense_connected='未知',gsc_connected='未知',domains=[dict(id=2,website_id=2,domain='wordpress.test',is_primary=1)],provider_accounts=[dict(id=5,provider='github',provider_name=None,name='Unhosted@Example.Com'),dict(id=6,provider='github',provider_name=None,name='Second account')],hosting=dict(id=3,provider='vhost',provider_name='SiteGround',name='host',ip_address='203.0.113.10',status='正常'))]
+sites[0]['domains'][0].update(seo_dr=0,seo_referring_domains=3,seo_keywords=28,seo_saved_at='2026-12-01T00:00:00Z')
+sites[0]['domains'].append(dict(id=9,domain='alias.test',is_primary=0,seo_dr=99,seo_referring_domains=999,seo_keywords=999))
 sites[0]['income_totals']=[dict(currency='USD',amount=1234.5),dict(currency='EUR',amount=9999)]
 for site in sites: site['direct_account_ids']=[a['id'] for a in site.get('provider_accounts',[])]
 state=dict(fail=False,copy_fail=False,empty=False,copies=0,stage_fail=False,stage_hold=False,stage_route=None,stage_requests=[])
@@ -51,7 +53,7 @@ with sync_playwright() as p:
  page.get_by_role('button',name='清除全部条件',exact=True).click()
  expect(page.locator('.site-table tbody tr')).to_have_count(2)
  page.goto('http://127.0.0.1:5173/home');page.wait_for_load_state('networkidle')
- table=page.locator('.site-table');expect(table.locator('thead th')).to_have_count(12)
+ table=page.locator('.site-table');expect(table.locator('thead th')).to_have_count(15)
  search=page.get_by_role('textbox',name='搜索网站或域名',exact=True)
  search.focus();expect_single_field_focus(search)
  stage_filter=page.get_by_role('combobox',name='阶段筛选',exact=True)
@@ -70,10 +72,12 @@ with sync_playwright() as p:
  assert abs(results.bounding_box()['y']-filters.bounding_box()['y'])<12
  assert table.bounding_box()['y']<190
 
- expect(table.locator('thead th')).to_have_text(['网站 / 主域名','技术栈','总页面数','计算器数量','文章数量','日点击','服务商','GitHub','电脑','AdSense','阶段','操作'])
+ expect(table.locator('thead th')).to_have_text(['网站 / 主域名','技术栈','总页面数','计算器数量','文章数量','日点击','DR','引用域','自然关键词','服务商','GitHub','电脑','AdSense','阶段','操作'])
  row=table.locator('tbody tr').filter(has=page.get_by_role('button',name='Astro site',exact=True))
+ expect(row.locator('.site-seo-cell')).to_have_text(['0','3','28'])
+ expect(table.locator('tbody tr').nth(1).locator('.site-seo-cell')).to_have_text(['—','—','—'])
  # Numeric and icon columns keep their compact widths even on wide screens.
- assert page.locator('.portfolio-table-wrap').evaluate('e => e.scrollWidth <= e.clientWidth + 1'),'all twelve columns should fit at 1600px'
+ assert page.locator('.portfolio-table-wrap').evaluate('e => e.scrollWidth > e.clientWidth'),'narrow desktop keeps legible columns and keyboard scrolling'
  for width in [1600,1920]:
   page.set_viewport_size(dict(width=width,height=1000))
   page.wait_for_function("document.querySelector('.site-table tbody td:nth-child(2)').getBoundingClientRect().width <= 60")
@@ -243,7 +247,7 @@ with sync_playwright() as p:
  expect(stage).to_be_focused()
  stage.click();page.get_by_role('option',name='验证',exact=True).click()
  expect(table.locator('tbody tr').first).to_contain_text('Astro site')
- expect(row.locator('td').nth(3)).to_have_text('0');expect(row).to_contain_text('Cloudflare');expect(row.locator('td').nth(7)).to_contain_text('Coder')
+ expect(row.locator('td').nth(3)).to_have_text('0');expect(row).to_contain_text('Cloudflare');expect(row.locator('td').nth(10)).to_contain_text('Coder')
  page.get_by_role('button',name='总页面数',exact=True).click();expect(table.locator('tbody tr').first).to_contain_text('Astro site')
  page.get_by_role('button',name='总页面数',exact=True).click();expect(table.locator('tbody tr').first).to_contain_text('WordPress site')
  expect(table.locator('th[aria-sort]')).to_have_count(1)
@@ -262,7 +266,7 @@ with sync_playwright() as p:
  page.reload();page.wait_for_load_state('networkidle');expect(page.get_by_role('textbox',name='搜索网站或域名',exact=True)).to_have_value('wordpress')
  page.get_by_role('textbox',name='搜索网站或域名',exact=True).fill('')
  # The same headers remain after a stage filter.
- page.locator('.el-select').filter(has=page.get_by_role('combobox',name='阶段筛选')).locator('.el-select__wrapper').click();page.get_by_role('option',name='验证',exact=True).click();expect(table.locator('tbody tr')).to_have_count(1);expect(table.locator('thead th')).to_have_count(12)
+ page.locator('.el-select').filter(has=page.get_by_role('combobox',name='阶段筛选')).locator('.el-select__wrapper').click();page.get_by_role('option',name='验证',exact=True).click();expect(table.locator('tbody tr')).to_have_count(1);expect(table.locator('thead th')).to_have_count(15)
  page.locator('.el-select').filter(has=page.get_by_role('combobox',name='阶段筛选')).locator('.el-select__wrapper').click();page.get_by_role('option',name='增长',exact=True).click();expect(table.locator('tbody tr')).to_have_count(1)
  page.get_by_role('button',name='WordPress site',exact=True).click();drawer=page.locator('.website-detail-drawer');expect(drawer).to_be_visible();expect(drawer.get_by_text('主要管理电脑',exact=True)).to_be_visible();expect(drawer.get_by_text('经营场景',exact=True)).to_have_count(0)
  expect(drawer.get_by_role('tab')).to_have_count(7)
@@ -302,7 +306,7 @@ with sync_playwright() as p:
  ads_toggle=page.locator('.site-results .el-checkbox')
  expect(ads).not_to_be_checked()
  assert ads_toggle.bounding_box()['x']<results.locator('[role="status"]').bounding_box()['x']
- table.locator('tbody tr').first.locator('td').nth(10).scroll_into_view_if_needed()
+ table.locator('tbody tr').first.locator('td').nth(13).scroll_into_view_if_needed()
  page.screenshot(path='/tmp/domain-manager-adsense-952.png',full_page=True)
  page.set_viewport_size({'width':390,'height':844});expect(table).to_be_visible()
  page.wait_for_function('document.documentElement.scrollWidth <= innerWidth+1',timeout=5000)

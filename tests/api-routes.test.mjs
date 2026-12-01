@@ -10,7 +10,7 @@ execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','pages','
 const runtime=new Miniflare({modules:true,script:readFileSync(join(directory,'index.js'),'utf8'),compatibilityDate:'2024-01-01',bindings:{USER:'test',PASS:'secret'},d1Databases:{DB:'route-test'},serviceBindings:{ASSETS:()=>new Response('<!doctype html><title>SPA</title>',{headers:{'Content-Type':'text/html'}})}})
 after(async()=>{await runtime.dispose();rmSync(directory,{recursive:true,force:true})})
 test('compiled Pages router distinguishes known authenticated endpoints from missing API routes',async()=>{
- for(const path of ['/api/extension-catalog?kind=domains','/api/websites/1/extension-context','/api/websites/1/extension-context?view=gsc','/api/websites/1/top-pages','/api/domain-seo?ids=1']){
+ for(const path of ['/api/extension-catalog?kind=domains','/api/websites/1/extension-context','/api/websites/1/extension-context?view=gsc','/api/websites/1/top-pages','/api/domain-seo?ids=1','/api/websites/1/site-search']){
   const response=await runtime.dispatchFetch('https://example.test'+path,{headers:{Authorization:'Bearer invalid-route-probe'}})
   assert.equal(response.status,401,path);assert.match(response.headers.get('Content-Type'),/json/);assert.equal(typeof (await response.json()).message,'string')
  }

@@ -16,10 +16,10 @@ export const onRequestGet: PagesFunction<Env> = async context => {
     try {
         const params = new URL(context.request.url).searchParams
         if (params.get('view') === 'extension') {
-            const rows = await context.env.DB.prepare(`SELECT w.id,
+            const rows = await context.env.DB.prepare(`SELECT w.id, w.stage,
                 (SELECT json_group_array(domain) FROM (SELECT domain FROM domains WHERE website_id=w.id ORDER BY is_primary DESC,domain)) AS domains_json
-                FROM websites w ORDER BY w.id`).all<{id:number;domains_json:string}>()
-            return json((rows.results || []).map(({id,domains_json}) => ({id,domains:JSON.parse(domains_json)})))
+                FROM websites w ORDER BY w.id`).all<{id:number;stage:string;domains_json:string}>()
+            return json((rows.results || []).map(({id,stage,domains_json}) => ({id,stage,domains:JSON.parse(domains_json)})))
         }
         const currentMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit' }).format(new Date())
         const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -34,8 +34,8 @@ export const onRequestGet: PagesFunction<Env> = async context => {
                  FROM website_resources wr JOIN provider_resources r ON r.id=wr.resource_id LEFT JOIN provider_accounts a ON a.id=r.account_id WHERE wr.website_id=w.id AND wr.role='托管' AND wr.is_primary=1) AS hosting_json,
                 (SELECT json_object('id',r.id,'name',r.name,'resource_url',r.resource_url,'account_id',r.account_id,'status',r.status)
                  FROM website_resources wr JOIN provider_resources r ON r.id=wr.resource_id WHERE wr.website_id=w.id AND wr.role='代码仓库' AND wr.is_primary=1 AND r.provider='github') AS repository_json,
-                (SELECT json_group_array(json_object('id', d.id, 'domain', d.domain, 'domain_role', d.domain_role, 'is_primary', d.is_primary, 'registrar', d.registrar, 'registrar_link', d.registrar_link, 'registrar_date', d.registrar_date, 'expiry_date', d.expiry_date, 'service_type', d.service_type, 'status', d.status, 'memo', d.memo, 'last_status_check_at', d.last_status_check_at))
-                 FROM domains d WHERE d.website_id = w.id ORDER BY d.is_primary DESC, d.domain) AS domains_json,
+                (SELECT json_group_array(json_object('id', d.id, 'domain', d.domain, 'domain_role', d.domain_role, 'is_primary', d.is_primary, 'registrar', d.registrar, 'registrar_link', d.registrar_link, 'registrar_date', d.registrar_date, 'expiry_date', d.expiry_date, 'service_type', d.service_type, 'status', d.status, 'memo', d.memo, 'last_status_check_at', d.last_status_check_at, 'seo_dr', json_extract(seo.metrics_json,'$.dr'), 'seo_referring_domains', json_extract(seo.metrics_json,'$.referring_domains'), 'seo_keywords', seo.organic_keywords, 'seo_saved_at', seo.saved_at))
+                 FROM domains d LEFT JOIN domain_seo_snapshots seo ON seo.id=(SELECT id FROM domain_seo_snapshots WHERE domain_id=d.id AND domain=lower(rtrim(d.domain,'.')) ORDER BY saved_at DESC,id DESC LIMIT 1) WHERE d.website_id = w.id ORDER BY d.is_primary DESC, d.domain) AS domains_json,
                 (SELECT COUNT(*) FROM website_tasks t WHERE t.website_id = w.id AND t.task_type <> 'SEO复查' AND t.status <> '已完成') AS open_task_count,
                 (SELECT COUNT(*) FROM website_tasks t WHERE t.website_id = w.id AND t.task_type = 'SEO复查' AND t.status IN ('待做', '待跟进')) AS review_count,
                 (SELECT json_object('week_start', e.week_start, 'hours', e.hours) FROM website_effort e WHERE e.website_id=w.id ORDER BY e.week_start DESC LIMIT 1) AS latest_effort_json,

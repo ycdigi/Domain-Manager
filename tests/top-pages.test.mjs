@@ -68,11 +68,11 @@ test('GSC summary is atomic, keeps daily clicks untouched and server blocks upda
  const backup=await call('/functions/api/backups/index.ts','onRequestGet',ctx());store.sql('DELETE FROM website_top_page_snapshots')
  await call('/functions/api/backups/index.ts','onRequestPost',ctx(backup,'POST'));assert.equal((await call(route,'onRequestGet',ctx()))[0].gsc.summary.impressions,1000)
 })
-test('extension website picker returns only ids and primary-first domains',async()=>{
+test('extension website picker returns only ids, stages and primary-first domains',async()=>{
  store.sql("INSERT INTO domains(website_id,domain,registrar,registrar_date,expiry_date,service_type,is_primary) VALUES(1,'alias.test','r','2026-01-01','2027-01-01','网站',0)")
  const context=ctx();context.request=new Request('https://test.local/api/websites?view=extension',{headers:{Authorization:`Bearer ${token}`}})
  const rows=await call('/functions/api/websites/index.ts','onRequestGet',context)
- assert.deepEqual(rows,[{id:1,domains:['example.test','alias.test']},{id:2,domains:['other.test']}])
+ assert.deepEqual(rows,[{id:1,stage:'待评估',domains:['example.test','alias.test']},{id:2,stage:'待评估',domains:['other.test']}])
 })
 test('concurrent GSC submissions save once and manual input cannot erase the capture receipt',async()=>{
  const mod=await server.ssrLoadModule(route),body={...snapshot('2026-12-01',[page('a')]),gsc:gscData()}

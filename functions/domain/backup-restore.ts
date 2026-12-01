@@ -1,3 +1,4 @@
+import {validateSiteSearch,siteSearchTarget} from '../../shared/site-search'
 import { validAhrefsMetrics, validSeoTimestamp } from '../../shared/ahrefs'
 import { validateTopPageSnapshot } from '../../shared/top-pages'
 import { validatePromptBackup, planPromptRestore } from './prompt-backup'
@@ -122,6 +123,12 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
             if (!row || !Number.isInteger(row.id) || row.id <= 0 || ids.has(row.id)) errors.push({ domain: table, error: '记录 ID 必须是唯一正整数' })
             if (row) ids.add(row.id)
         }
+    }
+    const searchKeys=new Set<string>()
+    for(const row of input.website_search_snapshots || []){
+        const key=`${row.website_id}:${row.domain}:${row.scope}:${row.captured_at}`
+        if(!websites.some(site=>site.id===row.website_id)||validateSiteSearch(row)||!validSeoTimestamp(row.captured_at)||!validSeoTimestamp(row.saved_at)||row.scope!==siteSearchTarget(row.source_url)?.scope||searchKeys.has(key))errors.push({domain:'website_search_snapshots',error:'Site 查询历史格式、网站关联或时间无效'})
+        searchKeys.add(key)
     }
     const seoKeys=new Set<string>()
     for(const row of input.domain_seo_snapshots || []){
@@ -339,6 +346,10 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
             }
             taskMap.set(Number(row.id), restoredId)
         }
+    }
+    for(const row of input.website_search_snapshots || []){
+        const websiteId=siteMap.get(Number(row.website_id));if(!websiteId)continue
+        write(db.prepare('INSERT INTO website_search_snapshots(website_id,domain,query,scope,estimated_count,source_url,captured_at,saved_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(website_id,domain,scope,captured_at) DO NOTHING').bind(websiteId,row.domain,row.query,row.scope,row.estimated_count,row.source_url,row.captured_at,row.saved_at))
     }
     for (const row of input.website_top_page_snapshots || []) {
         const websiteId = siteMap.get(Number(row.website_id)); if (!websiteId) continue

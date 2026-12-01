@@ -1,8 +1,10 @@
+import {readSiteSearch} from './site-search-reader'
+import {siteSearchTarget} from '../../shared/site-search'
 import { readGscPage } from './gsc-reader'
 import { readAhrefsPage } from './ahrefs-reader'
 import { collectorRevision } from './collector-revision'
 declare const chrome:any
-export type CollectorState={url:string;kind:'gsc'|'ahrefs';ready:boolean;mode?:'pages'|'daily';reason:string;revision?:string;preparable?:boolean}
+export type CollectorState={url:string;kind:'gsc'|'ahrefs'|'site-search';ready:boolean;mode?:'pages'|'daily';reason:string;revision?:string;preparable?:boolean}
 // Runs in Chrome's isolated world. Only availability metadata leaves the page.
 const host=globalThis as typeof globalThis&{__dmCollector?:{stop:()=>void}}
 host.__dmCollector?.stop()
@@ -16,6 +18,9 @@ host.__dmCollector?.stop()
    const ready='pages' in result&&Boolean(daily?result.daily?.length:result.pages?.length)
    const preparable=daily&&result.error==='每日数据未完整显示，请回到第一页并将每页行数设为 100'&&Boolean(document.querySelector('select[aria-label="每页行数"],select[aria-label="Rows per page"],[role="listbox"][aria-label="每页行数"],[role="listbox"][aria-label="Rows per page"]'))
    state={url:location.href,kind:'gsc',mode:daily?'daily':'pages',ready,preparable,revision:ready?collectorRevision('gsc',result):preparable?'prepare-daily':'',reason:result.error||(ready?(daily?'读取整站每日数据':'读取网页 Top 10'):'未找到已加载数据')}
+  }else if(siteSearchTarget(location.href)){
+   const result=readSiteSearch(),ready='estimated_count' in result
+   state={url:location.href,kind:'site-search',ready,revision:ready?String(result.domain)+':'+result.estimated_count:'',reason:result.error||'读取 Site 数量'}
   }else{
    const result=readAhrefsPage(),ready=Boolean(result.items?.length)
    state={url:location.href,kind:'ahrefs',ready,revision:ready?collectorRevision('ahrefs',result):'',reason:result.error||(ready?'读取已加载的 Ahrefs 项目':'等待核心指标加载')}

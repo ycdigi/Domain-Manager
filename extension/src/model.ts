@@ -1,3 +1,5 @@
+import {siteSearchTarget} from '../../shared/site-search'
+import { websiteStages,type WebsiteStage } from '../../shared/website-classification'
 import { isValidDate } from '../../functions/utils/domain-validation'
 import type {CollectorState} from './collector-watch'
 export const collectorStateForPage=(message:any,sender:any,page:{tabId:number;url:string},extensionId:string):CollectorState|null=>{
@@ -7,11 +9,11 @@ export const collectorStateForPage=(message:any,sender:any,page:{tabId:number;ur
   // MessageSender.url can retain the document's initial URL after same-document navigation.
   // The current tab URL and reported URL must still match the sidebar exactly.
   if(source.origin!==current.origin)return null
-  const kind=current.origin==='https://search.google.com'&&current.pathname==='/search-console/performance/search-analytics'?'gsc':current.origin==='https://app.ahrefs.com'&&current.pathname==='/dashboard'?'ahrefs':null
+  const kind=current.origin==='https://search.google.com'&&current.pathname==='/search-console/performance/search-analytics'?'gsc':current.origin==='https://app.ahrefs.com'&&current.pathname==='/dashboard'?'ahrefs':siteSearchTarget(current.href)?'site-search':null
   return kind&&message.state.kind===kind?message.state:null
  }catch{return null}
 }
-export interface SiteOption { id:number;domains:string[];gsc_saved_at?:string|null }
+export interface SiteOption { id:number;domains:string[];stage?:WebsiteStage;gsc_saved_at?:string|null }
 // Older services cached full domain objects; expose only picker fields to the sidebar.
 export const siteOptions=(value:unknown):SiteOption[]=>{
  if(!Array.isArray(value))throw new Error('网站列表格式无效，请刷新网站资料')
@@ -22,7 +24,7 @@ export const siteOptions=(value:unknown):SiteOption[]=>{
    if(typeof domain!=='string'||!domain.trim())throw new Error('网站域名格式无效，请刷新网站资料')
    return {domain,primary:typeof entry==='object'&&entry?.is_primary===1}
   }).sort((a:any,b:any)=>Number(b.primary)-Number(a.primary)).map((entry:any)=>entry.domain)
-  return {id:site.id,domains,...(site.gsc_saved_at===null||typeof site.gsc_saved_at==='string'?{gsc_saved_at:site.gsc_saved_at}:{})}
+  return {id:site.id,domains,...(websiteStages.includes(site.stage)?{stage:site.stage}:{}),...(site.gsc_saved_at===null||typeof site.gsc_saved_at==='string'?{gsc_saved_at:site.gsc_saved_at}:{})}
  })
 }
 export const defaultOrigin='https://domain-manager-4j0.pages.dev'

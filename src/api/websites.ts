@@ -19,6 +19,10 @@ export interface WebsiteDomain {
   service_type: string
   status: '在线' | '离线'
   memo?: string | null
+  seo_dr?: number | null
+  seo_referring_domains?: number | null
+  seo_keywords?: number | null
+  seo_saved_at?: string | null
   last_status_check_at?: string | null
 }
 

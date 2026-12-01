@@ -1,3 +1,5 @@
+import {siteSearchTarget} from '../../shared/site-search'
+import { websiteStages } from '../../shared/website-classification'
 import { readAhrefsPage } from './ahrefs-reader'
 import { ahrefsDecision, validateAhrefsItem } from '../../shared/ahrefs'
 import { readApiResponse } from '../../shared/api-response'
@@ -47,7 +49,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
  const api=async(path:string,method='GET',body?:unknown)=>{
   const {connection}=await state();if(!connection?.token)throw new Error('请先登录网站管理系统')
   const route=method+' '+path
-  if(!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
+  if(!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
   const id=path.match(/^\/api\/websites\/(\d+)\/top-pages$/)?.[1]
   if(method==='POST'&&id&&(body as any)?.gsc){
    const local=await state(),{cooldowns}=local;let saved=storedGscReceipt(local,Number(id))
@@ -72,6 +74,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    if(id&&result.data?.gsc_saved_at){const cooldowns={...latest.cooldowns};delete cooldowns[id];await store.set({cooldowns,...(sites?{sites:{...sites,items:sites.items.map((site:any)=>site.id===Number(id)?{...site,gsc_saved_at:result.data.gsc_saved_at}:site)}}:{})})}
    if(method==='POST'&&['/api/websites','/api/domains'].includes(path))await store.remove('sites')
    const siteId=path.match(/^\/api\/websites\/(\d+)(?:\/|$)/)?.[1]
+   if(method==='PATCH'&&siteId&&path===`/api/websites/${siteId}`&&websiteStages.includes((body as any)?.stage)&&sites)await store.set({sites:{...sites,items:sites.items.map((site:any)=>site.id===Number(siteId)?{...site,stage:(body as any).stage}:site)}})
    const keep=(key:string)=>!(siteId&&(key===`context:${siteId}`||key===`gsc:${siteId}`)||path.startsWith('/api/prompts')&&key.startsWith('prompt')||path.startsWith('/api/domains')&&(key.startsWith('context:')||key==='catalog:domains')||path.endsWith('/extension-resource')&&key==='catalog:resources'||path==='/api/websites'&&key==='catalog:domains')
    await store.set({cache:Object.fromEntries(Object.entries(cache).filter(([key])=>keep(key)))})
   })}
@@ -151,7 +154,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    const [tab]=await activeTab(message)
    // Chrome withholds tab.url before the optional host grant; keep authorization reachable.
    const permission=await browser.permissions.contains({origins:['https://app.ahrefs.com/*']})?{}:{permissionRequired:true}
-   if(!tab?.id||!/^https:\/\/(?:search\.google\.com\/search-console\/performance\/search-analytics|app\.ahrefs\.com\/dashboard)(?:[?#]|$)/.test(tab.url||''))return {watching:false,...permission}
+   if(!tab?.id||!siteSearchTarget(tab.url||'')&&!/^https:\/\/(?:search\.google\.com\/search-console\/performance\/search-analytics|app\.ahrefs\.com\/dashboard)(?:[?#]|$)/.test(tab.url||''))return {watching:false,...permission}
    if(tab.url.startsWith('https://app.ahrefs.com/')&&permission.permissionRequired)return {watching:false,...permission}
    await browser.scripting.executeScript({target:{tabId:tab.id},files:['collector-watch.js']})
    return {watching:true,...permission}
@@ -184,7 +187,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    return cached(`prompt:${message.id}`,15*60000,Boolean(message.force),()=>api(`/api/prompts/${message.id}`))
   }
   if(message.type==='TOOL_DRAFT'){
-   if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income|ahrefs|prompts):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')
+   if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income|ahrefs|prompts|site-search):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')
    if(message.value===undefined){await storageQueue;const latest=await state(),value=latest.toolDrafts?.[message.key]??null;return message.withOwner?{value,owner:latest.draftOwner??null,...(value===null&&['renewal:global','income:global'].includes(message.key)?{legacy:Object.fromEntries(Object.entries(latest.toolDrafts||{}).filter(([key])=>key.startsWith(message.key.split(':')[0]+':')&&key!==message.key))}:{})}:value}
    await change(async({toolDrafts={},draftOwner})=>{
     if(Object.prototype.hasOwnProperty.call(message,'owner')&&message.owner!==(draftOwner??null))throw new Error('工作区已切换，请重新打开工具')
@@ -205,13 +208,18 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    const version=generation,items=siteOptions(await api('/api/websites?view=extension'));await change(async latest=>{if(latest.connection?.token!==connection.token||generation!==version)throw new Error('资料已变化，请重新读取');await store.set({sites:{origin:connection.origin,saved_at:Date.now(),items}})});return items
   }
   if(message.type==='API')return api(message.path,message.method,message.body)
-  if(message.type==='CAPTURE_GSC'||message.type==='CAPTURE_PAGE'||message.type==='CAPTURE_TEXT'||message.type==='CAPTURE_COUNTS'){
+  if(message.type==='CAPTURE_SITE_SEARCH'||message.type==='CAPTURE_GSC'||message.type==='CAPTURE_PAGE'||message.type==='CAPTURE_TEXT'||message.type==='CAPTURE_COUNTS'){
    const [tab]=await activeTab(message);if(!tab?.id)throw new Error('未找到当前标签页')
    if(message.expectedPage&&(message.expectedPage.tabId!==tab.id||message.expectedPage.url!==(tab.url||'')))throw new Error('当前页面已变化，请重新读取')
    if(!tab.url)throw new Error(pageAccessMessage)
    if(!/^https?:\/\//.test(tab.url))throw new Error('此页面不支持读取，请切换普通网页或直接粘贴内容')
    try{
-    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_GSC'?{args:[(message.daily===undefined?['date','day'].includes(new URL(tab.url).searchParams.get('breakdown')||''):message.daily)?'daily':'pages']}:{}),func:message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
+    if(message.type==='CAPTURE_SITE_SEARCH'){
+     if(!siteSearchTarget(tab.url))throw new Error('请打开 Google 的 site:域名 网页搜索')
+     await browser.scripting.executeScript({target:{tabId:tab.id},files:['site-search-reader.js']})
+     await verifyPage(message,tab)
+    }
+    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_GSC'?{args:[(message.daily===undefined?['date','day'].includes(new URL(tab.url).searchParams.get('breakdown')||''):message.daily)?'daily':'pages']}:{}),func:message.type==='CAPTURE_SITE_SEARCH'?()=>((globalThis as any).__dmSiteSearch?.()):message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
     await verifyPage(message,tab)
     if(!result[0]?.result)throw new Error('页面未返回可识别内容');if(result[0].result.error)throw new Error(result[0].result.error);return result[0].result
    }catch(error){const detail=error instanceof Error?error.message:String(error);throw new Error(/Cannot access contents|permission to access|Missing host permission/i.test(detail)?pageAccessMessage:detail)}

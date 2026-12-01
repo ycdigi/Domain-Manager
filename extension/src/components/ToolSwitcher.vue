@@ -15,7 +15,7 @@ import {onBeforeUnmount,onMounted,ref,useId} from 'vue'
 import ActionIcon from './ActionIcon.vue'
 defineProps<{current:string;busy:boolean}>()
 const emit=defineEmits<{change:[key:string]}>()
-const entries=[{key:'context',label:'网站'},{key:'gsc',label:'GSC'},{key:'quick',label:'录入'},{key:'prompts',label:'提示词'},{key:'renewal',label:'续费'},{key:'maintenance',label:'维护'},{key:'income',label:'收入'},{key:'markdown',label:'MD'}]
+const entries=[{key:'context',label:'网站'},{key:'gsc',label:'GSC'},{key:'site-search',label:'Site'},{key:'quick',label:'录入'},{key:'prompts',label:'提示词'},{key:'renewal',label:'续费'},{key:'maintenance',label:'维护'},{key:'income',label:'收入'},{key:'markdown',label:'MD'}]
 const menuId='tool-menu-'+useId().replace(/[^a-z0-9-]/gi,''),trigger=ref<HTMLButtonElement>(),menu=ref<HTMLElement>(),expanded=ref(false)
 const nativeFocus='focusGroup' in HTMLElement.prototype
 const invoker='commandForElement' in HTMLButtonElement.prototype?{commandfor:menuId,command:'toggle-popover'}:{popovertarget:menuId}

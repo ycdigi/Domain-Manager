@@ -12,6 +12,7 @@
    <ToolSwitcher :current="ui.tab" :busy="busy" @change="changeTab" />
    <aside v-if="pending" class="pending-capture" aria-label="待载入内容"><span class="capture-label">待载入</span><span class="capture-title" :title="pending.title || pending.url || '选中文本'">{{ pending.title || pending.url || '选中文本' }}</span><div class="capture-actions"><IconButton icon="download" label="载入收集内容" @click="loadCapture" :disabled="busy" /><IconButton icon="close" label="移除待载入内容" @click="dismissCapture" :disabled="busy" /></div></aside>
    <section v-if="usesWebsite" class="site-picker"><div class="field-heading"><div class="field-title"><label for="website">{{ ui.tab==='quick'&&ui.quick.kind==='domain'?'关联网站（可选）':'目标网站' }}</label><span v-if="ui.tab==='gsc'" class="field-meta">GSC · 近 3 个月</span></div><HelpTip v-if="ui.tab==='gsc'" label="GSC 采集规则">Web · 无筛选 · 点击降序。网页 Top 10 与「日期 / 天」整站日数据可按任意顺序读取（每日表每页 100 行）。保存间隔超过 20 天。</HelpTip></div><div class="inline"><IconButton v-if="ui.tab==='gsc'" icon="read" label="读取当前 GSC 页面" description="智能读取网页 Top 10 或整站每日数据" @click="captureGsc" :disabled="busy||!eligible" /><select id="website" :value="websiteId" @change="selectWebsite" :disabled="busy"><option value="">请选择网站</option><option v-for="site in sites" :key="site.id" :value="String(site.id)">{{ site.domains[0] || '无域名' }}</option></select><IconButton icon="refresh" label="刷新网站列表" @click="loadSites(true)" :disabled="busy" /></div><p v-if="!sites.length" class="hint">暂无网站</p></section>
+   <div v-if="ui.tab==='gsc'&&websiteId" class="stage-editor inline"><label for="website-stage">阶段</label><select id="website-stage" v-model="stageValue" :disabled="busy"><option v-if="!selectedSite?.stage" value="" disabled>请选择阶段</option><option v-for="stage in websiteStages" :key="stage">{{ stage }}</option></select><IconButton v-if="stageChanged" icon="save" label="保存阶段" @click="saveStage" :disabled="busy" /></div>
    <div v-if="usesWebsite&&pageStatus" class="page-status"><span>{{ pageStatus }}</span><IconButton v-if="currentSiteId&&String(currentSiteId)!==websiteId" icon="current" label="使用当前网站" @click="useCurrentSite" :disabled="busy" /></div>
    <SiteContext ref="activeTool" v-if="ui.tab==='context'" :key="websiteId" :website-id="Number(websiteId)||0" :origin="origin" @quick="openQuickSafely" @gsc="changeTab('gsc')" @busy="childBusy=$event" />
    <section v-else-if="ui.tab==='gsc'" aria-label="GSC 采集"><details v-if="ui.unassignedGsc"><summary>旧 GSC 草稿待核对</summary><p class="hint">{{ ui.unassignedGsc.gsc?.gsc.property || ui.unassignedGsc.dailyDraft?.gsc.property || ui.unassignedGsc.manual.property || '未注明资源' }}</p><button type="button" :disabled="busy" @click="restoreUnassignedGsc"><ActionIcon name="download" />载入后核对</button></details>
@@ -32,6 +33,7 @@
      <button v-if="canSaveGsc" class="primary" :disabled="busy" @click="saveGsc"><ActionIcon name="save" />{{ busy?'正在保存…':'确认保存 GSC 记录' }}</button>
     </div><InlineNotice v-model="notice" />
    </section>
+   <section v-else-if="ui.tab==='site-search'"><SiteSearchCollector ref="siteSearchCollector" v-if="websiteId" :key="websiteId" :website-id="Number(websiteId)" :sites="sites" @busy="childBusy=$event" /><p v-else class="hint">请选择查询域名对应的网站</p></section>
    <form v-else-if="ui.tab==='quick'" aria-label="快捷录入" @submit.prevent="saveQuick"><fieldset :disabled="busy">
     <div class="field-heading"><label for="quick-kind">录入内容</label><HelpTip v-if="ui.quick.kind==='ahrefs'" label="Ahrefs 更新规则">超过 15 天且 Organic keywords 变化才更新。仅采集已加载项目，K/M 为近似值。</HelpTip></div><select id="quick-kind" v-model="ui.quick.kind" :disabled="busy"><option value="metrics">网站指标</option><option value="ahrefs">Ahrefs 指标</option><option value="website">新增网站</option><option value="domain">新增域名</option><option value="work">工作登记</option><option value="task">网站任务</option><option value="note">运营想法</option></select>
     <AhrefsCollector ref="ahrefsCollector" v-if="ui.quick.kind==='ahrefs'" @busy="childBusy=$event" /><template v-else>
@@ -57,6 +59,8 @@
  <ToolBindings v-if="authenticated&&bindingsOpen" :initial="bindings" :owner="draftOwner" @close="bindingsOpen=false" @saved="bindingsSaved" />
 </template>
 <script setup lang="ts">
+import SiteSearchCollector from './SiteSearchCollector.vue'
+import {siteSearchTarget} from '../../shared/site-search'
 import QuickBar from './components/QuickBar.vue'
 import ToolSwitcher from './components/ToolSwitcher.vue'
 import ToolBindings from './components/ToolBindings.vue'
@@ -77,17 +81,19 @@ import { rpc,bindSidebarWindow } from './rpc'
 import {createDraftWriter} from './local-draft'
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { parsePromptPaste, validatePromptFields, type PromptFields } from '../../shared/prompts'
+import { websiteStages } from '../../shared/website-classification'
 import { workKinds } from '../../shared/website-management'
 import { recognizeTopPages, validateTopPageSnapshot, type TopPageSnapshot } from '../../shared/top-pages'
 import { gscCanUpdate, gscNextUpdate, gscIntervalMs, recognizeGscDays, validateGsc } from '../../shared/gsc'
 import { todayShanghaiDate } from '../../functions/utils/domain-validation'
 import { recognizeCounts } from './recognize'
-import { defaultOrigin, emptyQuickForm, matchWebsite, gscBelongsToSite, collectorStateForPage, quickRequest, switchQuickWebsite, switchQuickKind, serviceOrigin, type SiteOption } from './model'
+import { defaultOrigin, emptyQuickForm, matchWebsite, gscBelongsToSite, collectorStateForPage, quickRequest, switchQuickWebsite, switchQuickKind, serviceOrigin, type SiteOption,siteOptions } from './model'
 const MarkdownTool=defineAsyncComponent(()=>import('./MarkdownTool.vue'))
 const markdownTool=ref<{flushDraft:()=>Promise<void>;discardDraft:()=>void}>()
+const siteSearchCollector=ref<{capture:(canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const ahrefsCollector=ref<{capture:(authorized?:boolean,canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const activeTool=ref<{flushDraft:()=>Promise<void>}>()
-const flushDrafts=async()=>{await markdownTool.value?.flushDraft();await activeTool.value?.flushDraft?.();await ahrefsCollector.value?.flushDraft?.();try{await uiWriter.flush()}catch{throw new Error('本机草稿保存失败，请保留当前侧栏并重试')}}
+const flushDrafts=async()=>{await markdownTool.value?.flushDraft();await activeTool.value?.flushDraft?.();await ahrefsCollector.value?.flushDraft?.();await siteSearchCollector.value?.flushDraft?.();try{await uiWriter.flush()}catch{throw new Error('本机草稿保存失败，请保留当前侧栏并重试')}}
 const changeTab=(tab:string)=>run(async()=>{await flushDrafts();ui.tab=tab})
 declare const chrome:any
 const origin=ref(defaultOrigin),username=ref(''),password=ref(''),authenticated=ref(false),rootBusy=ref(false),childBusy=ref(false),error=ref(''),notice=ref(''),sites=ref<SiteOption[]>([]),pending=ref<any>(null)
@@ -95,7 +101,7 @@ const busy=computed(()=>rootBusy.value||childBusy.value)
 const promptOpen=ref(false),incomeScope=ref('website')
 const emptyManual=()=>({raw:'',daily:'',property:'',period_start:'',period_end:'',clicks:'',impressions:'',ctr:'',position:'',confirmed:false})
 type GscDraft={gsc:(TopPageSnapshot&{gsc:NonNullable<TopPageSnapshot['gsc']>})|null;dailyDraft:{gsc:NonNullable<TopPageSnapshot['gsc']>}|null;manual:ReturnType<typeof emptyManual>}
-const blank=()=>({version:2,manualPage:'',gscDrafts:{} as Record<string,GscDraft>,unassignedGsc:null as GscDraft|null,tab:'context',websiteId:'',quick:emptyQuickForm(todayShanghaiDate()),quickDrafts:{} as Record<string,ReturnType<typeof emptyQuickForm>>,promptPaste:'',prompt:null as PromptFields|null,dailyDraft:null as {gsc:NonNullable<TopPageSnapshot['gsc']>}|null,gsc:null as (TopPageSnapshot&{gsc:NonNullable<TopPageSnapshot['gsc']>})|null,manual:emptyManual()})
+const blank=()=>({version:2,stageDrafts:{} as Record<string,string>,manualPage:'',gscDrafts:{} as Record<string,GscDraft>,unassignedGsc:null as GscDraft|null,tab:'context',websiteId:'',quick:emptyQuickForm(todayShanghaiDate()),quickDrafts:{} as Record<string,ReturnType<typeof emptyQuickForm>>,promptPaste:'',prompt:null as PromptFields|null,dailyDraft:null as {gsc:NonNullable<TopPageSnapshot['gsc']>}|null,gsc:null as (TopPageSnapshot&{gsc:NonNullable<TopPageSnapshot['gsc']>})|null,manual:emptyManual()})
 const ui=reactive(blank()),websiteId=computed(()=>ui.websiteId)
 const copy=<T,>(value:T):T=>JSON.parse(JSON.stringify(value))
 const setWebsite=(id:string)=>{
@@ -105,13 +111,13 @@ const setWebsite=(id:string)=>{
  switchQuickWebsite(ui,id,todayShanghaiDate());ui.websiteId=id
  Object.assign(ui,copy(ui.gscDrafts[id||'none']||{gsc:null,dailyDraft:null,manual:emptyManual()}))
 }
-const usesWebsite=computed(()=>['context','maintenance','gsc'].includes(ui.tab)||ui.tab==='income'&&incomeScope.value==='website'||ui.tab==='quick'&&!['website','ahrefs'].includes(ui.quick.kind))
+const usesWebsite=computed(()=>['context','maintenance','gsc','site-search'].includes(ui.tab)||ui.tab==='income'&&incomeScope.value==='website'||ui.tab==='quick'&&!['website','ahrefs'].includes(ui.quick.kind))
 let switchingKind=false
 watch(()=>ui.quick.kind,(kind,previous)=>{if(!switchingKind&&kind!==previous){switchingKind=true;switchQuickKind(ui,previous,todayShanghaiDate());switchingKind=false}},{flush:'sync'})
 const currentPage=ref({windowId:0,tabId:0,url:'',title:''}),collector=ref<CollectorState|null>(null),ahrefsPermissionRequired=ref(false)
 let currentReadVersion=0,sidebarWindowId:number|undefined
 const pageIdentity=computed(()=>{try{const page=currentPage.value,url=new URL(page.url);url.hash='';const resource=url.origin==='https://search.google.com'?url.searchParams.get('resource_id'):null;return `${page.windowId}:${page.tabId}:`+(resource?url.origin+url.pathname+'?resource_id='+resource:url.href)}catch{return `${currentPage.value.windowId}:${currentPage.value.tabId}:unavailable`}})
-const currentSiteId=computed(()=>{try{const url=new URL(currentPage.value.url);return matchWebsite(sites.value,url.origin==='https://search.google.com'?url.searchParams.get('resource_id')||url.href:url.href)}catch{return null}})
+const currentSiteId=computed(()=>{try{const url=new URL(currentPage.value.url);return matchWebsite(sites.value,url.origin==='https://search.google.com'?url.searchParams.get('resource_id')||url.href:siteSearchTarget(url.href)?'https://'+siteSearchTarget(url.href)!.domain:url.href)}catch{return null}})
 const readCurrent=async()=>{
  const version=++currentReadVersion;collector.value=null;ahrefsPermissionRequired.value=false
  try{
@@ -138,7 +144,7 @@ const pageStatus=computed(()=>{
 let following=false,followBlocked=''
 const bindings=ref<ToolBinding[]>([]),bindingsReady=ref(false),bindingsOpen=ref(false)
 let routedPage=''
-const loadBindings=async()=>{bindingsReady.value=false;routedPage='';const stored=await rpc({type:'TOOL_DRAFT',key:'bindings:global'});bindings.value=stored==null?defaultToolBindings.map(rule=>({...rule})):validateToolBindings(stored.rules);bindingsReady.value=true}
+const loadBindings=async()=>{bindingsReady.value=false;routedPage='';const stored=await rpc({type:'TOOL_DRAFT',key:'bindings:global'});bindings.value=stored==null?defaultToolBindings.map(rule=>({...rule})):validateToolBindings(stored.rules);if(stored&&stored.version===1){for(const rule of defaultToolBindings.filter(rule=>rule.tool==='site-search'))if(bindings.value.length<32&&!bindings.value.some(existing=>existing.pattern===rule.pattern))bindings.value.push({...rule});await rpc({type:'TOOL_DRAFT',key:'bindings:global',value:{version:2,rules:bindings.value},owner:draftOwner})}bindingsReady.value=true}
 const bindingsSaved=(rules:ToolBinding[])=>{bindings.value=rules;routedPage=''}
 const followTool=async()=>{
  if(!ready||!authenticated.value||!bindingsReady.value||busy.value||bindingsOpen.value||routedPage===pageIdentity.value)return
@@ -165,6 +171,9 @@ const openQuickSafely=(kind:string)=>run(async()=>{await flushDrafts();openQuick
 const tabChanged=(info?:any)=>{if(!info?.windowId||info.windowId===sidebarWindowId)void readCurrent()}
 const tabUpdated=(_id:number,change:any,tab:any)=>{if(tab.windowId===sidebarWindowId&&tab.active&&(change.url||change.status==='complete'))void readCurrent()}
 const selectedSite=computed(()=>sites.value.find(site=>site.id===Number(websiteId.value)))
+const stageValue=computed({get:()=>ui.stageDrafts[websiteId.value]??selectedSite.value?.stage??'',set:value=>{ui.stageDrafts[websiteId.value]=value}})
+const stageChanged=computed(()=>websiteStages.some(stage=>stage===stageValue.value)&&stageValue.value!==selectedSite.value?.stage)
+const saveStage=()=>run(async()=>{if(!stageChanged.value)return;const id=websiteId.value,stage=stageValue.value;await rpc({type:'API',path:`/api/websites/${id}`,method:'PATCH',body:{stage}});const site=sites.value.find(site=>site.id===Number(id));if(site)site.stage=stage as typeof websiteStages[number];if(ui.stageDrafts[id]===stage)delete ui.stageDrafts[id];notice.value='阶段已保存'})
 type GscStatus={saved_at:string|null;known:boolean;loading:boolean;error:string}
 const gscStatuses=reactive<Record<number,GscStatus>>({}),gscClock=ref(Date.now())
 const gscTargetId=computed(()=>currentSiteId.value?(ui.manualPage===pageIdentity.value?Number(websiteId.value):currentSiteId.value):0)
@@ -299,15 +308,16 @@ const automaticRead=async()=>{
  const state=actionCollector.value,page=pageIdentity.value
  if(!ready||!authenticated.value||busy.value||bindingsOpen.value||!state||!state.ready&&!state.preparable||!state.revision)return
  if(state.kind==='gsc'&&(ui.tab!=='gsc'||!eligible.value||String(gscTargetId.value)!==websiteId.value||ui.manual.raw.trim()||ui.manual.daily.trim()))return
+ if(state.kind==='site-search'&&(ui.tab!=='site-search'||!siteSearchCollector.value||String(currentSiteId.value)!==websiteId.value))return
  if(state.kind==='ahrefs'&&(ui.tab!=='quick'||ui.quick.kind!=='ahrefs'||!ahrefsCollector.value))return
  const token=page+':'+websiteId.value+':'+state.kind+':'+(state.mode||'')+':'+state.revision
  if(token===lastAutomaticRead)return
  lastAutomaticRead=token
  rootBusy.value=true
- try{await flushDrafts();const current=()=>page===pageIdentity.value&&collector.value?.url===state.url&&(state.preparable||collector.value?.revision===state.revision);if(!current()){lastAutomaticRead='';return}if(state.kind==='gsc')await readGsc(state.mode==='daily',Boolean(state.preparable),current);else await ahrefsCollector.value?.capture(true,current);if(!current())lastAutomaticRead=''}
+ try{await flushDrafts();const current=()=>page===pageIdentity.value&&collector.value?.url===state.url&&(state.preparable||collector.value?.revision===state.revision);if(!current()){lastAutomaticRead='';return}if(state.kind==='gsc')await readGsc(state.mode==='daily',Boolean(state.preparable),current);else if(state.kind==='site-search')await siteSearchCollector.value?.capture(current);else await ahrefsCollector.value?.capture(true,current);if(!current())lastAutomaticRead=''}
  catch(cause){if(page===pageIdentity.value)error.value=(cause as Error).message}finally{rootBusy.value=false}
 }
-watch(()=>[actionCollector.value,ui.tab,ui.quick.kind,websiteId.value,busy.value,bindingsOpen.value,ahrefsCollector.value],()=>{void automaticRead()},{flush:'post'})
+watch(()=>[actionCollector.value,ui.tab,ui.quick.kind,websiteId.value,busy.value,bindingsOpen.value,ahrefsCollector.value,siteSearchCollector.value],()=>{void automaticRead()},{flush:'post'})
 const canSaveGsc=computed(()=>eligible.value&&!!ui.gsc&&!!gscPreview.value?.daily?.length&&gscBelongsToSite(selectedSite.value,ui.gsc.gsc.property))
 const copiedUrl=ref('');let copyTimer:ReturnType<typeof setTimeout>|undefined
 const copyGscUrl=(url:string)=>run(async()=>{try{await navigator.clipboard.writeText(url);copiedUrl.value=url;clearTimeout(copyTimer);copyTimer=setTimeout(()=>{copiedUrl.value=''},2000);notice.value='URL 已复制'}catch{throw new Error('复制失败，请手动选择完整 URL 复制')}})
@@ -352,7 +362,7 @@ const shortcut=(key:string)=>{
 }
 let ready=false
 watch(ui,()=>{if(ready&&authenticated.value)uiWriter.update({draft:ui,owner:draftOwner})},{deep:true,flush:'sync'})
-const storageChanged=(changes:any,area:string)=>{if(area!=='local')return;if(changes.pendingCapture)pending.value=changes.pendingCapture.newValue||null;if(changes.connection&&!changes.connection.newValue){authenticated.value=false;localGscRead++;gscRequests.clear();for(const id of Object.keys(gscStatuses))delete gscStatuses[Number(id)]}if(authenticated.value&&(changes.cache||changes.cooldowns||changes.sites))void refreshLocalGscStatuses().catch(cause=>{if(authenticated.value)error.value='本机更新时间读取失败：'+cause.message})}
+const storageChanged=(changes:any,area:string)=>{if(area!=='local')return;if(authenticated.value&&changes.sites?.newValue?.items)sites.value=siteOptions(changes.sites.newValue.items).sort((a,b)=>(a.domains[0]||'').localeCompare(b.domains[0]||''));if(changes.pendingCapture)pending.value=changes.pendingCapture.newValue||null;if(changes.connection&&!changes.connection.newValue){authenticated.value=false;localGscRead++;gscRequests.clear();for(const id of Object.keys(gscStatuses))delete gscStatuses[Number(id)]}if(authenticated.value&&(changes.cache||changes.cooldowns||changes.sites))void refreshLocalGscStatuses().catch(cause=>{if(authenticated.value)error.value='本机更新时间读取失败：'+cause.message})}
 onMounted(()=>{window.addEventListener('focus',refreshGscClock);document.addEventListener('visibilitychange',refreshGscClock);chrome.runtime.onMessage.addListener(collectorChanged);chrome.permissions.onAdded?.addListener(tabChanged);chrome.permissions.onRemoved?.addListener(tabChanged);void run(async()=>{sidebarWindowId=await bindSidebarWindow();const state=await rpc({type:'STATE'});origin.value=state.origin;authenticated.value=state.authenticated;draftOwner=state.owner;pending.value=state.pendingCapture;if(state.draft)restoreDraft(state.draft);if(authenticated.value){await fetchSites(false);await loadBindings();migrateGscDraft();await readCurrent()}ready=true;uiWriter.update({draft:ui,owner:draftOwner});chrome.tabs.onActivated?.addListener(tabChanged);chrome.tabs.onUpdated?.addListener(tabUpdated);chrome.storage.onChanged.addListener(storageChanged)})})
 onUnmounted(()=>{clearTimeout(copyTimer);clearTimeout(cooldownTimer);window.removeEventListener('focus',refreshGscClock);document.removeEventListener('visibilitychange',refreshGscClock);chrome.runtime.onMessage.removeListener(collectorChanged);chrome.permissions.onAdded?.removeListener(tabChanged);chrome.permissions.onRemoved?.removeListener(tabChanged);chrome.storage.onChanged.removeListener(storageChanged);chrome.tabs.onActivated?.removeListener(tabChanged);chrome.tabs.onUpdated?.removeListener(tabUpdated)})
 </script>

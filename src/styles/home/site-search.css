@@ -1,0 +1,8 @@
+.site-search-history {margin-block:12px;padding:12px;background:var(--el-bg-color);border:1px solid var(--el-border-color);border-radius:6px;}
+.site-search-history summary {cursor:pointer;font-weight:600;}
+.site-search-history p {color:var(--el-text-color-secondary);}
+.site-search-scroll {overflow:auto;max-height:360px;}
+.site-search-scroll table {width:100%;border-collapse:collapse;}
+.site-search-scroll th,.site-search-scroll td {padding:8px 12px;text-align:start;white-space:nowrap;font-variant-numeric:tabular-nums;}
+
+.site-table .site-search-scroll th,.site-table .site-search-scroll td {position:static;box-shadow:none;border-inline:0;block-size:auto;background:var(--el-bg-color);}

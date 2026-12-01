@@ -226,3 +226,11 @@ a .action-icon {width:13px;height:13px;margin:0 0 0 3px;vertical-align:-2px;}
 .gsc-url {display:flex;align-items:center;gap:4px;min-width:0;}
 .gsc-url a {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .gsc-url .icon-button {flex:none;}
+
+.stage-editor {margin-block:8px;}
+.stage-editor label {margin:0;white-space:nowrap;}
+.stage-editor select {flex:1;min-width:0;}
+
+.site-search-preview table {min-width:320px;}
+.site-search-preview th,.site-search-preview td {white-space:nowrap;}
+.site-search-preview th:nth-child(2) {width:88px;}

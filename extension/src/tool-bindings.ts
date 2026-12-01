@@ -1,7 +1,8 @@
-export const bindingTools=[{key:'context',label:'网站'},{key:'gsc',label:'GSC'},{key:'ahrefs',label:'Ahrefs'},{key:'quick',label:'录入 · 指标'},{key:'prompts',label:'提示词'},{key:'renewal',label:'续费'},{key:'maintenance',label:'维护'},{key:'income',label:'收入'},{key:'markdown',label:'MD'}] as const
+import {siteSearchTarget} from '../../shared/site-search'
+export const bindingTools=[{key:'context',label:'网站'},{key:'site-search',label:'Site'},{key:'gsc',label:'GSC'},{key:'ahrefs',label:'Ahrefs'},{key:'quick',label:'录入 · 指标'},{key:'prompts',label:'提示词'},{key:'renewal',label:'续费'},{key:'maintenance',label:'维护'},{key:'income',label:'收入'},{key:'markdown',label:'MD'}] as const
 export type BindingTool=typeof bindingTools[number]['key']
 export type ToolBinding={pattern:string;tool:BindingTool;enabled:boolean}
-export const defaultToolBindings:ToolBinding[]=[{pattern:'perplexity.ai',tool:'markdown',enabled:true},{pattern:'search.google.com/search-console',tool:'gsc',enabled:true},{pattern:'app.ahrefs.com',tool:'ahrefs',enabled:true}]
+export const defaultToolBindings:ToolBinding[]=[{pattern:'perplexity.ai',tool:'markdown',enabled:true},{pattern:'search.google.com/search-console',tool:'gsc',enabled:true},{pattern:'app.ahrefs.com',tool:'ahrefs',enabled:true},{pattern:'google.com/search',tool:'site-search',enabled:true},{pattern:'google.com.hk/search',tool:'site-search',enabled:true},{pattern:'google.de/search',tool:'site-search',enabled:true}]
 function address(value:string){
  const url=new URL(value.includes('://')?value:'https://'+value)
  if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.search||url.hash||!url.hostname)throw new Error('请输入域名或网址路径，不含账号、参数或锚点')
@@ -22,7 +23,7 @@ export function validateToolBindings(value:unknown):ToolBinding[]{
 export function toolForPage(value:string,rules:ToolBinding[]):BindingTool|null{
  let page:URL;try{page=new URL(value);if(!['https:','http:'].includes(page.protocol))return null}catch{return null}
  const host=page.host.replace(/^www\./,'')
- const matches=rules.filter(rule=>{if(!rule.enabled)return false;const target=address(rule.pattern);return target.host===host&&(!target.path||page.pathname===target.path||page.pathname.startsWith(target.path+'/'))})
+ const matches=rules.filter(rule=>{if(!rule.enabled||rule.tool==='site-search'&&!siteSearchTarget(value))return false;const target=address(rule.pattern);return target.host===host&&(!target.path||page.pathname===target.path||page.pathname.startsWith(target.path+'/'))})
  matches.sort((a,b)=>address(b.pattern).path.length-address(a.pattern).path.length)
  return matches[0]?.tool??null
 }

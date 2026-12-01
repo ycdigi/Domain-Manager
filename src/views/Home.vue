@@ -182,6 +182,7 @@
                   {{ clickLabel(site) }}
                 </button>
               </td>
+              <td v-for="key in seoKeys" :key="key" class="site-seo-cell" :title="primaryDomain(site)?.seo_saved_at ? `Ahrefs · ${primaryDomain(site)!.domain} · ${primaryDomain(site)!.seo_saved_at}` : '主域名尚无 Ahrefs 记录'">{{ primaryDomain(site)?.[key] ?? '—' }}</td>
               <td>
                 <button type="button" class="site-cell site-choice-trigger" :aria-label="`服务商：${site.name}`" :data-choice-key="`${site.id}-service`" :aria-expanded="isChoice(site, 'service')" aria-controls="website-choice-panel" :title="'点击修改服务账号'" :disabled="busy || loading || !!accountError || Boolean(metricEdit)" @click="openChoice(site, 'service', $event)">
                   <ProviderIdentity v-if="directAccounts(site, false).length === 1" :provider="directAccounts(site, false)[0]!.provider" :provider-name="directAccounts(site, false)[0]!.provider_name" :name="directAccounts(site, false)[0]!.name" compact />
@@ -250,7 +251,7 @@
                 </div>
               </td>
             </tr>
-            <tr v-if="expandedSiteId === site.id" class="site-top-pages-row"><td :colspan="columns.length"><WebsiteTopPages :id="`top-pages-${site.id}`" :website="site" @optimize="openSite(site, 'work')" /></td></tr>
+            <tr v-if="expandedSiteId === site.id" class="site-top-pages-row"><td :colspan="columns.length"><WebsiteTopPages :id="`top-pages-${site.id}`" :website="site" @optimize="openSite(site, 'work')" /><WebsiteSiteSearch :website-id="site.id" /></td></tr>
             </template>
           </tbody>
         </table>
@@ -313,6 +314,7 @@ import ComputerIdentity from '../components/ComputerIdentity.vue'
 import ProviderIdentity from '../components/ProviderIdentity.vue'
 import WebsiteChoiceEditor, { type ChoiceValue, type WebsiteChoiceOption } from '../components/WebsiteChoiceEditor.vue'
 import type { ProviderAccount } from '../../functions/types'
+import WebsiteSiteSearch from '../components/WebsiteSiteSearch.vue'
 import { providerIdentity } from '../utils/provider-identity'
 import {
   getWebsites,
@@ -337,6 +339,7 @@ const stages = websiteStages
 const platforms = ['WordPress', 'Astro', 'Next.js', '其他']
 const ownerships = ['自营网站', '企业客户网站', '未分类']
 const countKeys = ['page_count', 'calculator_count', 'article_count'] as const
+const seoKeys = ['seo_dr','seo_referring_domains','seo_keywords'] as const
 const columns = [
   { key: 'identity', label: '网站 / 主域名', width: 240, grow: 0.25 },
   { key: 'platform', label: '技术栈', width: 56 },
@@ -344,6 +347,9 @@ const columns = [
   { key: 'calculator_count', label: '计算器数量', width: 90 },
   { key: 'article_count', label: '文章数量', width: 78 },
   { key: 'clicks', label: '日点击', width: 88 },
+  { key: 'seo_dr', label: 'DR', width: 56 },
+  { key: 'seo_referring_domains', label: '引用域', width: 82 },
+  { key: 'seo_keywords', label: '自然关键词', width: 100 },
   { key: 'provider', label: '服务商', width: 144, grow: 0.30 },
   { key: 'github', label: 'GitHub', width: 144, grow: 0.30 },
   { key: 'computer', label: '电脑', width: 120, grow: 0.15 },
@@ -489,6 +495,9 @@ const sortValue = (s: Website, key: string): string | number =>
               s.daily_clicks_range || ''
             ] ??
             -1,
+          seo_dr: primaryDomain(s)?.seo_dr ?? -1,
+          seo_referring_domains: primaryDomain(s)?.seo_referring_domains ?? -1,
+          seo_keywords: primaryDomain(s)?.seo_keywords ?? -1,
           provider: directAccounts(s, false).map(account => `${providerIdentity(account.provider, account.provider_name).label} ${account.name}`).join(' '),
           github: directAccounts(s, true).map(account => account.name).join(' '),
           computer: s.computer_name || '',

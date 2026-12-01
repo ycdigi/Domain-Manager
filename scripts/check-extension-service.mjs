@@ -1,6 +1,6 @@
 // Read-only release check. An invalid bearer probes routing without database access.
 const origin=new URL(process.argv[2]||'https://domain-manager-4j0.pages.dev').origin
-const routes=[['/api/extension-catalog?kind=domains',401],['/api/websites?view=extension',401],['/api/websites/1/extension-context?view=gsc',401],['/api/websites/1/top-pages',401],['/api/domain-seo?ids=1',401],['/api/extension-route-probe-missing',404]]
+const routes=[['/api/extension-catalog?kind=domains',401],['/api/websites?view=extension',401],['/api/websites/1/extension-context?view=gsc',401],['/api/websites/1/top-pages',401],['/api/domain-seo?ids=1',401],['/api/websites/1/site-search',401],['/api/extension-route-probe-missing',404]]
 let failures=0
 for(const [path,status] of routes){
  try{

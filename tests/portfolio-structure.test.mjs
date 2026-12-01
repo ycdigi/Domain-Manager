@@ -55,6 +55,23 @@ const create = () =>
     ),
     201
   )
+test('portfolio SEO uses the latest exact domain snapshot, preserves zero and drops renamed history', async () => {
+  await create()
+  store.sql(`INSERT INTO domain_seo_snapshots(domain_id,domain,organic_keywords,metrics_json,captured_at,saved_at) VALUES
+    (1,'example.com',99,'{"dr":20,"referring_domains":90}','2026-11-01T00:00:00Z','2026-11-01T00:00:00Z'),
+    (1,'example.com',0,'{"dr":0,"referring_domains":0}','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z');`)
+  const [site] = await call(sites.onRequestGet, ctx())
+  assert.deepEqual([site.domains[0].seo_dr,site.domains[0].seo_referring_domains,site.domains[0].seo_keywords],[0,0,0])
+  store.sql("UPDATE domains SET domain='renamed.test' WHERE id=1")
+  const [renamed] = await call(sites.onRequestGet, ctx())
+  assert.deepEqual([renamed.domains[0].seo_dr,renamed.domains[0].seo_referring_domains,renamed.domains[0].seo_keywords],[null,null,null])
+})
+test('extension picker exposes stage alongside domains without loading full website profiles', async () => {
+  await create()
+  await call(edit.onRequestPatch,ctx({stage:'下降'},'PATCH'))
+  const context=ctx();context.request=new Request('https://manager.test/api/websites?view=extension',{headers:context.request.headers})
+  assert.deepEqual(await call(sites.onRequestGet,context),[{id:1,stage:'下降',domains:['example.com']}])
+})
 test('generic counts survive stack and domain changes, legacy writes share the same values', async () => {
   await create()
   await call(

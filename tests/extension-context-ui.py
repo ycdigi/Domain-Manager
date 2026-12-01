@@ -19,12 +19,14 @@ class Handler(BaseHTTPRequestHandler):
    if path!='/api/login':writes.append((path,body))
   else:reads.append(path)
   if path=='/api/login':data={'token':'fixture'}
-  elif path=='/api/websites?view=extension':data=[{'id':1,'domains':['example.test']},{'id':2,'domains':['second.test']}]+created
+  elif path=='/api/websites?view=extension':data=[{'id':1,'domains':['example.test'],'stage':'增长'},{'id':2,'domains':['second.test'],'stage':'验证'}]+created
   elif path=='/api/websites' and self.command=='POST':created.append({'id':3,'domains':[body['domain']['domain']]});data={'website':{'id':3},'domains':[{'id':9,'domain':body['domain']['domain'],'website_id':3}]}
   elif path=='/api/domains' and self.command=='POST':data={'id':9,'website_id':body['website_id'],'domain':body['domain']}
   elif self.command=='POST' and path.endswith('/top-pages'):
    from datetime import datetime,timezone
    gsc_saved_at=datetime.now(timezone.utc).isoformat();data={**body,'gsc_saved_at':gsc_saved_at}
+  elif path.endswith('/site-search') and self.command=='POST':
+   data={'saved':True,'history':[{**body,'id':1,'scope':json.dumps(['https://www.google.com',body['query'],'','','','','',''],separators=(',',':'))}]}
   elif path.startswith('/api/prompts/'):unfavorited=True;data={'id':21,'is_favorite':0}
   elif path=='/api/extension-catalog?kind=domains':data=[{'id':7,'domain':'example.test','website_id':1}]
   elif path=='/api/extension-catalog?kind=accounts':data=[{'id':1,'name':'GH','provider':'github','status':'正常'}]
@@ -54,7 +56,7 @@ def fixture(p,delay_init=False,saved_at=None,legacy_menu=False):
  reads.clear();writes.clear();created.clear();unfavorited=False
  with tempfile.TemporaryDirectory(prefix='domain-context-test-') as tmp:
   unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked)
-  manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://search.google.com/*','https://app.ahrefs.com/*','https://example.test/*','https://second.test/*','https://www.perplexity.ai/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
+  manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://search.google.com/*','https://app.ahrefs.com/*','https://example.test/*','https://second.test/*','https://www.perplexity.ai/*','https://www.google.com/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
   context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':900})
   if legacy_menu:context.add_init_script("delete HTMLButtonElement.prototype.commandForElement;delete HTMLElement.prototype.focusGroup;delete ToggleEvent.prototype.source;const supports=CSS.supports.bind(CSS);CSS.supports=(...args)=>args[0]==='position-area'?false:supports(...args)")
   context.route('https://search.google.com/**',lambda route:route.fulfill(content_type='text/html',body=gsc_fixture('breakdown=date' in route.request.url).replace('example.test','second.test' if 'second.test' in route.request.url else 'example.test')))
@@ -349,7 +351,7 @@ def navigation_and_explicit_capture(p):
   expect(panel.locator('nav button:visible')).to_have_count(1)
   trigger.focus();panel.keyboard.press('ArrowDown');menu=panel.get_by_role('menu',name='工具');expect(menu.get_by_role('menuitemradio',name='网站',exact=True)).to_be_focused();panel.keyboard.press('End');expect(menu.get_by_role('menuitemradio',name='MD',exact=True)).to_be_focused();panel.keyboard.press('Escape');expect(trigger).to_be_focused();expect(menu).not_to_be_visible()
   for width in [320,390,430,640]:
-   panel.set_viewport_size({'width':width,'height':900});trigger.click();box=menu.bounding_box();assert box['x']>=8 and box['x']+box['width']<=width-8;expect(menu.get_by_role('menuitemradio')).to_have_count(8);panel.keyboard.press('Escape');assert panel.locator('nav').bounding_box()['height']<=44
+   panel.set_viewport_size({'width':width,'height':900});trigger.click();box=menu.bounding_box();assert box['x']>=8 and box['x']+box['width']<=width-8;expect(menu.get_by_role('menuitemradio')).to_have_count(9);panel.keyboard.press('Escape');assert panel.locator('nav').bounding_box()['height']<=44
   card=panel.get_by_role('region',name='当前网站工作台');expect(card.locator('.context-actions')).to_have_count(0);expect(card.get_by_text('暂无待办',exact=True)).to_have_count(1);expect(card.get_by_text('0 项待办',exact=False)).to_have_count(0);expect(card.get_by_role('button',name='添加想法',exact=True)).to_have_count(0)
   panel.evaluate("()=>{window.captures=0;window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=async msg=>{if(msg.type.startsWith('CAPTURE_'))window.captures++;return window.realSend(msg)}}")
   page.goto('https://example.test/article');page.bring_to_front();page.locator('#selection').evaluate('el=>{const range=document.createRange();range.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(range)}')
@@ -377,7 +379,7 @@ def url_bindings(p):
   panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='网址绑定',exact=True).click();dialog=panel.get_by_role('dialog',name='网址绑定',exact=True);expect(dialog).to_be_visible();expect(dialog.get_by_label('网址 1',exact=True)).to_have_value('perplexity.ai')
   for width in [320,430,640]:
    panel.set_viewport_size({'width':width,'height':900});assert dialog.evaluate('el=>el.scrollWidth<=el.clientWidth')
-  dialog.get_by_role('button',name='添加',exact=True).click();dialog.get_by_label('网址 4',exact=True).fill('example.test/wp-admin');dialog.get_by_label('工具 4',exact=True).select_option('quick');before=len(reads);dialog.get_by_role('button',name='保存绑定',exact=True).click();expect(dialog).not_to_be_visible();assert len(reads)==before
+  dialog.get_by_role('button',name='添加',exact=True).click();dialog.get_by_label('网址 7',exact=True).fill('example.test/wp-admin');dialog.get_by_label('工具 7',exact=True).select_option('quick');before=len(reads);dialog.get_by_role('button',name='保存绑定',exact=True).click();expect(dialog).not_to_be_visible();assert len(reads)==before
   page.goto('https://example.test/wp-admin/edit.php');page.bring_to_front();expect(panel.get_by_label('录入内容',exact=True)).to_have_value('metrics')
   panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='网址绑定',exact=True).click();dialog.get_by_label('网址 1',exact=True).fill('evil.test');panel.keyboard.press('Escape');expect(dialog).not_to_be_visible()
   before=panel.evaluate('window.captures');page.goto('https://www.perplexity.ai/search/four');page.bring_to_front();expect_tool(panel,'Markdown');assert panel.evaluate('window.captures')==before
@@ -429,7 +431,7 @@ def ahrefs_pending_domain_confirmation(p):
  with fixture(p) as (context,worker,panel,page):
   context.route('https://app.ahrefs.com/**',lambda route:route.fulfill(content_type='text/html',body=ahrefs_fixture()+ahrefs_fixture().replace('example.test','www.example.test')))
   page.goto('https://app.ahrefs.com/dashboard');page.bring_to_front();scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True);expect(scope.locator('tbody tr')).to_have_count(2);assert not any('kind=domains' in url or '/api/domain-seo' in url for url in reads)
-  scope.get_by_role('button',name='确认保存 2 个域名',exact=True).click();expect(scope.get_by_text('重复域名，已跳过',exact=True)).to_be_visible();assert any('kind=domains' in url for url in reads);assert len(writes)==1 and writes[0][0]=='/api/domain-seo' and len(writes[0][1]['items'])==1
+  scope.get_by_role('button',name='确认保存 2 个域名',exact=True).click();scope.locator('details').evaluate('el=>el.open=true');expect(scope.get_by_text('www.example.test · 重复域名，已跳过',exact=True)).to_be_visible();assert any('kind=domains' in url for url in reads);assert len(writes)==1 and writes[0][0]=='/api/domain-seo' and len(writes[0][1]['items'])==1
 
 
 def tool_menu_fallback(p):
@@ -445,6 +447,44 @@ def login_initialization(p):
  with fixture(p,delay_init=True) as (context,worker,panel,page):
   expect(picker(panel)).to_have_value('1');assert not writes
 
+def stage_editor(p):
+ from datetime import datetime,timezone
+ with fixture(p,saved_at=datetime.now(timezone.utc).isoformat()) as (context,worker,panel,page):
+  visit(page);stage=panel.get_by_label('阶段',exact=True);expect(stage).to_have_value('增长')
+  stage.select_option('下降');expect(panel.get_by_role('button',name='保存阶段',exact=True)).to_be_enabled();assert not writes
+  picker(panel).select_option('2');expect(stage).to_have_value('验证');picker(panel).select_option('1');expect(stage).to_have_value('下降')
+  panel.reload();expect(stage).to_have_value('下降');assert not writes
+  panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage.bind(chrome.runtime);chrome.runtime.sendMessage=async message=>message.type==='API'&&message.method==='PATCH'?{ok:false,error:'模拟阶段保存失败'}:window.realSend(message)}")
+  panel.get_by_role('button',name='保存阶段',exact=True).click();expect(panel.get_by_role('alert')).to_contain_text('模拟阶段保存失败');expect(stage).to_have_value('下降');assert not writes
+  panel.evaluate('chrome.runtime.sendMessage=window.realSend');panel.get_by_role('button',name='关闭提示',exact=True).click();panel.get_by_role('button',name='保存阶段',exact=True).click();expect(panel.get_by_role('button',name='保存阶段',exact=True)).to_have_count(0)
+  assert writes==[('/api/websites/1',{'stage':'下降'})],writes
+  panel.reload();expect(stage).to_have_value('下降')
+  assert not any('view=gsc' in url for url in reads),reads
+
+def ahrefs_filtered(p):
+ with fixture(p) as (context,worker,panel,page):
+  rows=[dict(domain=domain,reason=reason,metrics=dict(dr=3,referring_domains=389,organic_traffic=404,organic_keywords=28)) for domain,reason in [('new.test','new'),('changed.test','changed'),('interval.test','interval'),('same.test','unchanged'),('saved.test','saved')]]
+  worker.evaluate("async rows=>{const saved=await chrome.storage.local.get('toolDrafts');await chrome.storage.local.set({toolDrafts:{...saved.toolDrafts,'ahrefs:global':{version:1,rows,skipped:[{domain:'lazy.test',reason:'未加载'}],capturedAt:'2026-12-01T00:00:00Z'}}})}",rows)
+  nav(panel,'快捷录入');panel.get_by_label('录入内容',exact=True).select_option('ahrefs');scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True)
+  expect(scope.locator('tbody tr')).to_have_count(2);expect(scope.get_by_role('button',name='确认保存 2 个域名',exact=True)).to_be_visible();expect(scope.locator('summary')).to_have_text('跳过 4 项')
+  expect(scope.get_by_text('interval.test',exact=False)).not_to_be_visible();scope.locator('summary').click();expect(scope.get_by_text('interval.test · 未超过 15 天',exact=True)).to_be_visible();assert not writes
+
+def site_search(p):
+ with fixture(p) as (context,worker,panel,page):
+  context.route('https://www.google.com/**',lambda route:route.fulfill(content_type='text/html',body='<html><body><div id="results"><h3>Example result</h3></div></body></html>'))
+  page.goto('https://www.google.com/search?q=site%3Asecond.test');page.bring_to_front();expect_tool(panel,'Site')
+  expect(picker(panel)).to_have_value('2')
+  scope=panel.get_by_role('region',name='Google Site 查询',exact=True);expect(scope.get_by_text('打开 site:域名 搜索，显示结果数量后自动读取。',exact=True)).to_be_visible();before=list(reads)
+  page.evaluate("()=>{const el=document.createElement('div');el.id='result-stats';el.textContent='Page 3 of about 35 results (0.12s)';document.body.append(el)}")
+  expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_be_enabled();expect(scope.get_by_text('约 35',exact=True)).to_be_visible();assert not writes and reads==before,(reads,before)
+  panel.reload();expect(scope.get_by_text('约 35',exact=True)).to_be_visible();assert not writes
+  scope.get_by_role('button',name='保存 Site 数量',exact=True).click();expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_have_count(0);expect(scope.get_by_text('数量未变，已跳过',exact=True)).to_be_visible()
+  assert len(writes)==1 and writes[0][0]=='/api/websites/2/site-search' and writes[0][1]['estimated_count']==35,writes
+  page.evaluate("document.querySelector('#result-stats').textContent='About 40 results (0.13s)'");expect(scope.get_by_text('+5',exact=True)).to_be_visible();assert len(writes)==1
+  scope.locator('summary').click();panel.screenshot(path='/tmp/domain-site-search-plugin.png',full_page=True)
+  page.evaluate("document.querySelector('#result-stats').remove()");expect(scope.get_by_text('约 40',exact=True)).to_be_visible();assert len(writes)==1
+  page.goto('https://www.google.com/search?q=site%3Aexample.test');page.bring_to_front();expect(picker(panel)).to_have_value('1');expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_have_count(0)
+
 cases={'gsc-prepare-pages':gsc_prepare_pages,'gsc-prepare-daily-granularity':gsc_prepare_daily_granularity,'gsc-prepare-clipped-options':gsc_prepare_clipped_options,'gsc-saved-gate':gsc_saved_gate,'gsc-prepare-custom':gsc_prepare_custom,'gsc-prepare-cancel':gsc_prepare_cancel,'gsc-cooldown':gsc_cooldown,'gsc-prepare':gsc_prepare,'empty-actions':empty_actions,'spa-ahrefs':spa_ahrefs,'spa-gsc':spa_gsc,'login-initialization':login_initialization,'follow':follow,'gsc':gsc_isolation,'income':income_scopes,'maintenance':maintenance_kinds,'ahrefs':ahrefs_restore,'draft-failure':draft_failure,'prompts':prompt_restore,'counts':counts_source,'stale':stale_capture,'windows':windows,'pending':pending_race,'created':created_site,'favorite-last':favorite_last,'save-target':save_target,'legacy':legacy,'tool-draft-failure':tool_draft_failure,'legacy-gsc':legacy_gsc,'workbench-shortcut-failure':workbench_shortcut_failure}
 cases['navigation-explicit-capture']=navigation_and_explicit_capture
 cases['tool-menu-fallback']=tool_menu_fallback
@@ -454,6 +494,9 @@ cases['url-binding-permission-refresh']=url_binding_permission_refresh
 cases['automatic-report-previews']=automatic_report_previews
 cases['automatic-daily-page-size']=automatic_daily_page_size
 cases['ahrefs-pending-domain-confirmation']=ahrefs_pending_domain_confirmation
+cases['stage-editor']=stage_editor
+cases['ahrefs-filtered']=ahrefs_filtered
+cases['site-search']=site_search
 failed=[]
 with sync_playwright() as p:
  for name in sys.argv[1:] or cases:
