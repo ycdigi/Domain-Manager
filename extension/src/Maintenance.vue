@@ -14,6 +14,7 @@ import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'
 import { computed,onMounted,reactive,ref,watch } from 'vue'
 import { rpc } from './rpc'
+import {useToolDraft} from './local-draft'
 import { maintenanceAddress } from './recognize'
 import type { ExtensionContext } from '../../shared/extension-data'
 const props=defineProps<{websiteId:number}>(),emit=defineEmits<{busy:[value:boolean]}>()
@@ -27,8 +28,22 @@ const previewFields=computed(()=>{
  {label:'地址',value:value.resource_url||resource?.resource_url||resource?.identifier||'—'},
  {label:'用途',value:value.role},{label:'主要资源',value:value.is_primary?'是':'否'}]
 })
-const siteName=computed(()=>context.value?.website.name||''),oldValue=computed(()=>draft.kind==='github'?context.value?.website.github_push_url||'未配置':draft.kind==='wordpress'?context.value?.website.wp_login_url||'默认入口':'确认后关联实际资源；主要用途配置将更新'),matchingAccounts=computed(()=>accounts.value.filter(a=>a.provider===draft.provider&&a.status!=='停用'));let ready=false
-watch(draft,()=>{preview.value=null;if(ready)void rpc({type:'TOOL_DRAFT',key:`maintenance:${props.websiteId}`,value:{...draft}}).catch(()=>{error.value='本机草稿保存失败'})},{deep:true,flush:'sync'})
+const siteName=computed(()=>context.value?.website.name||''),oldValue=computed(()=>draft.kind==='github'?context.value?.website.github_push_url||'未配置':draft.kind==='wordpress'?context.value?.website.wp_login_url||'默认入口':'确认后关联实际资源；主要用途配置将更新'),matchingAccounts=computed(()=>accounts.value.filter(a=>a.provider===draft.provider&&a.status!=='停用'));let changingKind=false
+type MaintenanceDraft=typeof draft
+const kindDrafts=reactive<Record<string,MaintenanceDraft>>({})
+watch(()=>draft.kind,(kind,previous)=>{
+ if(changingKind||kind===previous)return
+ kindDrafts[previous]={...draft,kind:previous}
+ changingKind=true
+ Object.assign(draft,kindDrafts[kind]||{kind,url:'',provider:'cloudflare',account_id:'',name:'',resource_id:'',role:kind==='github'?'代码仓库':'托管',is_primary:true})
+ changingKind=false;preview.value=null
+},{flush:'sync'})
+watch(draft,()=>{preview.value=null},{deep:true,flush:'sync'})
+const {loadDraft,flushDraft}=useToolDraft(`maintenance:${props.websiteId}`,()=>({version:2,active:{...draft},kinds:kindDrafts}),saved=>{
+ changingKind=true;Object.assign(draft,saved.version===2?saved.active:saved);Object.assign(kindDrafts,saved.kinds||{});changingKind=false
+},error)
+defineExpose({flushDraft})
+
 const run=async(fn:()=>Promise<void>|void)=>{if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=(e as Error).message}finally{busy.value=false;emit('busy',false)}}
 const capture=()=>run(async()=>{const page=await rpc({type:'CURRENT_PAGE'});draft.url=maintenanceAddress(draft.kind==='resource'?draft.provider as 'github'|'cloudflare':draft.kind as 'github'|'wordpress',page.url);if(!draft.name)draft.name=new URL(draft.url).pathname.split('/').filter(Boolean).pop()?.replace(/\.git$/,'')||''})
 const recognize=()=>run(async()=>{
@@ -39,8 +54,8 @@ const recognize=()=>run(async()=>{
  if(!draft.account_id||!draft.name)throw new Error('请选择服务账号并填写资源名称')
  preview.value={provider:draft.provider,account_id:Number(draft.account_id),name:draft.name,resource_url:maintenanceAddress(draft.provider as 'github'|'cloudflare',draft.url),role:draft.role,is_primary:draft.is_primary}
 })
-const save=()=>run(async()=>{if(!preview.value)throw new Error('请先检查预览');await rpc({type:'API',path:`/api/websites/${props.websiteId}${draft.kind==='resource'?'/extension-resource':''}`,method:draft.kind==='resource'?'POST':'PATCH',body:preview.value});preview.value=null;draft.url='';draft.name='';notice.value='维护资料已更新'})
+const save=()=>run(async()=>{if(!preview.value)throw new Error('请先检查预览');const body={...preview.value};await rpc({type:'API',path:`/api/websites/${props.websiteId}${draft.kind==='resource'?'/extension-resource':''}`,method:draft.kind==='resource'?'POST':'PATCH',body});preview.value=null;draft.url='';draft.name='';if(context.value&&draft.kind!=='resource')Object.assign(context.value.website,body);notice.value='维护资料已更新'})
 const read=async(force=false)=>{loadError.value=false;try{const data=await Promise.all([rpc({type:'CATALOG',kind:'accounts',force}),rpc({type:'CATALOG',kind:'resources',force}),rpc({type:'CONTEXT',id:props.websiteId,force})]);accounts.value=data[0];resources.value=data[1];context.value=data[2]}catch(e){loadError.value=true;throw e}}
 const load=(force=false)=>run(()=>read(force))
-onMounted(()=>{if(props.websiteId)void run(async()=>{const saved=await rpc({type:'TOOL_DRAFT',key:`maintenance:${props.websiteId}`});if(saved)Object.assign(draft,saved);ready=true;await read()})})
+onMounted(()=>{void run(async()=>{await loadDraft();if(props.websiteId)await read()})})
 </script>

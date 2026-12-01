@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
   page.bring_to_front();panel.evaluate('(name)=>document.querySelector(`[aria-label="${name}"]`).click()',name);expect(panel.get_by_label(field,exact=True)).to_have_value(re.compile('保留提示词原文'));panel.get_by_label(field,exact=True).fill('Keep '+name)
  # Returning never replaces an existing type-specific draft.
  page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Note：添加笔记\"]').click()");expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep Note：添加笔记')
- page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Prompt：添加提示词\"]').click()");expect(panel.get_by_label('正文',exact=True)).to_have_value('保留提示词原文');assert not writes
+ page.bring_to_front();expect(panel.get_by_role('button',name='Prompt：添加提示词')).to_have_attribute('aria-disabled','false');panel.evaluate("document.querySelector('[aria-label=\"Prompt：添加提示词\"]').click()");expect(panel.get_by_label('正文',exact=True)).to_have_value('保留提示词原文');assert not writes
  bar.get_by_role('button',name='打开 Markdown').click();md_selected=panel.locator('.md-views button[aria-pressed="true"]');md_selected.hover();expect(md_selected).to_have_css('background-color','rgb(25, 90, 201)');expect(md_selected).to_have_css('color','rgb(255, 255, 255)');source=panel.get_by_label('原始 Markdown',exact=False);source.fill('# Keep MD')
  bar.get_by_role('button',name='Note：添加笔记').evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep Note：添加笔记')
  bar.get_by_role('button',name='打开 Markdown').click();expect(source).to_have_value('# Keep MD')

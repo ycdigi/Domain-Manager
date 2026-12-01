@@ -1,5 +1,5 @@
 <template>
- <section aria-label="登记月收入"><ErrorNotice v-model="error"><IconButton v-if="loadError" icon="refresh" label="重试读取收入资料" @click="load(true)" :disabled="busy" /></ErrorNotice>
+ <section aria-label="登记月收入"><details v-if="Object.keys(legacy).length"><summary>旧收入草稿待核对</summary><button v-for="(value,name) in legacy" :key="name" type="button" @click="restoreLegacy(String(name))"><ActionIcon name="download" />{{ value.income_month || '未注明月份' }} · 载入草稿</button></details><ErrorNotice v-model="error"><IconButton v-if="loadError" icon="refresh" label="重试读取收入资料" @click="load(true)" :disabled="busy" /></ErrorNotice>
  <form aria-label="月收入更新" @submit.prevent="save"><fieldset :disabled="busy"><label for="income-scope">收入主体</label><select id="income-scope" name="scope" v-model="draft.scope"><option value="website">单个网站收入</option><option value="adsense">AdSense 账号月收入</option></select>
  <template v-if="draft.scope==='adsense'"><label for="income-account">AdSense 账号</label><select id="income-account" name="account_id" v-model="draft.account_id"><option value="">请选择账号</option><option v-for="account in accounts" :key="account.id" :value="String(account.id)">{{ account.name }}</option></select></template>
  <details class="income-recognition"><summary>从月度报表识别</summary><div class="field-heading"><label for="income-raw">月度报表内容</label><IconButton icon="read" label="读取当前页面内容" @click="capture" :disabled="busy" /></div><textarea id="income-raw" name="raw" v-model="draft.raw" rows="3" placeholder="月份: 2026-11&#10;币种: USD&#10;月收入: 100.00" /><div class="button-row"><button type="button" @click="recognize"><ActionIcon name="search" />识别月度数据</button></div></details>
@@ -15,11 +15,44 @@ import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'
 import { onMounted,reactive,ref,watch } from 'vue'
 import { rpc } from './rpc'
+import {useToolDraft} from './local-draft'
 import { recognizeIncome } from './recognize'
 const props=defineProps<{websiteId:number}>(),emit=defineEmits<{busy:[value:boolean];scope:[value:string]}>()
-const draft=reactive({scope:'website',account_id:'',income_month:'',source:'',currency:'USD',amount:'',raw:'',confirmed:false}),busy=ref(false),error=ref(''),notice=ref(''),accounts=ref<any[]>([]),siteName=ref(''),preview=ref<any>(null),loadError=ref(false);let ready=false
+const emptyFields=()=>({income_month:'',source:'',currency:'USD',amount:'',raw:'',confirmed:false})
+type Fields=ReturnType<typeof emptyFields>
+const draft=reactive({scope:'website',account_id:'',...emptyFields()}),forms=reactive<Record<string,Fields>>({}),busy=ref(false),error=ref(''),notice=ref(''),accounts=ref<any[]>([]),siteName=ref(''),preview=ref<any>(null),loadError=ref(false),legacy=ref<Record<string,any>>({})
+let changing=false,activeKey=`website:${props.websiteId||'none'}`
+const key=()=>draft.scope==='website'?`website:${props.websiteId||'none'}`:`adsense:${draft.account_id||'none'}`
+const fields=():Fields=>Object.fromEntries(Object.keys(emptyFields()).map(key=>[key,draft[key as keyof Fields]])) as Fields
+const swap=()=>{
+ const next=key();if(changing||activeKey===next)return
+ forms[activeKey]=fields();changing=true;Object.assign(draft,forms[next]||emptyFields(),{confirmed:false});activeKey=next;changing=false;preview.value=null
+}
+watch(()=>[draft.scope,draft.account_id,props.websiteId],swap,{flush:'sync'})
 watch(()=>draft.scope,value=>emit('scope',value),{immediate:true,flush:'sync'})
-watch(draft,()=>{preview.value=null;if(ready)void rpc({type:'TOOL_DRAFT',key:`income:${props.websiteId||'all'}`,value:{...draft}}).catch(()=>{error.value='本机草稿保存失败'})},{deep:true,flush:'sync'})
+watch(()=>[draft.income_month,draft.source,draft.currency,draft.amount,draft.raw],()=>{if(!changing){draft.confirmed=false;preview.value=null}},{flush:'sync'})
+watch(()=>draft.confirmed,value=>{if(!value)preview.value=null},{flush:'sync'})
+const {loadDraft,flushDraft}=useToolDraft('income:global',()=>({version:2,activeKey,draft:{...draft},forms,legacy:legacy.value}),saved=>{
+ changing=true
+ if(saved.version===2){
+  Object.assign(draft,saved.draft);Object.assign(forms,saved.forms||{});legacy.value=saved.legacy||{}
+  const previous=saved.activeKey||(saved.draft.scope==='adsense'?`adsense:${saved.draft.account_id||'none'}`:'')
+  if(previous&&previous!==key()){forms[previous]=fields();Object.assign(draft,forms[key()]||emptyFields())}
+ }
+ else{
+  for(const [oldKey,value] of Object.entries(saved.legacy||{}) as [string,any][]){
+   const site=oldKey.split(':')[1],target=value.scope==='adsense'&&value.account_id?`adsense:${value.account_id}`:/^[1-9]\d*$/.test(site)?`website:${site}`:''
+   if(!target||forms[target]){legacy.value[oldKey]=value;continue}
+   forms[target]={...emptyFields(),...value,confirmed:false}
+   if(value.scope==='adsense'&&value.account_id&&!draft.account_id){draft.scope='adsense';draft.account_id=value.account_id}
+  }
+  Object.assign(draft,forms[key()]||emptyFields())
+ }
+ activeKey=key();draft.confirmed=false;changing=false
+},error)
+defineExpose({flushDraft})
+const restoreLegacy=(name:string)=>{if((draft.amount||draft.raw)&&!confirm('载入旧草稿会替换当前收入草稿，是否继续？'))return;Object.assign(draft,legacy.value[name],{confirmed:false});delete legacy.value[name];preview.value=null}
+
 const run=async(fn:()=>Promise<void>|void)=>{if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=(e as Error).message}finally{busy.value=false;emit('busy',false)}}
 const recognize=()=>{error.value='';notice.value='';preview.value=null;try{const data=recognizeIncome(draft.raw);if(draft.scope==='adsense'&&data.currency!=='USD')throw new Error('AdSense 账号月收入须为 USD');Object.assign(draft,{...data,amount:String(data.amount),confirmed:false})}catch(e){error.value=(e as Error).message}}
 const capture=()=>run(async()=>{const page=await rpc({type:'CAPTURE_TEXT'});draft.raw=page.text||page.visible_text;recognize()})
@@ -29,15 +62,17 @@ const check=()=>run(async()=>{
  if(draft.scope==='website'){
   if(!props.websiteId||!draft.source||!/^[A-Za-z]{3}$/.test(draft.currency))throw new Error('请选择网站并填写来源、三位币种代码')
   const data=await rpc({type:'API',path:`/api/websites/${props.websiteId}/income?view=extension`,method:'GET'}),old=data.find((row:any)=>row.origin==='website'&&row.income_month===draft.income_month&&row.source===draft.source&&row.currency===draft.currency.toUpperCase())
-  preview.value={subject:siteName.value,oldValue:old?`${old.amount} ${old.currency}`:'尚无记录',body:{income_month:draft.income_month,source:draft.source,currency:draft.currency.toUpperCase(),amount:Number(draft.amount),memo:old?.memo??null}}
+  preview.value={path:`/api/websites/${props.websiteId}/income`,subject:siteName.value,oldValue:old?`${old.amount} ${old.currency}`:'尚无记录',body:{income_month:draft.income_month,source:draft.source,currency:draft.currency.toUpperCase(),amount:Number(draft.amount),memo:old?.memo??null}}
  }else{
   const account=accounts.value.find(a=>a.id===Number(draft.account_id));if(!account)throw new Error('请选择 AdSense 账号')
   const rows=await rpc({type:'API',path:`/api/adsense/income?account_id=${account.id}`,method:'GET'}),old=rows.find((row:any)=>row.income_month===draft.income_month)
-  preview.value={subject:account.name,oldValue:old?`${old.amount_usd} USD`:'尚无记录',body:{adsense_account_id:account.id,income_month:draft.income_month,amount_usd:Number(draft.amount),amount_cny:old?.amount_cny??null,transfer_date:old?.transfer_date??null,memo:old?.memo||''}}
+  preview.value={path:'/api/adsense/income',subject:account.name,oldValue:old?`${old.amount_usd} USD`:'尚无记录',body:{adsense_account_id:account.id,income_month:draft.income_month,amount_usd:Number(draft.amount),amount_cny:old?.amount_cny??null,transfer_date:old?.transfer_date??null,memo:old?.memo||''}}
  }
 })
-const save=()=>run(async()=>{if(!preview.value)throw new Error('请先读取已有值并预览');await rpc({type:'API',path:draft.scope==='website'?`/api/websites/${props.websiteId}/income`:'/api/adsense/income',method:'POST',body:preview.value.body});draft.amount='';draft.raw='';draft.confirmed=false;preview.value=null;notice.value='月收入已保存'})
-const read=async(force=false)=>{loadError.value=false;try{accounts.value=await rpc({type:'CATALOG',kind:'adsense',force});if(props.websiteId)siteName.value=(await rpc({type:'CONTEXT',id:props.websiteId,force})).website.name}catch(e){loadError.value=true;throw e}}
+const save=()=>run(async()=>{if(!preview.value)throw new Error('请先读取已有值并预览');await rpc({type:'API',path:preview.value.path,method:'POST',body:preview.value.body});draft.amount='';draft.raw='';draft.confirmed=false;preview.value=null;notice.value='月收入已保存'})
+const read=async(force=false)=>{loadError.value=false;try{accounts.value=await rpc({type:'CATALOG',kind:'adsense',force});if(props.websiteId&&draft.scope==='website')siteName.value=(await rpc({type:'CONTEXT',id:props.websiteId,force})).website.name}catch(e){loadError.value=true;throw e}}
 const load=(force=false)=>run(()=>read(force))
-onMounted(()=>{void run(async()=>{const saved=await rpc({type:'TOOL_DRAFT',key:`income:${props.websiteId||'all'}`});if(saved)Object.assign(draft,saved);ready=true;await read()})})
+let nameRead=0
+watch(()=>[props.websiteId,draft.scope],async()=>{const version=++nameRead,id=props.websiteId;if(!id||draft.scope!=='website')return;try{const context=await rpc({type:'CONTEXT',id});if(version===nameRead)siteName.value=context.website.name}catch(cause){if(version===nameRead){loadError.value=true;error.value=(cause as Error).message}}})
+onMounted(()=>{void run(async()=>{await loadDraft();await read()})})
 </script>

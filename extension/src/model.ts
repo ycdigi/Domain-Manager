@@ -18,6 +18,9 @@ export const serviceOrigin=(value:string)=>{const url=new URL(value);if(url.user
 export const matchWebsite=(sites:SiteOption[],resource:string):number|null=>{
  try{const normalize=(v:string)=>v.toLowerCase().replace(/^www\./,'');const host=normalize(resource.startsWith('sc-domain:')?resource.slice(10):new URL(resource).hostname);const matches=sites.filter(site=>site.domains.some(domain=>normalize(domain)===host));return matches.length===1?matches[0]!.id:null}catch{return null}
 }
+export const gscBelongsToSite=(site:SiteOption|undefined,property:string)=>{
+ try{const host=new URL(property.startsWith('sc-domain:')?'https://'+property.slice(10):property).hostname.toLowerCase();return Boolean(site?.domains.some(domain=>{const root=domain.toLowerCase().replace(/^www\./,'');return host===root||host.endsWith('.'+root)}))}catch{return false}
+}
 export type QuickKind='ahrefs'|'metrics'|'website'|'domain'|'work'|'task'|'note'
 export interface QuickForm { kind:QuickKind;website_id:string;name:string;domain:string;registrar:string;registrar_date:string;expiry_date:string;page_count:string;calculator_count:string;article_count:string;daily_clicks:string;date:string;work_kind:string;title:string;content:string;task_type:string;request_id:string }
 export const emptyQuickForm=(date:string):QuickForm=>({kind:'metrics',website_id:'',name:'',domain:'',registrar:'',registrar_date:'',expiry_date:'',page_count:'',calculator_count:'',article_count:'',daily_clicks:'',date,work_kind:'TDK调整',title:'',content:'',task_type:'SEO',request_id:crypto.randomUUID()})

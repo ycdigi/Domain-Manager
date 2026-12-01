@@ -23,8 +23,9 @@ import ErrorNotice from './components/ErrorNotice.vue'
 import ActionIcon from './components/ActionIcon.vue'
 import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { rpc } from './rpc'
+import {useToolDraft} from './local-draft'
 import type { ExtensionContext } from '../../shared/extension-data'
 import { websiteStages } from '../../shared/website-classification'
 import { websiteEditPatch } from '../../shared/website-edits'
@@ -37,8 +38,10 @@ const today=todayShanghaiDate(),dueSoon=new Date(Date.parse(today)+30*86400000).
 type ActionDraft={next_action:string;next_action_due_date:string;next_action_status:string;stage:string}
 const draft=reactive({action:null as ActionDraft|null,actionOriginal:null as ActionDraft|null,taskOriginal:null as Record<string,unknown>|null,taskDrafts:{} as Record<string,any>,task_id:'',status:'处理中',completion_summary:'',result_url:''})
 const editableTasks=computed(()=>context.value?.tasks.filter(task=>task.task_type!=='SEO复查')||[]),reviewTasks=computed(()=>context.value?.tasks.filter(task=>task.task_type==='SEO复查')||[]),selectedTask=computed(()=>editableTasks.value.find(task=>task.id===Number(draft.task_id)))
-let ready=false,activeTaskId=''
-watch(draft,()=>{if(ready)void rpc({type:'TOOL_DRAFT',key:`context:${props.websiteId}`,value:JSON.parse(JSON.stringify(draft))}).catch(()=>{error.value='本机草稿保存失败，请保留当前侧栏'})},{deep:true,flush:'sync'})
+let activeTaskId=''
+const {loadDraft,flushDraft}=useToolDraft(`context:${props.websiteId}`,()=>draft,saved=>Object.assign(draft,saved),error)
+defineExpose({flushDraft})
+
 const action=async(fn:()=>Promise<void>,mutation=false)=>{if(busy.value)return;busy.value=true;if(mutation)emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false;if(mutation)emit('busy',false)}}
 const read=async(force=false)=>{context.value=await rpc({type:'CONTEXT',id:props.websiteId,force})}
 const load=(force=false)=>action(()=>read(force))
@@ -51,5 +54,5 @@ const selectTask=()=>{
  activeTaskId=draft.task_id
 }
 const saveTask=()=>action(async()=>{if(!selectedTask.value)throw new Error('请选择本站任务');const task=selectedTask.value,body=websiteEditPatch({status:draft.status,completion_summary:draft.completion_summary,result_url:draft.result_url},draft.taskOriginal||task);if(!Object.keys(body).length)throw new Error('没有需要更新的字段');await rpc({type:'API',path:`/api/websites/${props.websiteId}/tasks/${task.id}`,method:'PUT',body});delete draft.taskDrafts[draft.task_id];activeTaskId='';draft.taskOriginal=null;draft.task_id='';draft.completion_summary='';draft.result_url='';await read();notice.value='任务已更新'},true)
-onMounted(()=>{if(props.websiteId)void action(async()=>{const saved=await rpc({type:'TOOL_DRAFT',key:`context:${props.websiteId}`});if(saved){Object.assign(draft,saved);actionOpen.value=Boolean(draft.action)}activeTaskId=draft.task_id;if(draft.action&&!draft.actionOriginal)draft.actionOriginal={...draft.action};ready=true;await read()})})
+onMounted(()=>{void action(async()=>{await loadDraft();actionOpen.value=Boolean(draft.action);activeTaskId=draft.task_id;if(draft.action&&!draft.actionOriginal)draft.actionOriginal={...draft.action};if(props.websiteId)await read()})})
 </script>

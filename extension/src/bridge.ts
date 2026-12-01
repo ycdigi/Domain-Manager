@@ -16,6 +16,8 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
  const change=async(edit:(data:any)=>Promise<void>)=>{
   const pending=storageQueue.then(async()=>edit(await state()));storageQueue=pending.catch(()=>{});return pending
  }
+ const activeTab=(message:any)=>browser.tabs.query(Number.isSafeInteger(message.windowId)&&message.windowId>=0?{active:true,windowId:message.windowId}:{active:true,currentWindow:true})
+ const verifyPage=async(message:any,tab:any)=>{const [current]=await activeTab(message);if(current?.id!==tab.id||current.url!==tab.url)throw new Error('当前页面已变化，请重新读取')}
  let generation=0
  const inFlight=new Map<string,Promise<any>>()
  const cached=async(key:string,ttl:number,force:boolean,load:()=>Promise<any>)=>{
@@ -71,7 +73,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   return result.data
  }
  return async(message:any):Promise<any>=>{
-  if(message.type==='STATE'){const data=await state();return {origin:data.connection?.origin||defaultOrigin,authenticated:Boolean(data.connection?.token),pendingCapture:data.pendingCapture||null,draft:data.draft||null}}
+  if(message.type==='STATE'){await storageQueue;const data=await state();return {origin:data.connection?.origin||defaultOrigin,owner:data.draftOwner??null,authenticated:Boolean(data.connection?.token),pendingCapture:data.pendingCapture||null,draft:data.draft||null}}
   if(message.type==='LOGIN'){
    const origin=serviceOrigin(message.origin)
    if(!await browser.permissions.contains({origins:[origin+'/*']}))throw new Error('请先允许访问此服务地址')
@@ -112,18 +114,20 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    const rows=await api('/api/domain-seo','POST',{items:pending});await remember(rows);return [...skipped,...rows]
   }
   if(message.type==='CAPTURE_AHREFS'){
-   const [tab]=await browser.tabs.query({active:true,currentWindow:true});if(!tab?.id)throw new Error('未找到当前标签页')
+   const [tab]=await activeTab(message);if(!tab?.id)throw new Error('未找到当前标签页')
+   if(message.expectedPage&&(message.expectedPage.tabId!==tab.id||message.expectedPage.url!==(tab.url||'')))throw new Error('当前页面已变化，请重新读取')
    if(!/^https:\/\/app\.ahrefs\.com\/dashboard(?:[?#]|$)/.test(tab.url||''))throw new Error('请切换到 Ahrefs Dashboard 概览页后重新读取')
    let result
    try{result=await browser.scripting.executeScript({target:{tabId:tab.id},func:readAhrefsPage})}
    catch(error){const message=error instanceof Error?error.message:String(error);if(/Cannot access contents|permission to access|Missing host permission/i.test(message))throw new Error('Ahrefs 页面访问权限已失效，请再次点击读取并允许访问 app.ahrefs.com。');throw error}
+   await verifyPage(message,tab)
    const data=result[0]?.result;if(!data)throw new Error('页面未返回内容');if(data.error)throw new Error(data.error);return data
   }
   if(message.type==='CURRENT_PAGE'){
-   const [tab]=await browser.tabs.query({active:true,currentWindow:true});return {tabId:tab?.id||0,url:tab?.url||'',title:tab?.title||''}
+   const [tab]=await activeTab(message);return {windowId:tab?.windowId??message.windowId??0,tabId:tab?.id||0,url:tab?.url||'',title:tab?.title||''}
   }
   if(message.type==='WATCH_COLLECTOR'){
-   const [tab]=await browser.tabs.query({active:true,currentWindow:true})
+   const [tab]=await activeTab(message)
    // Chrome withholds tab.url before the optional host grant; keep authorization reachable.
    const permission=await browser.permissions.contains({origins:['https://app.ahrefs.com/*']})?{}:{permissionRequired:true}
    if(!tab?.id||!/^https:\/\/(?:search\.google\.com\/search-console\/performance\/search-analytics|app\.ahrefs\.com\/dashboard)(?:[?#]|$)/.test(tab.url||''))return {watching:false,...permission}
@@ -157,16 +161,17 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    return cached(`prompt:${message.id}`,15*60000,Boolean(message.force),()=>api(`/api/prompts/${message.id}`))
   }
   if(message.type==='TOOL_DRAFT'){
-   if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income):[a-z0-9-]+|markdown:global)$/.test(message.key))throw new Error('草稿编号无效')
-   if(message.value===undefined){await storageQueue;const latest=await state(),value=latest.toolDrafts?.[message.key]??null;return message.withOwner?{value,owner:latest.draftOwner??null}:value}
+   if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income|ahrefs|prompts):[a-z0-9-]+|markdown:global)$/.test(message.key))throw new Error('草稿编号无效')
+   if(message.value===undefined){await storageQueue;const latest=await state(),value=latest.toolDrafts?.[message.key]??null;return message.withOwner?{value,owner:latest.draftOwner??null,...(value===null&&['renewal:global','income:global'].includes(message.key)?{legacy:Object.fromEntries(Object.entries(latest.toolDrafts||{}).filter(([key])=>key.startsWith(message.key.split(':')[0]+':')&&key!==message.key))}:{})}:value}
    await change(async({toolDrafts={},draftOwner})=>{
-    if(message.key==='markdown:global'&&Object.prototype.hasOwnProperty.call(message,'owner')&&message.owner!==(draftOwner??null))throw new Error('工作区已切换，请重新打开 Markdown')
+    if(Object.prototype.hasOwnProperty.call(message,'owner')&&message.owner!==(draftOwner??null))throw new Error('工作区已切换，请重新打开工具')
     if(message.value===null)delete toolDrafts[message.key];else toolDrafts[message.key]=message.value
     await store.set({toolDrafts})
    });return null
   }
-  if(message.type==='DRAFT'){await change(async()=>{await store.set({draft:message.draft})});return null}
-  if(message.type==='CONSUME_CAPTURE'){await store.remove('pendingCapture');return null}
+  if(message.type==='DRAFT'){await change(async latest=>{if(Object.prototype.hasOwnProperty.call(message,'owner')&&message.owner!==(latest.draftOwner??null))throw new Error('工作区已切换，请重新打开侧栏');await store.set({draft:message.draft})});return null}
+  if(message.type==='PENDING_CAPTURE'){await change(async()=>{await store.set({pendingCapture:message.capture})});return null}
+  if(message.type==='CONSUME_CAPTURE'){let consumed=false;await change(async latest=>{if(!message.id||latest.pendingCapture?.id!==message.id)return;await store.remove('pendingCapture');consumed=true});return consumed}
   if(message.type==='SITES'){
    const {sites,connection}=await state();if(!connection?.token)throw new Error('请先登录')
    if(!message.force&&sites?.origin===connection.origin&&Date.now()-sites.saved_at<86400000){
@@ -178,11 +183,13 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   }
   if(message.type==='API')return api(message.path,message.method,message.body)
   if(message.type==='CAPTURE_GSC'||message.type==='CAPTURE_PAGE'||message.type==='CAPTURE_TEXT'||message.type==='CAPTURE_COUNTS'){
-   const [tab]=await browser.tabs.query({active:true,currentWindow:true});if(!tab?.id)throw new Error('未找到当前标签页')
+   const [tab]=await activeTab(message);if(!tab?.id)throw new Error('未找到当前标签页')
+   if(message.expectedPage&&(message.expectedPage.tabId!==tab.id||message.expectedPage.url!==(tab.url||'')))throw new Error('当前页面已变化，请重新读取')
    if(!tab.url)throw new Error(pageAccessMessage)
    if(!/^https?:\/\//.test(tab.url))throw new Error('此页面不支持读取，请切换普通网页或直接粘贴内容')
    try{
-    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_GSC'?{args:[message.daily?'daily':'pages']}:{}),func:message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
+    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_GSC'?{args:[(message.daily===undefined?['date','day'].includes(new URL(tab.url).searchParams.get('breakdown')||''):message.daily)?'daily':'pages']}:{}),func:message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
+    await verifyPage(message,tab)
     if(!result[0]?.result)throw new Error('页面未返回可识别内容');if(result[0].result.error)throw new Error(result[0].result.error);return result[0].result
    }catch(error){const detail=error instanceof Error?error.message:String(error);throw new Error(/Cannot access contents|permission to access|Missing host permission/i.test(detail)?pageAccessMessage:detail)}
   }

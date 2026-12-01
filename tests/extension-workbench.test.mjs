@@ -264,3 +264,69 @@ test('all page readers explain missing host grants without changing drafts or ca
  await assert.rejects(bridge({type:'CAPTURE_PAGE'}),/此页面不支持读取/)
  assert.deepEqual(t.state.draft,{tab:'renewal',raw:'keep my content'});assert.equal(t.reads.length,0)
 })
+
+test('consuming a prior capture preserves a newer pending capture',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
+ t.state.pendingCapture={id:'new',text:'Keep newer text'}
+ assert.equal(await bridge({type:'CONSUME_CAPTURE',id:'old'}),false)
+ assert.equal(t.state.pendingCapture.text,'Keep newer text')
+ assert.equal(await bridge({type:'CONSUME_CAPTURE',id:'new'}),true)
+ assert.equal(t.state.pendingCapture,undefined);assert.equal(t.reads.length,0)
+})
+test('delayed local writes cannot recreate another account drafts',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
+ t.state.draftOwner='service|new';t.state.draft={text:'New owner'}
+ await assert.rejects(bridge({type:'DRAFT',owner:'service|old',draft:{text:'Old owner'}}),/工作区/)
+ await assert.rejects(bridge({type:'TOOL_DRAFT',key:'context:1',owner:'service|old',value:{text:'Old owner'}}),/工作区/)
+ assert.equal(t.state.draft.text,'New owner')
+})
+test('page reads and collector injection stay in the sidebar window',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),queries=[]
+ t.browser.tabs.query=async query=>{queries.push(query);return [{id:9,windowId:12,url:'https://example.test/'}]}
+ const bridge=createBridge(t.browser,t.fetcher),page=await bridge({type:'CURRENT_PAGE',windowId:12})
+ assert.equal(page.windowId,12);assert.deepEqual(queries,[{active:true,windowId:12}])
+})
+
+test('a failed local draft write stays retryable and a newer edit wins in order',async()=>{
+ const {createDraftWriter}=await server.ssrLoadModule('/extension/src/local-draft.ts'),stored=[]
+ let fail=true,release
+ const writer=createDraftWriter(async value=>{if(fail)throw new Error('disk full');stored.push(value);if(value.text==='second')await new Promise(resolve=>release=resolve)},()=>{})
+ writer.update({text:'first'});await assert.rejects(writer.flush(),/disk full/);assert.deepEqual(stored,[])
+ fail=false;await writer.flush();assert.deepEqual(stored,[{text:'first'}])
+ writer.update({text:'second'});while(!release)await new Promise(resolve=>setImmediate(resolve))
+ writer.update({text:'third'});release();await writer.flush();assert.deepEqual(stored,[{text:'first'},{text:'second'},{text:'third'}])
+})
+
+test('global tools expose legacy drafts for review without rewriting them',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
+ t.state.toolDrafts={'renewal:1':{id:'7',raw:'A'},'renewal:2':{id:'8',raw:'B'},'income:1':{scope:'website',amount:'12'}}
+ const legacy=await bridge({type:'TOOL_DRAFT',key:'renewal:global',withOwner:true})
+ assert.deepEqual(legacy.legacy,{'renewal:1':{id:'7',raw:'A'},'renewal:2':{id:'8',raw:'B'}})
+ assert.equal(t.state.toolDrafts['renewal:1'].raw,'A')
+})
+
+test('a capture completing after the active page changed cannot return stale data',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ let url='https://example.test/one'
+ t.browser.tabs.query=async()=>[{id:1,url}]
+ t.browser.scripting={executeScript:async()=>{url='https://example.test/two';return [{result:{url:'https://example.test/one',text:'Old content'}}]}}
+ const bridge=createBridge(t.browser,t.fetcher)
+ await assert.rejects(bridge({type:'CAPTURE_TEXT',expectedPage:{tabId:1,url}}),/页面已变化/)
+})
+
+test('GSC preview ownership permits owned subdomains but rejects other websites',async()=>{
+ const {gscBelongsToSite}=await server.ssrLoadModule('/extension/src/model.ts')
+ const site={id:1,domains:['example.test']}
+ assert.equal(gscBelongsToSite(site,'sc-domain:example.test'),true)
+ assert.equal(gscBelongsToSite(site,'https://www.example.test/tools/'),true)
+ assert.equal(gscBelongsToSite(site,'https://example.test.evil.test/'),false)
+ assert.equal(gscBelongsToSite({id:2,domains:['other.test']},'https://example.test/'),false)
+ assert.equal(gscBelongsToSite(undefined,'https://example.test/'),false)
+})
+
+test('generic GSC capture chooses daily data from the report URL at the click',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ t.browser.tabs.query=async()=>[{id:1,url:'https://search.google.com/search-console/performance/search-analytics?resource_id=sc-domain%3Aexample.test&breakdown=date'}]
+ t.browser.scripting={executeScript:async options=>[{result:{mode:options.args[0]}}]}
+ assert.equal((await createBridge(t.browser,t.fetcher)({type:'CAPTURE_GSC'})).mode,'daily')
+})

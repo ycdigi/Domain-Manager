@@ -192,3 +192,6 @@ a .action-icon {width:13px;height:13px;margin:0 0 0 3px;vertical-align:-2px;}
 .error-popover { font-size:14px; position:fixed; inset:12px 12px auto auto; width:calc(100% - 24px); max-width:420px; max-height:calc(100dvh - 24px); margin:0; padding:8px; overflow:auto; overscroll-behavior:contain; box-shadow:0 4px 16px #0002; }
 .error-popover:popover-open { display:flex; align-items:flex-start; gap:8px; }
 .error-message { flex:1; min-width:0; padding-block:6px; white-space:pre-line; }
+
+.page-status {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-block:4px 8px;color:var(--muted);font-size:13px;}
+.page-status span {min-width:0;overflow-wrap:anywhere;}

@@ -10,12 +10,21 @@
 import ErrorNotice from './components/ErrorNotice.vue'
 import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'
-import { ref } from 'vue'
+import {onMounted,ref} from 'vue'
 import { rpc } from './rpc'
+import {useToolDraft} from './local-draft'
 const q=ref(''),favorite=ref(false),busy=ref(false),error=ref(''),notice=ref(''),items=ref<any[]>([]),total=ref<number|null>(null),page=ref(1),selected=ref<any>(null),readAt=ref('');let submitted={q:'',favorite:false}
-const run=async(fn:()=>Promise<void>)=>{if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await fn()}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
-const search=(next=1,force=false)=>run(async()=>{if(next===1)submitted={q:q.value,favorite:favorite.value};const data=await rpc({type:'PROMPTS',...submitted,page:next,force});items.value=data.items;total.value=data.total;page.value=next;selected.value=null;readAt.value=(force?'已刷新 · ':'本次显示（可能使用缓存）· ')+new Date().toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai'})})
+const emit=defineEmits<{busy:[value:boolean]}>()
+const {loadDraft,flushDraft}=useToolDraft('prompts:global',()=>({version:1,q:q.value,favorite:favorite.value,items:items.value,total:total.value,page:page.value,selected:selected.value,readAt:readAt.value,submitted}),saved=>{
+ if(saved.version!==1)return
+ q.value=saved.q||'';favorite.value=Boolean(saved.favorite);items.value=saved.items||[];total.value=saved.total??null;page.value=saved.page||1;selected.value=saved.selected||null;readAt.value=saved.readAt||'';submitted=saved.submitted||{q:q.value,favorite:favorite.value}
+},error)
+defineExpose({flushDraft})
+const run=async(fn:()=>Promise<void>)=>{if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=(e as Error).message}finally{busy.value=false;emit('busy',false)}}
+const readSearch=async(next:number,force=false)=>{const data=await rpc({type:'PROMPTS',...submitted,page:next,force});items.value=data.items;total.value=data.total;page.value=next;selected.value=null;readAt.value=(force?'已刷新 · ':'本次显示（可能使用缓存）· ')+new Date().toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai'})}
+const search=(next=1,force=false)=>run(async()=>{if(next===1)submitted={q:q.value,favorite:favorite.value};await readSearch(next,force)})
 const preview=(id:number)=>run(async()=>{selected.value=await rpc({type:'PROMPT',id})})
-const toggle=(item:any)=>run(async()=>{await rpc({type:'API',path:`/api/prompts/${item.id}`,method:'PATCH',body:{is_favorite:!item.is_favorite}});item.is_favorite=item.is_favorite?0:1;if(submitted.favorite){items.value=items.value.filter(row=>row.id!==item.id);total.value=Math.max(0,(total.value||0)-1)}notice.value='收藏状态已更新'})
+const toggle=(item:any)=>run(async()=>{await rpc({type:'API',path:`/api/prompts/${item.id}`,method:'PATCH',body:{is_favorite:!item.is_favorite}});item.is_favorite=item.is_favorite?0:1;if(submitted.favorite){items.value=items.value.filter(row=>row.id!==item.id);total.value=Math.max(0,(total.value||0)-1);if(!items.value.length&&page.value>1)await readSearch(Math.max(1,Math.min(page.value-1,Math.ceil(total.value/20))))}notice.value='收藏状态已更新'})
 const copy=()=>run(async()=>{if(!selected.value)return;try{await navigator.clipboard.writeText(selected.value.content);notice.value='原文已复制'}catch(cause){throw new Error('复制失败，可选择原文手动复制：'+(cause as Error).message)}})
+onMounted(()=>{void run(loadDraft)})
 </script>
