@@ -212,9 +212,9 @@ test('website creation invalidates the catalog containing its newly created firs
 test('toolbar opens the side panel without replacing pending content unless text is selected',async()=>{
  const {build}=await import('esbuild'),{runInNewContext}=await import('node:vm')
  const result=await build({entryPoints:['extension/src/background.ts'],bundle:true,format:'iife',platform:'browser',write:false})
- const t=transport(),opened=[];let clicked,contextClicked,selection='',inaccessible=false
+ const t=transport(),opened=[],notifications=[];let clicked,contextClicked,selection='',inaccessible=false
  Object.assign(t.browser,{
-  runtime:{id:'fixture',getURL:path=>'chrome-extension://fixture/'+path,onMessage:{addListener(){}} ,onInstalled:{addListener(){}}},
+  runtime:{id:'fixture',sendMessage:async message=>{notifications.push(message)},getURL:path=>'chrome-extension://fixture/'+path,onMessage:{addListener(){}} ,onInstalled:{addListener(){}}},
   action:{onClicked:{addListener:fn=>{clicked=fn}}},
   contextMenus:{onClicked:{addListener:fn=>{contextClicked=fn}}},
   sidePanel:{open:async options=>{opened.push(options)}},
@@ -231,7 +231,7 @@ test('toolbar opens the side panel without replacing pending content unless text
  const selected=t.state.pendingCapture;inaccessible=true;clicked({id:1,windowId:3,url:'https://example.test/article'});await new Promise(resolve=>setImmediate(resolve));assert.equal(t.state.pendingCapture,selected)
  clicked({id:2,windowId:3,url:'chrome://extensions/'});await new Promise(resolve=>setImmediate(resolve));assert.equal(t.state.pendingCapture,selected)
  contextClicked({menuItemId:'dm-quick',pageUrl:'https://example.test/whole-page'},{windowId:3,title:'Whole page'});await new Promise(resolve=>setImmediate(resolve))
- assert.equal(t.state.pendingCapture.url,'https://example.test/whole-page');assert.equal(t.state.pendingCapture.text,'');assert.equal(opened.length,6)
+ assert.equal(t.state.pendingCapture.url,'https://example.test/whole-page');assert.equal(t.state.pendingCapture.text,'');assert.equal(opened.length,6);assert.equal(notifications.length,6);assert.equal(notifications[0].type,'PAGE_CONTEXT_CHANGED');assert.equal(notifications[0].windowId,3)
 })
 
 test('collector watching injects only on supported granted report hosts and never calls the service',async()=>{
@@ -360,4 +360,28 @@ test('a newer workbench receipt supersedes an older GSC status cache',async()=>{
  const now=Date.now(),saved=new Date(now).toISOString()
  t.state.cache={'gsc:1':{origin:'https://example.test',saved_at:now-60000,value:{gsc_saved_at:null}},'context:1':{origin:'https://example.test',saved_at:now,value:{website:{gsc_saved_at:saved}}}}
  assert.equal((await bridge({type:'GSC_STATUS',id:1,localOnly:true})).gsc_saved_at,saved);assert.equal(t.reads.length,0)
+})
+
+test('tool bindings match exact hosts and path boundaries without reading page content',async()=>{
+ const {defaultToolBindings,toolForPage,validateToolBindings}=await server.ssrLoadModule('/extension/src/tool-bindings.ts')
+ assert.equal(toolForPage('https://www.perplexity.ai/search/a',defaultToolBindings),'markdown')
+ assert.equal(toolForPage('https://search.google.com/search-console/settings?resource_id=x',defaultToolBindings),'gsc')
+ assert.equal(toolForPage('https://app.ahrefs.com/dashboard?page=2',defaultToolBindings),'ahrefs')
+ for(const url of ['https://perplexity.ai.evil.test/','https://evil.test/?next=https://perplexity.ai','https://search.google.com/search-console-other','chrome://extensions/',''])assert.equal(toolForPage(url,defaultToolBindings),null)
+ const rules=validateToolBindings([{pattern:'https://example.test/wp-admin/',tool:'quick',enabled:true},{pattern:'example.test',tool:'context',enabled:true}])
+ assert.equal(toolForPage('https://www.example.test/wp-admin/edit.php',rules),'quick')
+ assert.equal(toolForPage('https://example.test/wp-administrator',rules),'context')
+ assert.equal(toolForPage('https://www.perplexity.ai/',[{...defaultToolBindings[0],enabled:false}]),null)
+ for(const pattern of ['https://user:pass@example.test/','example.test/?token=secret','example.test/#hash','chrome://extensions/'])assert.throws(()=>validateToolBindings([{pattern,tool:'gsc',enabled:true}]),/网址/)
+ assert.throws(()=>validateToolBindings([{pattern:'example.test',tool:'unknown',enabled:true}]),/工具/)
+ assert.throws(()=>validateToolBindings([{pattern:'example.test',tool:'gsc',enabled:true},{pattern:'https://www.example.test/',tool:'markdown',enabled:true}]),/重复/)
+})
+
+test('URL bindings reuse owner-scoped local storage and never query D1',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
+ t.state.draftOwner='owner-a'
+ await bridge({type:'TOOL_DRAFT',key:'bindings:global',value:{version:1,rules:[]},owner:'owner-a'})
+ assert.deepEqual((await bridge({type:'TOOL_DRAFT',key:'bindings:global',withOwner:true})).value,{version:1,rules:[]})
+ await assert.rejects(bridge({type:'TOOL_DRAFT',key:'bindings:global',value:{version:1,rules:[]},owner:'owner-b'}),/工作区已切换/)
+ assert.equal(t.reads.length,0)
 })

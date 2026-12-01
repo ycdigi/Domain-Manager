@@ -33,14 +33,9 @@ const actions=computed(()=>[
  ...(['gsc','ahrefs'] as const).map(key=>({key,label:key==='gsc'?'GSC':'Ahrefs',name:key==='gsc'?'智能识别 GSC':'识别 Ahrefs',icon:key==='gsc'?'chart':'search',image:key==='gsc'?gscIcon:ahrefsIcon,disabled:props.collector?.kind!==key||!props.collector.ready,ready:props.collector?.kind===key&&props.collector.ready,reason:props.collector?.kind===key?props.collector.reason:key==='ahrefs'&&props.permissionRequired?'请在更多操作中允许读取 Ahrefs':'当前页面没有可识别的'+(key==='gsc'?'GSC':'Ahrefs')+'数据'}))
 ] as {key:string;label:string;name:string;icon:IconName;image?:string;disabled?:boolean;ready?:boolean;reason?:string}[])
 const moreActions=computed(()=>[
+ {key:'bindings',label:'网址绑定',icon:'link'},
  ...(props.permissionRequired?[{key:'allow-ahrefs',label:'允许读取 Ahrefs',icon:'connect'}]:[]),
- {key:'counts',label:'读取 WordPress 已发布数',icon:'read'},
- {key:'renewal',label:'域名续费',icon:'refresh'},
- {key:'income',label:'月收入',icon:'chart'},
- {key:'maintenance',label:'维护地址',icon:'link'},
- {key:'website',label:'新增网站',icon:'plus'},
- {key:'domain',label:'新增域名',icon:'plus'},
- {key:'refresh-sites',label:'刷新网站列表',icon:'refresh'}
+ {key:'counts',label:'读取 WordPress 已发布数',icon:'read'}
 ] as {key:string;label:string;icon:IconName}[])
 const trigger=()=>bar.value?.querySelector<HTMLButtonElement>('#quick-more-trigger')
 const items=()=>Array.from(menu.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')||[])

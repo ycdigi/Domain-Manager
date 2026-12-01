@@ -2,6 +2,7 @@
 import json,pathlib,shutil,tempfile,threading,re
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from playwright.sync_api import sync_playwright,expect
+from extension_navigation import navigate,expect_tool
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 reads=[];writes=[]
 class Handler(BaseHTTPRequestHandler):
@@ -41,14 +42,13 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
  panel=context.new_page();errors=[];panel.on('pageerror',lambda e:errors.append(str(e)));panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
  panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();panel.get_by_label('目标网站').select_option('1')
- # Selected text must remain legible on hover, pointer press, and while another action is busy.
- selected=panel.locator('nav button[aria-pressed="true"]')
- selected.hover();expect(selected).to_have_css('background-color','rgb(25, 90, 201)');expect(selected).to_have_css('color','rgb(255, 255, 255)')
- panel.mouse.down();expect(selected).to_have_css('background-color','rgb(19, 79, 174)');expect(selected).to_have_css('color','rgb(255, 255, 255)');panel.mouse.up()
- # Hold a real refresh at the RPC boundary: busy selection stays opaque and readable.
+ # The compact tool trigger stays legible through hover, press and busy states.
+ selected=panel.get_by_role('button',name='切换工具',exact=True)
+ selected.hover();expect(selected).to_have_css('background-color','rgb(237, 243, 255)');expect(selected).to_have_css('color','rgb(32, 36, 43)')
+ panel.mouse.down();expect(selected).to_have_css('background-color','rgb(224, 235, 255)');expect(selected).to_have_css('color','rgb(32, 36, 43)');panel.mouse.up();panel.keyboard.press('Escape')
  panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=async message=>{if(message.type==='SITES'&&message.force)await new Promise(resolve=>window.releaseRefresh=resolve);return window.realSend(message)}}")
  panel.get_by_role('button',name='刷新网站列表',exact=True).evaluate('el=>el.click()');expect(selected).to_be_disabled();selected.hover()
- expect(selected).to_have_css('background-color','rgb(32, 107, 234)');expect(selected).to_have_css('color','rgb(255, 255, 255)');expect(selected).to_have_css('opacity','1')
+ expect(selected).to_have_css('color','rgb(97, 113, 139)');expect(selected).to_have_css('opacity','1')
  panel.evaluate('window.releaseRefresh()');expect(selected).to_be_enabled();panel.evaluate('chrome.runtime.sendMessage=window.realSend')
  bar=panel.get_by_role('toolbar',name='快捷工具');gsc=bar.get_by_role('button',name='智能识别 GSC');ahrefs=bar.get_by_role('button',name='识别 Ahrefs');more=bar.get_by_role('button',name='更多操作')
  expect(gsc).to_have_attribute('aria-disabled','true');expect(ahrefs).to_have_attribute('aria-disabled','true');expect(gsc.locator('img')).to_have_css('filter','grayscale(1)');expect(ahrefs.locator('img')).to_have_css('filter','grayscale(1)')
@@ -80,10 +80,10 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
  panel.set_viewport_size({'width':430,'height':900})
  # Force the Chrome 116 positioning fallback, then also exercise native anchoring below.
  panel.evaluate("()=>{window.savedSupports=CSS.supports;CSS.supports=(...args)=>args[0]==='position-area'?false:window.savedSupports(...args)}")
- more.focus();panel.keyboard.press('ArrowDown');menu=panel.get_by_role('menu');expect(menu).to_be_visible();expect(menu.get_by_role('menuitem').first).to_be_focused()
+ more.focus();panel.keyboard.press('ArrowDown');menu=panel.locator('#quick-more-menu').get_by_role('menu');expect(menu).to_be_visible();expect(menu.get_by_role('menuitem').first).to_be_focused()
  box=menu.bounding_box();assert box['y']+box['height']<=more.bounding_box()['y'] and box['x']>=8 and box['x']+box['width']<=422
  panel.keyboard.press('End');expect(menu.get_by_role('menuitem',name='退出',exact=True)).to_be_focused();panel.keyboard.press('Escape');expect(menu).not_to_be_visible();expect(more).to_be_focused();panel.evaluate('CSS.supports=window.savedSupports')
- more.click();expect(menu).to_be_visible();panel.locator('nav').click(position={'x':1,'y':1});expect(menu).not_to_be_visible()
+ more.click();expect(menu).to_be_visible();panel.locator('nav').click(position={'x':250,'y':1});expect(menu).not_to_be_visible()
  more.focus();panel.keyboard.press('ArrowLeft');expect(ahrefs).to_be_focused();panel.keyboard.press('Home');expect(bar.get_by_role('button',name='打开 Markdown')).to_be_focused()
  page=context.new_page();page.goto(gsc_url+'date');page.bring_to_front();expect(gsc).to_have_attribute('aria-disabled','false');expect(gsc).to_have_class(re.compile('collector-ready'));expect(gsc.locator('img')).to_have_css('filter','none')
  initial=list(reads)
@@ -106,20 +106,20 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
  page.goto('https://example.test/article');page.bring_to_front();expect(ahrefs).to_have_attribute('aria-disabled','true');expect(gsc).to_have_attribute('aria-disabled','true')
  page.locator('#selection').evaluate('el=>{const r=document.createRange();r.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(r)}')
  for name,field in [('Note：添加笔记','想法内容')]:
-  page.bring_to_front();panel.evaluate('(name)=>document.querySelector(`[aria-label="${name}"]`).click()',name);expect(panel.get_by_label(field,exact=True)).to_have_value(re.compile('保留提示词原文'));panel.get_by_label(field,exact=True).fill('Keep '+name)
+  page.bring_to_front();panel.evaluate('(name)=>document.querySelector(`[aria-label="${name}"]`).click()',name);expect(panel.get_by_label(field,exact=True)).to_have_value('');panel.get_by_role('button',name='读取选中文字',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label(field,exact=True)).to_have_value(re.compile('保留提示词原文'));panel.get_by_label(field,exact=True).fill('Keep '+name)
  # Returning never replaces an existing type-specific draft.
  page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Note：添加笔记\"]').click()");expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep Note：添加笔记')
- page.bring_to_front();expect(panel.get_by_role('button',name='Prompt：添加提示词')).to_have_attribute('aria-disabled','false');panel.evaluate("document.querySelector('[aria-label=\"Prompt：添加提示词\"]').click()");expect(panel.get_by_label('正文',exact=True)).to_have_value('保留提示词原文');assert not writes
+ page.bring_to_front();expect(panel.get_by_role('button',name='Prompt：添加提示词')).to_have_attribute('aria-disabled','false');panel.evaluate("document.querySelector('[aria-label=\"Prompt：添加提示词\"]').click()");expect(panel.get_by_label('粘贴原始内容',exact=True)).to_have_value('');panel.get_by_role('button',name='读取选中文字',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('粘贴原始内容',exact=True)).to_have_value(re.compile('保留提示词原文'));panel.get_by_role('button',name='识别',exact=True).click();expect(panel.get_by_label('正文',exact=True)).to_have_value('保留提示词原文');assert not writes
  bar.get_by_role('button',name='打开 Markdown').click();md_selected=panel.locator('.md-views button[aria-pressed="true"]');md_selected.hover();expect(md_selected).to_have_css('background-color','rgb(25, 90, 201)');expect(md_selected).to_have_css('color','rgb(255, 255, 255)');source=panel.get_by_label('原始 Markdown',exact=False);source.fill('# Keep MD')
  bar.get_by_role('button',name='Note：添加笔记').evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep Note：添加笔记')
  bar.get_by_role('button',name='打开 Markdown').click();expect(source).to_have_value('# Keep MD')
- more.click();expect(menu).to_be_visible();menu.get_by_role('menuitem',name='月收入',exact=True).click();expect(panel.get_by_role('button',name='月收入',exact=True)).to_have_attribute('aria-pressed','true');expect(menu).not_to_be_visible()
+ more.click();expect(menu).to_be_visible();expect(menu.get_by_role('menuitem',name='月收入',exact=True)).to_have_count(0);panel.keyboard.press('Escape');navigate(panel,'月收入');expect_tool(panel,'月收入');expect(menu).not_to_be_visible()
  more.click();panel.once('dialog',lambda dialog:dialog.dismiss());menu.get_by_role('menuitem',name='退出',exact=True).click();expect(bar).to_be_visible()
- # The real Chrome permission boundary preserves Note content and explains how to grant activeTab.
+ # Opening Note on an ungranted host succeeds; explicit reading explains activeTab.
  context.route('https://ungranted.test/**',lambda route:route.fulfill(content_type='text/html',body='<html><body>Untrusted fixture</body></html>'))
  page.goto('https://ungranted.test/');page.bring_to_front();before_missing=list(reads)
  panel.evaluate("document.querySelector('[aria-label=\"Note：添加笔记\"]').click()")
- expect(panel.get_by_role('alert')).to_contain_text('当前网页尚未授权');expect(panel.get_by_role('alert')).to_contain_text('工具栏')
+ expect(panel.get_by_role('alert')).to_have_count(0);panel.once('dialog',lambda dialog:dialog.accept());panel.get_by_role('button',name='读取选中文字',exact=True).evaluate('el=>el.click()');expect(panel.get_by_role('alert')).to_contain_text('当前网页尚未授权');expect(panel.get_by_role('alert')).to_contain_text('工具栏')
  expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep Note：添加笔记');assert reads==before_missing and not writes
  panel.get_by_role('button',name='关闭提示',exact=True).evaluate('el=>el.click()')
  # Dismiss a stale capture without replacing the open Note draft or calling the API.

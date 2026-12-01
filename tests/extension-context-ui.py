@@ -3,6 +3,7 @@ import json,pathlib,shutil,tempfile,threading,re,sys,traceback,time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from playwright.sync_api import sync_playwright,expect
+from extension_navigation import navigate,expect_tool
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 reads=[];writes=[];created=[];unfavorited=False;gsc_saved_at=None
 class Handler(BaseHTTPRequestHandler):
@@ -47,14 +48,15 @@ def ahrefs_fixture(loaded=True):
  return '<html><body><section><h3><a href="/site-explorer/overview?mode=subdomains&volume_type=monthly&target=example.test%2F">Example</a></h3><a href="/site-explorer/organic-keywords?target=example.test">Organic keywords</a>'+values+'</section></body></html>'
 
 @contextmanager
-def fixture(p,delay_init=False,saved_at=None):
+def fixture(p,delay_init=False,saved_at=None,legacy_menu=False):
  global unfavorited,gsc_saved_at
  gsc_saved_at=saved_at
  reads.clear();writes.clear();created.clear();unfavorited=False
  with tempfile.TemporaryDirectory(prefix='domain-context-test-') as tmp:
   unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked)
-  manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://search.google.com/*','https://app.ahrefs.com/*','https://example.test/*','https://second.test/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
+  manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://search.google.com/*','https://app.ahrefs.com/*','https://example.test/*','https://second.test/*','https://www.perplexity.ai/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
   context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':900})
+  if legacy_menu:context.add_init_script("delete HTMLButtonElement.prototype.commandForElement;delete HTMLElement.prototype.focusGroup;delete ToggleEvent.prototype.source;const supports=CSS.supports.bind(CSS);CSS.supports=(...args)=>args[0]==='position-area'?false:supports(...args)")
   context.route('https://search.google.com/**',lambda route:route.fulfill(content_type='text/html',body=gsc_fixture('breakdown=date' in route.request.url).replace('example.test','second.test' if 'second.test' in route.request.url else 'example.test')))
   context.route('https://app.ahrefs.com/**',lambda route:route.fulfill(content_type='text/html',body=ahrefs_fixture()))
   context.route('https://second.test/**',lambda route:route.fulfill(content_type='text/html',body='<p>Second site</p>'))
@@ -78,7 +80,7 @@ def fixture(p,delay_init=False,saved_at=None):
   finally:context.close()
 
 def picker(panel):return panel.get_by_label('目标网站',exact=True)
-def nav(panel,label):panel.get_by_role('navigation',name='收集入口').get_by_role('button',name=label,exact=True).click()
+def nav(panel,label):navigate(panel,label)
 def visit(page,domain='example.test',mode='page'):
  page.goto(gsc_url.replace('example.test',domain)+mode);page.bring_to_front()
 def collect(panel):panel.get_by_role('button',name='智能识别 GSC',exact=True).evaluate('el=>el.click()')
@@ -173,7 +175,7 @@ def windows(p):
   visit(page);expect(picker(panel)).to_have_value('1')
   own=worker.evaluate('chrome.windows.getLastFocused().then(value=>value.id)')
   other=worker.evaluate('(url)=>chrome.windows.create({url,focused:true})',gsc_url.replace('example.test','second.test')+'page')
-  expect(picker(panel)).to_have_value('1');panel.get_by_role('button',name='GSC 采集',exact=True).evaluate('el=>el.click()')
+  expect(picker(panel)).to_have_value('1');navigate(panel,'GSC 采集',preserve_page=True)
   expect(panel.get_by_role('button',name='读取当前 GSC 页面')).to_be_enabled();panel.get_by_role('button',name='读取当前 GSC 页面').evaluate('el=>el.click()');expect(panel.get_by_role('region',name='GSC 网页预览')).to_contain_text('example.test');assert not writes
   worker.evaluate('(id)=>chrome.windows.remove(id)',other['id']);worker.evaluate('(id)=>chrome.windows.update(id,{focused:true})',own)
 
@@ -204,9 +206,9 @@ def save_target(p):
  with fixture(p) as (context,worker,panel,page):
   visit(page);expect(picker(panel)).to_have_value('1');nav(panel,'快捷录入');panel.get_by_label('录入内容').select_option('note');panel.get_by_label('想法内容',exact=True).fill('Save to A')
   panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=async message=>{if(message.type==='API'&&message.method==='POST')await new Promise(resolve=>window.releaseSave=resolve);return window.realSend(message)}}")
-  panel.get_by_role('button',name='保存',exact=True).click();expect(picker(panel)).to_be_disabled();visit(page,'second.test');expect(picker(panel)).to_have_value('1');panel.evaluate('window.releaseSave()');expect(picker(panel)).to_have_value('2');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('')
+  panel.get_by_role('button',name='保存',exact=True).click();expect(picker(panel)).to_be_disabled();visit(page,'second.test');expect(picker(panel)).to_have_value('1');panel.evaluate('window.releaseSave()');expect(picker(panel)).to_have_value('2');expect_tool(panel,'GSC 采集');panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('')
   assert writes==[('/api/websites/1/ai-notes',{'kind':'想法说明','content':'Save to A'})]
-  visit(page);expect(picker(panel)).to_have_value('1');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('')
+  visit(page);expect(picker(panel)).to_have_value('1');expect_tool(panel,'GSC 采集');panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('')
 
 def legacy(p):
  with fixture(p) as (context,worker,panel,page):
@@ -309,7 +311,7 @@ def gsc_prepare_cancel(p):
  with fixture(p) as (context,worker,panel,page):
   visit(page);interactive_gsc(page);expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
   page.evaluate("document.addEventListener('click',e=>{if(e.target.id==='switch-report')document.body.innerHTML='<div role=progressbar>Loading</div>'})")
-  panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(page.get_by_role('progressbar')).to_be_visible();expect(panel.get_by_role('navigation').get_by_role('button',name='GSC 采集',exact=True)).to_be_disabled()
+  panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(page.get_by_role('progressbar')).to_be_visible();expect(panel.get_by_role('navigation').get_by_role('button',name='切换工具',exact=True)).to_be_disabled()
   other=context.new_page();other.goto('https://second.test/');other.bring_to_front();expect(panel.get_by_role('alert')).to_contain_text(re.compile('切换|变化'));assert not writes
   page.bring_to_front();expect(picker(panel)).to_have_value('1');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2)
 
@@ -341,11 +343,89 @@ def empty_actions(p):
   nav(panel,'维护地址');expect(panel.get_by_role('button',name='检查并预览',exact=True)).to_be_disabled()
   nav(panel,'提示词');panel.get_by_text('添加提示词',exact=True).click();expect(panel.get_by_role('button',name='识别',exact=True)).to_be_disabled();assert not writes
 
+def navigation_and_explicit_capture(p):
+ with fixture(p) as (context,worker,panel,page):
+  trigger=panel.get_by_role('button',name='切换工具',exact=True);expect(trigger).to_be_visible();expect_tool(panel,'当前网站')
+  expect(panel.locator('nav button:visible')).to_have_count(1)
+  trigger.focus();panel.keyboard.press('ArrowDown');menu=panel.get_by_role('menu',name='工具');expect(menu.get_by_role('menuitemradio',name='网站',exact=True)).to_be_focused();panel.keyboard.press('End');expect(menu.get_by_role('menuitemradio',name='MD',exact=True)).to_be_focused();panel.keyboard.press('Escape');expect(trigger).to_be_focused();expect(menu).not_to_be_visible()
+  for width in [320,390,430,640]:
+   panel.set_viewport_size({'width':width,'height':900});trigger.click();box=menu.bounding_box();assert box['x']>=8 and box['x']+box['width']<=width-8;expect(menu.get_by_role('menuitemradio')).to_have_count(8);panel.keyboard.press('Escape');assert panel.locator('nav').bounding_box()['height']<=44
+  card=panel.get_by_role('region',name='当前网站工作台');expect(card.locator('.context-actions')).to_have_count(0);expect(card.get_by_text('暂无待办',exact=True)).to_have_count(1);expect(card.get_by_text('0 项待办',exact=False)).to_have_count(0);expect(card.get_by_role('button',name='添加想法',exact=True)).to_have_count(0)
+  panel.evaluate("()=>{window.captures=0;window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=async msg=>{if(msg.type.startsWith('CAPTURE_'))window.captures++;return window.realSend(msg)}}")
+  page.goto('https://example.test/article');page.bring_to_front();page.locator('#selection').evaluate('el=>{const range=document.createRange();range.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(range)}')
+  panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');field=panel.get_by_label('想法内容',exact=True);expect(field).to_have_value('');assert panel.evaluate('window.captures')==0
+  panel.get_by_role('button',name='读取选中文字',exact=True).evaluate('el=>el.click()');expect(field).to_have_value(re.compile('保留提示词原文'));field.fill('Keep note');page.bring_to_front();panel.once('dialog',lambda dialog:dialog.dismiss());panel.get_by_role('button',name='读取选中文字',exact=True).evaluate('el=>el.click()');expect(field).to_have_value('Keep note')
+  before=panel.evaluate('window.captures');panel.get_by_role('button',name='Prompt：添加提示词',exact=True).evaluate('el=>el.click()');raw=panel.get_by_label('粘贴原始内容',exact=True);expect(raw).to_have_value('');assert panel.evaluate('window.captures')==before
+  page.bring_to_front();panel.get_by_role('button',name='读取选中文字',exact=True).evaluate('el=>el.click()');expect(raw).to_have_value(re.compile('保留提示词原文'));expect(panel.get_by_label('正文',exact=True)).to_have_count(0);panel.get_by_role('button',name='识别',exact=True).click();expect(panel.get_by_label('正文',exact=True)).to_have_value('保留提示词原文')
+  panel.get_by_label('正文',exact=True).fill('Edited prompt');page.bring_to_front();panel.once('dialog',lambda dialog:dialog.dismiss());panel.get_by_role('button',name='读取选中文字',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('正文',exact=True)).to_have_value('Edited prompt')
+  panel.once('dialog',lambda dialog:dialog.accept());panel.get_by_role('button',name='读取选中文字',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('正文',exact=True)).to_have_count(0);expect(raw).to_have_value(re.compile('保留提示词原文'))
+  before=panel.evaluate('window.captures');navigate(panel,'域名续费');navigate(panel,'维护地址');navigate(panel,'月收入');navigate(panel,'Markdown');navigate(panel,'快捷录入');panel.get_by_label('录入内容',exact=True).select_option('work');expect(panel.get_by_role('button',name='带入当前网页资料')).to_have_count(0);assert panel.evaluate('window.captures')==before
+  more=panel.get_by_role('button',name='更多操作',exact=True);more.click();expect(panel.locator('#quick-more-menu').get_by_role('menuitem')).to_have_count(3);expect(panel.locator('#quick-more-menu').get_by_role('menuitem',name='读取 WordPress 已发布数',exact=True)).to_be_visible();panel.keyboard.press('Escape');assert not writes
+
+
+def url_bindings(p):
+ with fixture(p) as (context,worker,panel,page):
+  context.route('https://www.perplexity.ai/**',lambda route:route.fulfill(content_type='text/html',body='<p>Fixture conversation</p>'))
+  panel.evaluate("()=>{window.captures=0;window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=async msg=>{if(msg.type.startsWith('CAPTURE_'))window.captures++;return window.realSend(msg)}}")
+  page.goto('https://www.perplexity.ai/search/one');page.bring_to_front();expect_tool(panel,'Markdown')
+  navigate(panel,'当前网站',preserve_page=True);expect_tool(panel,'当前网站');page.evaluate("document.body.innerHTML='<p>Changed</p>'");expect_tool(panel,'当前网站')
+  page.goto('https://www.perplexity.ai/search/two');page.bring_to_front();expect_tool(panel,'Markdown')
+  visit(page);expect_tool(panel,'GSC 采集');expect(panel.get_by_text('检查后保存',exact=True)).to_have_count(0)
+  page.goto('https://app.ahrefs.com/dashboard');page.bring_to_front();expect(panel.get_by_label('录入内容',exact=True)).to_have_value('ahrefs');assert panel.evaluate('window.captures')==0
+  navigate(panel,'快捷录入',preserve_page=True);panel.get_by_label('录入内容',exact=True).select_option('note');panel.get_by_label('想法内容',exact=True).fill('Keep note across automatic routing')
+  page.goto('https://www.perplexity.ai/search/three');page.bring_to_front();expect_tool(panel,'Markdown');panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep note across automatic routing')
+  panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='网址绑定',exact=True).click();dialog=panel.get_by_role('dialog',name='网址绑定',exact=True);expect(dialog).to_be_visible();expect(dialog.get_by_label('网址 1',exact=True)).to_have_value('perplexity.ai')
+  for width in [320,430,640]:
+   panel.set_viewport_size({'width':width,'height':900});assert dialog.evaluate('el=>el.scrollWidth<=el.clientWidth')
+  dialog.get_by_role('button',name='添加',exact=True).click();dialog.get_by_label('网址 4',exact=True).fill('example.test/wp-admin');dialog.get_by_label('工具 4',exact=True).select_option('quick');before=len(reads);dialog.get_by_role('button',name='保存绑定',exact=True).click();expect(dialog).not_to_be_visible();assert len(reads)==before
+  page.goto('https://example.test/wp-admin/edit.php');page.bring_to_front();expect(panel.get_by_label('录入内容',exact=True)).to_have_value('metrics')
+  panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='网址绑定',exact=True).click();dialog.get_by_label('网址 1',exact=True).fill('evil.test');panel.keyboard.press('Escape');expect(dialog).not_to_be_visible()
+  page.goto('https://www.perplexity.ai/search/four');page.bring_to_front();expect_tool(panel,'Markdown');assert panel.evaluate('window.captures')==0
+  assert not writes
+
+
+
+def url_binding_draft_failure(p):
+ with fixture(p) as (context,worker,panel,page):
+  context.route('https://www.perplexity.ai/**',lambda route:route.fulfill(content_type='text/html',body='<p>Fixture</p>'))
+  nav(panel,'快捷录入');panel.get_by_label('录入内容',exact=True).select_option('note')
+  panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='DRAFT'?Promise.resolve({ok:false,error:'fixture disk full'}):window.realSend(message)}")
+  panel.get_by_label('想法内容',exact=True).fill('Draft must survive automatic routing failure')
+  page.goto('https://www.perplexity.ai/search/failure');page.bring_to_front();expect(panel.get_by_role('alert')).to_contain_text('保存失败');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Draft must survive automatic routing failure')
+  panel.get_by_role('button',name='关闭提示',exact=True).click();panel.evaluate('chrome.runtime.sendMessage=window.realSend');page.goto('https://www.perplexity.ai/search/retry');page.bring_to_front();expect_tool(panel,'Markdown');panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Draft must survive automatic routing failure');assert not writes
+
+
+
+def url_binding_permission_refresh(p):
+ with fixture(p) as (context,worker,panel,page):
+  context.route('https://www.perplexity.ai/**',lambda route:route.fulfill(content_type='text/html',body='<p>Fixture</p>'))
+  page.goto('https://www.perplexity.ai/search/grant');page.bring_to_front();expect_tool(panel,'Markdown');navigate(panel,'当前网站',preserve_page=True)
+  panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='CURRENT_PAGE'?window.realSend(message).then(result=>({...result,data:{...result.data,url:''}})):window.realSend(message)}")
+  window_id=worker.evaluate('chrome.windows.getCurrent().then(w=>w.id)')
+  worker.evaluate('(windowId)=>chrome.runtime.sendMessage({type:"PAGE_CONTEXT_CHANGED",windowId}).catch(()=>{})',window_id);expect(panel.get_by_text('当前网页未授权',exact=True)).to_be_visible()
+  panel.evaluate('chrome.runtime.sendMessage=window.realSend');worker.evaluate('(windowId)=>chrome.runtime.sendMessage({type:"PAGE_CONTEXT_CHANGED",windowId:windowId+999}).catch(()=>{})',window_id);expect_tool(panel,'当前网站')
+  worker.evaluate('(windowId)=>chrome.runtime.sendMessage({type:"PAGE_CONTEXT_CHANGED",windowId}).catch(()=>{})',window_id);expect_tool(panel,'Markdown');assert not writes
+
+
+def tool_menu_fallback(p):
+ with fixture(p,legacy_menu=True) as (context,worker,panel,page):
+  trigger=panel.get_by_role('button',name='切换工具',exact=True);expect(trigger).to_have_attribute('popovertarget',re.compile('tool-menu-'));assert trigger.get_attribute('commandfor') is None
+  trigger.focus();panel.keyboard.press('Enter');menu=panel.get_by_role('menu',name='工具',exact=True);expect(menu.get_by_role('menuitemradio',name='网站',exact=True)).to_be_focused();panel.keyboard.press('ArrowDown');expect(menu.get_by_role('menuitemradio',name='GSC',exact=True)).to_be_focused();panel.keyboard.press('Home');panel.keyboard.press('End');expect(menu.get_by_role('menuitemradio',name='MD',exact=True)).to_be_focused()
+  box=menu.bounding_box();assert box['y']>=trigger.bounding_box()['y']+trigger.bounding_box()['height'] and box['x']>=8 and box['x']+box['width']<=422
+  panel.keyboard.press('Tab');expect(menu).not_to_be_visible();expect(panel.get_by_label('目标网站',exact=True)).to_be_focused()
+  trigger.click();expect(menu).to_be_visible();trigger.click();expect(menu).not_to_be_visible();trigger.click();panel.locator('nav').click(position={'x':250,'y':1});expect(menu).not_to_be_visible()
+  trigger.click();panel.get_by_label('目标网站',exact=True).focus();expect(menu).not_to_be_visible();assert not writes
+
 def login_initialization(p):
  with fixture(p,delay_init=True) as (context,worker,panel,page):
   expect(picker(panel)).to_have_value('1');assert not writes
 
 cases={'gsc-prepare-pages':gsc_prepare_pages,'gsc-prepare-daily-granularity':gsc_prepare_daily_granularity,'gsc-prepare-clipped-options':gsc_prepare_clipped_options,'gsc-saved-gate':gsc_saved_gate,'gsc-prepare-custom':gsc_prepare_custom,'gsc-prepare-cancel':gsc_prepare_cancel,'gsc-cooldown':gsc_cooldown,'gsc-prepare':gsc_prepare,'empty-actions':empty_actions,'spa-ahrefs':spa_ahrefs,'spa-gsc':spa_gsc,'login-initialization':login_initialization,'follow':follow,'gsc':gsc_isolation,'income':income_scopes,'maintenance':maintenance_kinds,'ahrefs':ahrefs_restore,'draft-failure':draft_failure,'prompts':prompt_restore,'counts':counts_source,'stale':stale_capture,'windows':windows,'pending':pending_race,'created':created_site,'favorite-last':favorite_last,'save-target':save_target,'legacy':legacy,'tool-draft-failure':tool_draft_failure,'legacy-gsc':legacy_gsc,'workbench-shortcut-failure':workbench_shortcut_failure}
+cases['navigation-explicit-capture']=navigation_and_explicit_capture
+cases['tool-menu-fallback']=tool_menu_fallback
+cases['url-bindings']=url_bindings
+cases['url-binding-draft-failure']=url_binding_draft_failure
+cases['url-binding-permission-refresh']=url_binding_permission_refresh
 failed=[]
 with sync_playwright() as p:
  for name in sys.argv[1:] or cases:

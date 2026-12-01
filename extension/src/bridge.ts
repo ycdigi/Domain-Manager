@@ -185,7 +185,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    return cached(`prompt:${message.id}`,15*60000,Boolean(message.force),()=>api(`/api/prompts/${message.id}`))
   }
   if(message.type==='TOOL_DRAFT'){
-   if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income|ahrefs|prompts):[a-z0-9-]+|markdown:global)$/.test(message.key))throw new Error('草稿编号无效')
+   if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income|ahrefs|prompts):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')
    if(message.value===undefined){await storageQueue;const latest=await state(),value=latest.toolDrafts?.[message.key]??null;return message.withOwner?{value,owner:latest.draftOwner??null,...(value===null&&['renewal:global','income:global'].includes(message.key)?{legacy:Object.fromEntries(Object.entries(latest.toolDrafts||{}).filter(([key])=>key.startsWith(message.key.split(':')[0]+':')&&key!==message.key))}:{})}:value}
    await change(async({toolDrafts={},draftOwner})=>{
     if(Object.prototype.hasOwnProperty.call(message,'owner')&&message.owner!==(draftOwner??null))throw new Error('工作区已切换，请重新打开工具')

@@ -2,6 +2,7 @@
 import json,tempfile,pathlib,subprocess,re,shutil,threading,datetime
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from playwright.sync_api import sync_playwright,expect
+from extension_navigation import navigate,expect_tool
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 reader=subprocess.check_output(['node','--input-type=module','-e',"import {transformSync} from 'esbuild';import fs from 'node:fs';process.stdout.write(transformSync(fs.readFileSync('extension/src/gsc-reader.ts','utf8'),{loader:'ts',format:'iife',globalName:'Reader'}).code)"],cwd=ROOT,text=True)
 def fixture(english=False):
@@ -49,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  try:expect(panel.get_by_role('navigation',name='收集入口')).to_be_visible()
  except Exception:
   print('Login screen:',panel.locator('body').inner_text());print('Worker requests:',len(list_reads),len(requests));raise
- expect(panel.get_by_label('目标网站')).to_contain_text('example.test');panel.get_by_role('button',name='GSC 采集',exact=True).click()
+ expect(panel.get_by_label('目标网站')).to_contain_text('example.test');navigate(panel,'GSC 采集')
  # Read the production collector against Chinese and English semantic fixtures.
  gsc=context.new_page();gsc.goto(gsc_url);gsc.add_script_tag(content=reader);captured=gsc.evaluate('Reader.readGscPage()');assert len(captured['pages'])==10 and captured['gsc']['summary']['clicks']==20000 and captured['gsc']['period_start']=='2026-08-29'
  gsc.set_content(fixture(True));gsc.add_script_tag(content=reader);assert gsc.evaluate('Reader.readGscPage().gsc.summary.position')==12.4
@@ -102,7 +103,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  request_count=len(requests)
  rejection=panel.evaluate("async()=>chrome.runtime.sendMessage({type:'API',path:'/api/websites/1/top-pages',method:'POST',body:{gsc:{}}})")
  assert not rejection['ok'] and '20 天' in rejection['error'];assert len(requests)==request_count
- panel.get_by_role('button',name='快捷录入',exact=True).click();panel.get_by_label('页面总量',exact=True).fill('0');panel.get_by_label('统计日期',exact=True).fill('2026-12-01');panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');assert requests[-1][1]==dict(page_count=0,content_stats_updated_date='2026-12-01');assert len(list_reads)==1
+ navigate(panel,'快捷录入');panel.get_by_label('页面总量',exact=True).fill('0');panel.get_by_label('统计日期',exact=True).fill('2026-12-01');panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');assert requests[-1][1]==dict(page_count=0,content_stats_updated_date='2026-12-01');assert len(list_reads)==1
  # All quick entry forms use the existing endpoint shapes.
  panel.get_by_label('录入内容').select_option('work');panel.get_by_label('工作类型').select_option('文章开发');panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');assert requests[-1][0]=='websites/1/work-records' and requests[-1][1]['kind']=='文章开发'
  panel.get_by_label('录入内容').select_option('task');panel.get_by_label('任务标题',exact=True).fill('检查页面');panel.get_by_label('任务描述',exact=True).fill('优化标题');panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');assert requests[-1][0]=='websites/1/tasks' and requests[-1][1]['description']=='优化标题'
@@ -110,14 +111,14 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  panel.get_by_label('录入内容').select_option('website');panel.get_by_label('网站名称',exact=True).fill('New site');panel.get_by_label('域名',exact=True).fill('new.test');panel.get_by_label('注册商',exact=True).fill('Example registrar');panel.get_by_label('注册日期',exact=True).fill('2026-01-01');panel.get_by_label('到期日期',exact=True).fill('2027-01-01');panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');assert requests[-1][0]=='websites' and requests[-1][1]['domain']['domain']=='new.test'
  panel.get_by_label('录入内容').select_option('domain');panel.get_by_label('关联网站（可选）',exact=True).select_option('');panel.get_by_label('域名',exact=True).fill('asset.test');panel.get_by_label('注册商',exact=True).fill('Example registrar');panel.get_by_label('注册日期',exact=True).fill('2026-01-01');panel.get_by_label('到期日期',exact=True).fill('2027-01-01');panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');assert requests[-1][0]=='domains' and requests[-1][1]['website_id'] is None
  expected_reads=len(list_reads)
- panel.get_by_role('button',name='提示词',exact=True).click();panel.locator('.prompt-collection>summary').click();raw='【提示词标题】运营.测试\n\\- 原文\nC:\\tools\\run';panel.get_by_label('粘贴原始内容',exact=True).fill(raw);panel.get_by_role('button',name='识别',exact=True).click();expect(panel.get_by_label('正文')).to_have_value('\\- 原文\nC:\\tools\\run');panel.get_by_role('button',name='添加提示词',exact=True).click();expect(panel.get_by_role('alert')).to_contain_text('已有同名');panel.get_by_role('button',name='查看已有条目',exact=True).click();expect(panel.get_by_text('Original body',exact=True)).to_be_visible();prompt_fail=False;panel.get_by_label('标题',exact=True).fill('新的标题');panel.get_by_role('button',name='添加提示词',exact=True).click();expect(panel.get_by_role('status')).to_contain_text('提示词已添加');assert requests[-1][1]['content']=='\\- 原文\nC:\\tools\\run'
+ navigate(panel,'提示词');panel.locator('.prompt-collection>summary').click();raw='【提示词标题】运营.测试\n\\- 原文\nC:\\tools\\run';panel.get_by_label('粘贴原始内容',exact=True).fill(raw);panel.get_by_role('button',name='识别',exact=True).click();expect(panel.get_by_label('正文')).to_have_value('\\- 原文\nC:\\tools\\run');panel.get_by_role('button',name='添加提示词',exact=True).click();expect(panel.get_by_role('alert')).to_contain_text('已有同名');panel.get_by_role('button',name='查看已有条目',exact=True).click();expect(panel.get_by_text('Original body',exact=True)).to_be_visible();prompt_fail=False;panel.get_by_label('标题',exact=True).fill('新的标题');panel.get_by_role('button',name='添加提示词',exact=True).click();expect(panel.get_by_role('status')).to_contain_text('提示词已添加');assert requests[-1][1]['content']=='\\- 原文\nC:\\tools\\run'
  # Local drafts survive sidebar recreation, with no API traffic on a cached reopen.
- panel.get_by_label('粘贴原始内容',exact=True).fill('待整理草稿');panel.reload();expect(panel.get_by_label('粘贴原始内容',exact=True)).to_have_value('待整理草稿');assert len(list_reads)==expected_reads
+ panel.get_by_label('粘贴原始内容',exact=True).fill('待整理草稿');panel.reload();navigate(panel,'提示词');expect(panel.get_by_label('粘贴原始内容',exact=True)).to_have_value('待整理草稿');assert len(list_reads)==expected_reads
  panel.set_viewport_size({'width':320,'height':900});expect(panel.get_by_role('toolbar',name='快捷工具')).to_have_class(re.compile('icons-only'));assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth');panel.set_viewport_size({'width':430,'height':1000})
  stored=worker.evaluate('chrome.storage.local.get(null)');assert 'fixture-password' not in json.dumps(stored)
  # Right-click/toolbar captures arrive through trusted local storage and do not overwrite drafts.
  worker.evaluate("chrome.storage.local.set({pendingCapture:{id:'fixture-capture',mode:'prompts',title:'Selected text',text:'运营.从网页收集\\n保持原文',url:'https://example.test/'}})")
- expect(panel.get_by_role('button',name='载入收集内容')).to_be_visible();expect(panel.get_by_label('粘贴原始内容')).to_have_value('待整理草稿')
+ expect(panel.get_by_role('button',name='载入收集内容')).to_be_visible();navigate(panel,'提示词');expect(panel.get_by_label('粘贴原始内容')).to_have_value('待整理草稿')
  panel.once('dialog',lambda dialog:dialog.accept());panel.get_by_role('button',name='载入收集内容').click();expect(panel.get_by_label('粘贴原始内容')).to_have_value('运营.从网页收集\n保持原文')
  panel.get_by_role('button',name='识别',exact=True).click();expect(panel.get_by_label('标题',exact=True)).to_have_value('从网页收集')
  panel.screenshot(path='/tmp/domain-extension-panel.png',full_page=True)
