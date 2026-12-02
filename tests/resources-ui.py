@@ -25,6 +25,8 @@ with sync_playwright() as p:
  accounts.extend([dict(id=2,provider='cloudflare',provider_name='Cloudflare',name='main',status='正常'),dict(id=3,provider='vhost',provider_name='',name='SiteGround',status='正常'),dict(id=5,provider='vhost',provider_name='',name='Hostinger account',status='正常'),dict(id=4,provider='vps',provider_name='Custom host',name='server',status='正常')])
  page.route('http://127.0.0.1:5173/api/websites',lambda route:route.fulfill(json=dict(status=200,data=[dict(id=1,name='Icon test',stage='验证',lifecycle='active',ownership='自营网站',platform='Astro',priority_order=0,domains=[dict(id=1,domain='icon.test',is_primary=1)])])))
  page.goto('http://127.0.0.1:5173/home?site=1&section=deployment');page.wait_for_load_state('networkidle')
+ # The fixture changes server data after a five-minute shared cache was populated.
+ page.get_by_role('button',name='刷新',exact=True).first.click()
  drawer=page.locator('.website-detail-drawer')
  select=drawer.get_by_role('combobox',name='服务账号',exact=True)
  select.click()

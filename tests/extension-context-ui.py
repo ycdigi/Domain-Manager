@@ -85,7 +85,7 @@ def picker(panel):return panel.get_by_label('目标网站',exact=True)
 def nav(panel,label):navigate(panel,label)
 def visit(page,domain='example.test',mode='page'):
  page.goto(gsc_url.replace('example.test',domain)+mode);page.bring_to_front()
-def collect(panel):panel.get_by_role('button',name='智能识别 GSC',exact=True).evaluate('el=>el.click()')
+def collect(panel):resume_gsc_observer(panel);panel.get_by_role('button',name='智能识别 GSC',exact=True).evaluate('el=>el.click()')
 
 def follow(p):
  with fixture(p) as (context,worker,panel,page):
@@ -105,11 +105,11 @@ def gsc_isolation(p):
   visit(page);expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
   expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2)
   visit(page,mode='date');expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
-  expect(panel.get_by_role('button',name='确认保存 GSC 记录')).to_be_enabled()
+  expect(panel.get_by_role('button',name='保存 GSC 记录')).to_be_enabled()
   picker(panel).select_option('2');expect(panel.get_by_role('region',name='GSC 网页预览')).to_have_count(0)
-  picker(panel).select_option('1');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2);expect(panel.get_by_text('2 天',exact=True)).to_be_visible()
+  picker(panel).select_option('1');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2);expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled()
   visit(page,'second.test','date');expect(picker(panel)).to_have_value('2');expect(panel.get_by_role('region',name='GSC 网页预览')).to_have_count(0)
-  expect(panel.get_by_role('button',name='读取当前 GSC 页面')).to_be_enabled();panel.get_by_role('button',name='读取当前 GSC 页面').evaluate('el=>el.click()');expect(panel.get_by_text('2 天',exact=True)).to_be_visible()
+  expect(panel.get_by_role('button',name='读取当前 GSC 页面')).to_be_enabled();panel.get_by_role('button',name='读取当前 GSC 页面').evaluate('el=>el.click()');expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_disabled()
   visit(page,'example.test');expect(picker(panel)).to_have_value('1');expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible()
   panel.reload();expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible();assert not writes
 
@@ -169,7 +169,7 @@ def stale_capture(p):
   visit(page);expect(picker(panel)).to_have_value('1');expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible()
   panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;window.pauseCapture=true;chrome.runtime.sendMessage=async message=>{if(message.type==='CAPTURE_GSC'&&window.pauseCapture){window.pauseCapture=false;await new Promise(resolve=>window.releaseCapture=resolve)}return window.realSend(message)}}")
   panel.get_by_role('button',name='读取当前 GSC 页面').evaluate('el=>el.click()');expect(picker(panel)).to_be_disabled();visit(page,'second.test');expect(picker(panel)).to_have_value('1')
-  panel.evaluate('window.releaseCapture()');expect(panel.get_by_role('alert')).to_contain_text('页面已变化');expect(picker(panel)).to_have_value('2');expect(panel.get_by_role('region',name='GSC 网页预览')).to_contain_text('second.test')
+  panel.evaluate('window.releaseCapture()');expect(panel.get_by_role('alert')).to_contain_text('页面已变化');expect(picker(panel)).to_have_value('2');expect(panel.locator('.gsc-url a[href^="https://second.test/"]')).to_have_count(2)
   panel.keyboard.press('Escape');visit(page);expect(picker(panel)).to_have_value('1');expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible();assert not writes
 
 def windows(p):
@@ -178,7 +178,7 @@ def windows(p):
   own=worker.evaluate('chrome.windows.getLastFocused().then(value=>value.id)')
   other=worker.evaluate('(url)=>chrome.windows.create({url,focused:true})',gsc_url.replace('example.test','second.test')+'page')
   expect(picker(panel)).to_have_value('1');navigate(panel,'GSC 采集',preserve_page=True)
-  expect(panel.get_by_role('button',name='读取当前 GSC 页面')).to_be_enabled();panel.get_by_role('button',name='读取当前 GSC 页面').evaluate('el=>el.click()');expect(panel.get_by_role('region',name='GSC 网页预览')).to_contain_text('example.test');assert not writes
+  expect(panel.get_by_role('button',name='读取当前 GSC 页面')).to_be_enabled();panel.get_by_role('button',name='读取当前 GSC 页面').evaluate('el=>el.click()');expect(panel.locator('.gsc-url a[href^="https://example.test/"]')).to_have_count(2);assert not writes
   worker.evaluate('(id)=>chrome.windows.remove(id)',other['id']);worker.evaluate('(id)=>chrome.windows.update(id,{focused:true})',own)
 
 def pending_race(p):
@@ -208,9 +208,9 @@ def save_target(p):
  with fixture(p) as (context,worker,panel,page):
   visit(page);expect(picker(panel)).to_have_value('1');nav(panel,'快捷录入');panel.get_by_label('录入内容').select_option('note');panel.get_by_label('想法内容',exact=True).fill('Save to A')
   panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=async message=>{if(message.type==='API'&&message.method==='POST')await new Promise(resolve=>window.releaseSave=resolve);return window.realSend(message)}}")
-  panel.get_by_role('button',name='保存',exact=True).click();expect(picker(panel)).to_be_disabled();visit(page,'second.test');expect(picker(panel)).to_have_value('1');panel.evaluate('window.releaseSave()');expect(picker(panel)).to_have_value('2');expect_tool(panel,'GSC 采集');panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('')
+  panel.get_by_role('button',name='保存',exact=True).click();expect(picker(panel)).to_be_disabled();visit(page,'second.test');expect(picker(panel)).to_have_value('1');panel.evaluate('window.releaseSave()');expect(picker(panel)).to_have_value('2');expect_tool(panel,'GSC 采集');expect(panel.get_by_role('button',name='Note：添加笔记',exact=True)).to_be_enabled();panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('')
   assert writes==[('/api/websites/1/ai-notes',{'kind':'想法说明','content':'Save to A'})]
-  visit(page);expect(picker(panel)).to_have_value('1');expect_tool(panel,'GSC 采集');panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('')
+  visit(page);expect(picker(panel)).to_have_value('1');expect_tool(panel,'GSC 采集');expect(panel.get_by_role('button',name='Note：添加笔记',exact=True)).to_be_enabled();panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('')
 
 def legacy(p):
  with fixture(p) as (context,worker,panel,page):
@@ -230,7 +230,7 @@ def legacy_gsc(p):
   visit(page);expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible()
   visit(page,'second.test');expect(picker(panel)).to_have_value('2')
   worker.evaluate("async()=>{const {draft}=await chrome.storage.local.get('draft');draft.gsc=draft.gscDrafts['1'].gsc;draft.dailyDraft=null;delete draft.version;delete draft.gscDrafts;await chrome.storage.local.set({draft})}")
-  panel.reload();expect(picker(panel)).to_have_value('2');expect(panel.get_by_role('region',name='GSC 网页预览')).to_contain_text('second.test');picker(panel).select_option('1');expect(panel.get_by_role('region',name='GSC 网页预览')).to_contain_text('example.test');assert not writes
+  panel.reload();expect(picker(panel)).to_have_value('2');expect(panel.locator('.gsc-url a[href^="https://second.test/"]')).to_have_count(2);picker(panel).select_option('1');expect(panel.locator('.gsc-url a[href^="https://example.test/"]')).to_have_count(2);assert not writes
   worker.evaluate("async()=>{const {draft}=await chrome.storage.local.get('draft');draft.manual.property='https://second.test/';draft.manual.raw='https://second.test/ 20 2';delete draft.version;delete draft.gscDrafts;await chrome.storage.local.set({draft})}");panel.reload();expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible();picker(panel).select_option('2');panel.get_by_text('粘贴补齐',exact=True).click();expect(panel.get_by_label('网页榜单（URL、展示、点击）',exact=True)).to_have_value('https://second.test/ 20 2')
 
 def workbench_shortcut_failure(p):
@@ -268,10 +268,15 @@ def gsc_cooldown(p):
   expect(button).to_have_attribute('aria-disabled','true');expect(button).to_have_attribute('title',re.compile('下次可更新'))
   before=list(reads);button.evaluate('el=>el.click()');expect(panel.get_by_role('alert')).to_have_count(0);assert reads==before and not writes
   nav(panel,'GSC 采集');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();panel.get_by_text('粘贴补齐',exact=True).click();expect(panel.get_by_role('button',name='识别并预览',exact=True)).to_be_disabled()
-  expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0)
+  expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_have_count(0)
   # Expiry wakes locally, without a second status read.
-  nav(panel,'Markdown');worker.evaluate("async()=>{const {cache}=await chrome.storage.local.get('cache');const {connection}=await chrome.storage.local.get('connection');cache['gsc:1']={origin:connection.origin,saved_at:Date.now(),value:{gsc_saved_at:new Date(Date.now()-20*86400000+1500).toISOString()}};await chrome.storage.local.set({cache})}")
+  nav(panel,'Markdown');worker.evaluate("async()=>{const {cache}=await chrome.storage.local.get('cache');const {connection}=await chrome.storage.local.get('connection');const receipt=new Date(Date.now()-20*86400000+1500).toISOString();cache['gsc:1']={origin:connection.origin,saved_at:Date.now(),value:{gsc_saved_at:receipt}};if(cache['context:1']?.value?.website)cache['context:1'].value.website.gsc_saved_at=receipt;await chrome.storage.local.set({cache})}")
   expect(button).to_have_attribute('aria-disabled','false');assert reads==before and not writes
+
+def defer_gsc_observer(panel):
+ panel.evaluate("""()=>{const original=chrome.runtime.sendMessage;let resume;const gate=new Promise(resolve=>resume=resolve);chrome.runtime.sendMessage=async message=>{if(message.type==='WATCH_COLLECTOR')await gate;return original(message)};window.resumeGscWatch=()=>{chrome.runtime.sendMessage=original;resume();window.resumeGscWatch=null}}""")
+def resume_gsc_observer(panel):
+ panel.evaluate('()=>window.resumeGscWatch?.()')
 
 def interactive_gsc(page):
  page.evaluate("""templates=>{
@@ -283,11 +288,11 @@ def interactive_gsc(page):
 
 def gsc_prepare(p):
  with fixture(p) as (context,worker,panel,page):
-  visit(page);interactive_gsc(page);button=panel.get_by_role('button',name='智能识别 GSC',exact=True);expect(button).to_have_attribute('aria-disabled','false');collect(panel)
-  expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0)
-  heading=panel.locator('.gsc-preview-heading');expect(heading).to_contain_text('检查后保存');expect(heading).to_contain_text('2026-08-30');expect(heading).to_contain_text('2026-11-29');expect(panel.locator('.preview > p').filter(has_text='https://example.test/')).to_have_count(0)
-  panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()')
-  expect(page).to_have_url(re.compile('breakdown=date'));expect(page.get_by_label('每页行数')).to_have_value('100');expect(panel.get_by_text('2 天',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_enabled();assert not writes
+  defer_gsc_observer(panel);visit(page);interactive_gsc(page);button=panel.get_by_role('button',name='智能识别 GSC',exact=True);resume_gsc_observer(panel)
+  expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled(timeout=25000)
+  heading=panel.locator('.gsc-preview-heading');expect(heading).to_contain_text('检查后保存');expect(heading).to_contain_text('08-30');expect(heading).to_contain_text('11-29');expect(panel.locator('.preview > p').filter(has_text='https://example.test/')).to_have_count(0)
+  expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled(timeout=25000)
+  expect(page).to_have_url(re.compile('breakdown=date'));expect(page.get_by_label('每页行数')).to_have_value('100');expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();assert not writes
   assert page.evaluate('window.prepClicks')==['tab','rows:100']
   # URL copies the full address, not its shortened display text.
   panel.evaluate("()=>{window.copiedURL='';navigator.clipboard.writeText=async text=>window.copiedURL=text}");panel.get_by_role('button',name='复制 URL：https://example.test/0',exact=True).click();assert panel.evaluate('window.copiedURL')=='https://example.test/0'
@@ -299,44 +304,44 @@ def gsc_saved_gate(p):
  with fixture(p) as (context,worker,panel,page):
   visit(page);expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
   visit(page,mode='date');expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
-  panel.get_by_role('button',name='确认保存 GSC 记录',exact=True).evaluate('el=>el.click()')
-  button=panel.get_by_role('button',name='智能识别 GSC',exact=True);expect(button).to_have_attribute('aria-disabled','true');expect(button).to_have_attribute('title',re.compile('下次可更新'));expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0);assert len(writes)==1
+  panel.get_by_role('button',name='保存 GSC 记录',exact=True).evaluate('el=>el.click()')
+  button=panel.get_by_role('button',name='智能识别 GSC',exact=True);expect(button).to_have_attribute('aria-disabled','true');expect(button).to_have_attribute('title',re.compile('下次可更新'));expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_have_count(0);assert len(writes)==1
   before=list(reads);button.evaluate('el=>el.click()');assert reads==before and len(writes)==1
 
 def gsc_prepare_custom(p):
  with fixture(p) as (context,worker,panel,page):
   visit(page);interactive_gsc(page)
   page.evaluate("""()=>{const render=window.renderReport;window.renderReport=()=>{render();document.querySelectorAll('[role=tab]').forEach(el=>el.textContent=el.textContent==='Dates'?'天':'网页');const select=document.querySelector('select');select.outerHTML='<div id="rows-control" role="listbox" aria-label="每页行数"><span>'+window.pageSize+'</span><div id="row-options" hidden><div role="option">10</div><div role="option">100</div></div></div>'};document.addEventListener('click',e=>{if(e.target.matches('[role=option]')){window.prepClicks.push('custom:'+e.target.textContent);window.pageSize=e.target.textContent;window.renderReport()}else if(e.target.closest('#rows-control'))document.querySelector('#row-options').hidden=false});window.renderReport()}""")
-  expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(panel.get_by_text('2 天',exact=True)).to_be_visible();assert page.evaluate('window.pageSize')=='100';assert page.evaluate('window.prepClicks')==['tab','custom:100'];assert not writes
+  expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled(timeout=25000);expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();assert page.evaluate('window.pageSize')=='100';assert page.evaluate('window.prepClicks')==['tab','custom:100'];assert not writes
 
 def gsc_prepare_cancel(p):
  with fixture(p) as (context,worker,panel,page):
-  visit(page);interactive_gsc(page);expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
+  defer_gsc_observer(panel);visit(page);interactive_gsc(page)
   page.evaluate("document.addEventListener('click',e=>{if(e.target.id==='switch-report')document.body.innerHTML='<div role=progressbar>Loading</div>'})")
-  panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(page.get_by_role('progressbar')).to_be_visible();expect(panel.get_by_role('navigation').get_by_role('button',name='更多工具',exact=True)).to_be_disabled()
+  resume_gsc_observer(panel);expect(page.get_by_role('progressbar')).to_be_visible();expect(panel.get_by_role('navigation').get_by_role('button',name='更多工具',exact=True)).to_be_disabled()
   other=context.new_page();other.goto('https://second.test/');other.bring_to_front();expect(panel.get_by_role('alert')).to_contain_text(re.compile('切换|变化'));assert not writes
   page.bring_to_front();expect(picker(panel)).to_have_value('1');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2)
 
 def gsc_prepare_clipped_options(p):
  with fixture(p) as (context,worker,panel,page):
-  visit(page);interactive_gsc(page)
+  defer_gsc_observer(panel);visit(page);interactive_gsc(page)
   # GSC clips the closed list's options rather than removing their layout boxes.
   # Only the selected option is a trigger; menu choices live in a separate popup.
   page.evaluate("""()=>{const render=window.renderReport;window.renderReport=()=>{render();const select=document.querySelector('select');select.outerHTML='<div id="rows-control" role="listbox" aria-label="每页行数" aria-expanded="false"><div id="row-trigger" style="height:24px;overflow:hidden">'+['10','100'].map(value=>'<div role="option" aria-selected="'+(value===window.pageSize)+'">'+value+'</div>').join('')+'</div><div id="row-popup" hidden></div></div>'};document.addEventListener('click',e=>{if(e.target.closest('#row-popup')){window.prepClicks.push('popup:'+e.target.textContent);window.pageSize=e.target.textContent;window.renderReport()}else if(e.target.closest('#row-trigger')){const control=document.querySelector('#rows-control');control.setAttribute('aria-expanded','true');const popup=document.querySelector('#row-popup');popup.hidden=false;popup.innerHTML='<div role="option">10</div><div role="option">100</div>'}});window.renderReport()}""")
-  expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(panel.get_by_text('2 天',exact=True)).to_be_visible(timeout=25000);assert page.evaluate('window.pageSize')=='100';assert page.evaluate('window.prepClicks')==['tab','popup:100'];assert not writes
+  resume_gsc_observer(panel);expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled(timeout=25000);expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled(timeout=25000);assert page.evaluate('window.pageSize')=='100';assert page.evaluate('window.prepClicks')==['tab','popup:100'];assert not writes
 
 def gsc_prepare_pages(p):
  with fixture(p) as (context,worker,panel,page):
-  visit(page,mode='date');interactive_gsc(page);page.evaluate("window.reportMode='date';window.pageSize='100';window.renderReport()")
-  expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel)
+  defer_gsc_observer(panel);visit(page,mode='date');interactive_gsc(page);page.evaluate("window.reportMode='date';window.pageSize='100';window.renderReport()")
   page.evaluate("""()=>{const render=window.renderReport;window.renderReport=()=>{render();if(window.reportMode==='page'){document.querySelector('th[data-label="CLICKS"]').setAttribute('aria-sort','ascending');document.querySelector('[aria-label="Previous page"]').disabled=false}};document.addEventListener('click',e=>{if(e.target.matches('[aria-label="Previous page"]')){window.prepClicks.push('first');e.target.disabled=true}if(e.target.matches('th[data-label="CLICKS"]')){window.prepClicks.push('sort');e.target.setAttribute('aria-sort','descending')}})}""")
-  panel.get_by_role('button',name='读取网页 Top10',exact=True).evaluate('el=>el.click()');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2);expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_enabled();assert page.evaluate('window.prepClicks')==['tab','first','sort'];assert not writes
+  resume_gsc_observer(panel)
+  expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled(timeout=25000);expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2);expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();assert page.evaluate('window.prepClicks')==['tab','first','sort'];assert not writes
 
 def gsc_prepare_daily_granularity(p):
  with fixture(p) as (context,worker,panel,page):
-  visit(page);interactive_gsc(page)
+  defer_gsc_observer(panel);visit(page);interactive_gsc(page)
   page.evaluate("""()=>{history.replaceState({},'',location.href+'&time_granularity=WEEK');const render=window.renderReport;window.renderReport=()=>{render();document.body.insertAdjacentHTML('beforeend','<button aria-label="所选时间粒度：每周" id="granularity">每周</button>')};document.addEventListener('click',e=>{if(e.target.id==='granularity')document.body.insertAdjacentHTML('beforeend','<div role="menuitem" id="day-option">每日</div>');if(e.target.id==='day-option'){window.prepClicks.push('daily');history.replaceState({},'',location.href.replace('time_granularity=WEEK','time_granularity=DAY'));window.renderReport()}});window.renderReport()}""")
-  expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);panel.get_by_role('button',name='读取整站每日数据',exact=True).evaluate('el=>el.click()');expect(panel.get_by_text('2 天',exact=True)).to_be_visible();expect(page).to_have_url(re.compile('time_granularity=DAY'));assert page.evaluate('window.prepClicks')==['tab','daily','rows:100'];assert not writes
+  resume_gsc_observer(panel);expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled(timeout=25000);expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();expect(page).to_have_url(re.compile('time_granularity=DAY'));assert page.evaluate('window.prepClicks')==['tab','daily','rows:100'];assert not writes
 
 def empty_actions(p):
  with fixture(p) as (context,worker,panel,page):
@@ -375,7 +380,7 @@ def url_bindings(p):
   visit(page);expect_tool(panel,'GSC 采集');expect(panel.get_by_text('检查后保存',exact=True)).to_be_visible()
   page.goto('https://app.ahrefs.com/dashboard');page.bring_to_front();expect(panel.get_by_label('录入内容',exact=True)).to_have_value('ahrefs');expect(panel.get_by_role('region',name='Ahrefs 指标').locator('tbody tr')).to_have_count(1);assert panel.evaluate('window.captures')>=2
   navigate(panel,'快捷录入',preserve_page=True);panel.get_by_label('录入内容',exact=True).select_option('note');panel.get_by_label('想法内容',exact=True).fill('Keep note across automatic routing')
-  page.goto('https://www.perplexity.ai/search/three');page.bring_to_front();expect_tool(panel,'Markdown');panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep note across automatic routing')
+  page.goto('https://www.perplexity.ai/search/three');page.bring_to_front();expect_tool(panel,'Markdown');expect(panel.get_by_role('button',name='Note：添加笔记',exact=True)).to_be_enabled();panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep note across automatic routing')
   panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='网址绑定',exact=True).click();dialog=panel.get_by_role('dialog',name='网址绑定',exact=True);expect(dialog).to_be_visible();expect(dialog.get_by_label('网址 1',exact=True)).to_have_value('perplexity.ai')
   for width in [320,430,640]:
    panel.set_viewport_size({'width':width,'height':900});assert dialog.evaluate('el=>el.scrollWidth<=el.clientWidth')
@@ -394,7 +399,7 @@ def url_binding_draft_failure(p):
   panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='DRAFT'?Promise.resolve({ok:false,error:'fixture disk full'}):window.realSend(message)}")
   panel.get_by_label('想法内容',exact=True).fill('Draft must survive automatic routing failure')
   page.goto('https://www.perplexity.ai/search/failure');page.bring_to_front();expect(panel.get_by_role('alert')).to_contain_text('保存失败');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Draft must survive automatic routing failure')
-  panel.get_by_role('button',name='关闭提示',exact=True).click();panel.evaluate('chrome.runtime.sendMessage=window.realSend');page.goto('https://www.perplexity.ai/search/retry');page.bring_to_front();expect_tool(panel,'Markdown');panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Draft must survive automatic routing failure');assert not writes
+  panel.get_by_role('button',name='关闭提示',exact=True).click();panel.evaluate('chrome.runtime.sendMessage=window.realSend');page.goto('https://www.perplexity.ai/search/retry');page.bring_to_front();expect_tool(panel,'Markdown');expect(panel.get_by_role('button',name='Note：添加笔记',exact=True)).to_be_enabled();panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Draft must survive automatic routing failure');assert not writes
 
 
 
@@ -416,16 +421,17 @@ def automatic_report_previews(p):
   before=list(reads);stamp=scope.locator('.field-heading').inner_text();page.locator('h3').evaluate("el=>el.classList.add('hover')");expect(scope.locator('tbody tr')).to_have_count(1);assert reads==before
   page.locator('#test-OrgKeywordsCurrent').evaluate("el=>el.textContent='29'");expect(scope.locator('tbody tr')).to_contain_text('29');assert reads==before
   visit(page);expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(2);assert not any('view=gsc' in url for url in reads)
-  visit(page,mode='date');expect(panel.get_by_text('2 天',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_visible();assert not writes
+  visit(page,mode='date');expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_visible();assert not writes
 
 
 
 def automatic_daily_page_size(p):
  with fixture(p) as (context,worker,panel,page):
-  visit(page);interactive_gsc(page)
+  defer_gsc_observer(panel);visit(page);interactive_gsc(page)
   page.evaluate("""()=>{const render=window.renderReport;window.renderReport=()=>{render();if(window.reportMode==='date'){const tbody=document.querySelector('tbody');const extra=Array.from({length:10},(_,i)=>'<tr><td data-label="DATE" data-string-value="2026-11-'+String(i+1).padStart(2,'0')+'">2026-11-'+String(i+1).padStart(2,'0')+'</td><td data-label="CLICKS">0</td><td data-label="IMPRESSIONS">0</td></tr>').join('');if(window.pageSize==='100')tbody.insertAdjacentHTML('beforeend',extra);document.querySelector('[data-initial-page-size] > span').textContent=window.pageSize==='100'?'1-12 of 12':'1-2 of 12'}};window.reportMode='date';window.renderReport()}""")
+  resume_gsc_observer(panel)
   expect(page.get_by_label('每页行数',exact=True)).to_have_value('100')
-  expect(panel.get_by_text('12 天',exact=True)).to_be_visible();assert page.evaluate('window.prepClicks')==['rows:100'];assert not writes
+  expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();assert page.evaluate('window.prepClicks')==['rows:100','tab'];assert not writes
 
 def ahrefs_pending_domain_confirmation(p):
  with fixture(p) as (context,worker,panel,page):
@@ -529,7 +535,7 @@ def compact_header_forms(p):
    assert not panel.locator('label[for="website-stage"]').count()
    assert float(stage.evaluate('el=>parseFloat(getComputedStyle(el).fontSize)'))>=16
    stage.select_option('下降');expect(panel.get_by_role('button',name='保存阶段',exact=True)).to_be_visible()
-   assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+   panel.wait_for_function('document.documentElement.scrollWidth<=innerWidth')
    tops=navroot.locator('button:visible').evaluate_all('(nodes)=>nodes.map(el=>Math.round(el.getBoundingClientRect().top))');assert len(set(tops))==1,tops
    assert navroot.bounding_box()['height']<=44
   panel.set_viewport_size({'width':430,'height':900});panel.screenshot(path='/tmp/domain-0417-stage.png',full_page=True)
@@ -554,6 +560,48 @@ cases['site-search']=site_search
 cases['compact-header-forms']=compact_header_forms
 cases['header-surface-contrast']=header_surface_contrast
 cases['site-search-receipt-gate']=site_search_receipt_gate
+def gsc_compact_autocomplete(p):
+ with fixture(p) as (context,worker,panel,page):
+  visit(page);interactive_gsc(page)
+  save=panel.get_by_role('button',name='保存 GSC 记录',exact=True)
+  expect(save).to_be_enabled(timeout=25000)
+  expect(panel.locator('.gsc-preview-heading')).to_contain_text('08-30 至 11-29')
+  assert '2026-' not in panel.locator('.gsc-preview-heading').inner_text()
+  expect(panel.get_by_role('button',name='读取整站每日数据',exact=True)).to_have_count(0)
+  expect(panel.get_by_role('heading',name='整站每日数据',exact=True)).to_have_count(0)
+  expect(panel.get_by_text('检查整站每日数据',exact=True)).to_have_count(0)
+  assert panel.locator('.manual').evaluate("el=>Boolean(el.compareDocumentPosition(document.querySelector('.preview')) & Node.DOCUMENT_POSITION_PRECEDING)")
+  links=panel.locator('.gsc-url a');assert links.all_text_contents()==['/0','/1']
+  assert links.first.get_attribute('href')=='https://example.test/0'
+  for width in [320,430,640]:
+   panel.set_viewport_size(dict(width=width,height=900))
+   boxes=[el.bounding_box() for el in panel.locator('.gsc-summary>div').all()]
+   assert len(boxes)==4 and max(b['y'] for b in boxes)-min(b['y'] for b in boxes)<1,boxes
+   for metric in panel.locator('.gsc-summary>div').all():
+    assert metric.locator('dd').bounding_box()['y']<metric.locator('dt').bounding_box()['y']
+    expect(metric).to_have_css('text-align','center');expect(metric.locator('dd')).to_have_css('font-size','28px')
+   panel.wait_for_function('document.documentElement.scrollWidth<=innerWidth')
+  panel.set_viewport_size(dict(width=430,height=900));panel.screenshot(path='/tmp/domain-gsc-compact-0.4.19.png',full_page=True)
+  assert page.evaluate('window.pageSize')=='100';assert not writes
+
+def gsc_pending_resources(p):
+ with fixture(p,saved_at=datetime.now(timezone.utc).isoformat()) as (context,worker,panel,page):
+  visit(page);expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','true')
+  before=list(reads)
+  page.evaluate("""()=>{
+   const input=document.createElement('input');input.setAttribute('role','combobox');input.setAttribute('aria-controls','fixture-properties');input.setAttribute('aria-label','https://example.test/');input.setAttribute('aria-expanded','false');input.readOnly=true;
+   const list=document.createElement('div');list.id='fixture-properties';list.style.display='none';list.innerHTML=['https://example.test/','https://second.test/','https://foreign.test/'].map(value=>'<div role="option" data-resourceid="'+value+'" aria-setsize="3">'+value+'</div>').join('');
+   input.onclick=()=>{list.style.display='block';input.setAttribute('aria-expanded','true')};input.onkeydown=e=>{if(e.key==='Escape'){list.style.display='none';input.setAttribute('aria-expanded','false')}};
+   const account=document.createElement('button');account.setAttribute('aria-label','Google Account: Fixture (fixture@example.test)');document.body.append(input,list,account)
+  }""")
+  switch=panel.get_by_role('button',name='切换到 second.test',exact=True);expect(switch).to_be_visible()
+  expect(panel.get_by_role('button',name='切换到 foreign.test',exact=True)).to_have_count(0)
+  assert reads==before and not writes
+  switch.evaluate('el=>el.click()');expect(page).to_have_url(re.compile('resource_id=https%3A%2F%2Fsecond.test%2F'))
+  expect(picker(panel)).to_have_value('2');assert not writes
+
+cases['gsc-compact-autocomplete']=gsc_compact_autocomplete
+cases['gsc-pending-resources']=gsc_pending_resources
 failed=[]
 with sync_playwright() as p:
  for name in sys.argv[1:] or cases:

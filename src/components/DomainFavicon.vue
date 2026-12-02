@@ -8,7 +8,7 @@
 </template>
 <script setup lang="ts">
 import { ref, watch, onUnmounted } from 'vue'
-import { api } from '../utils/request'
+import { getDomainFavicon } from '../utils/faviconCache'
 const props = defineProps<{ domainId?: number; revision?: number }>()
 const url = ref('')
 let version = 0
@@ -23,7 +23,7 @@ watch(
     clear()
     if (!props.domainId) return
     try {
-      const blob = await api.blob(`/api/domains/${props.domainId}/favicon`, props.revision ? { cache: 'reload' } : {})
+      const blob = await getDomainFavicon(props.domainId, props.revision)
       if (current === version) url.value = URL.createObjectURL(blob)
     } catch {
       /* Missing cached icons use the placeholder. */

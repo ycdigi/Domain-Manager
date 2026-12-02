@@ -17,6 +17,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { nextCachedRefresh } from '../utils/workspaceCache'
+import { useVisibleRefresh } from '../composables/useVisibleRefresh'
 import UiIconButton from '../components/UiIconButton.vue'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -50,6 +52,7 @@ const closeSite = (visible: boolean) => { if (!visible) { const query = { ...rou
 const mutate = async (id: number, action: () => Promise<unknown>) => { if (busy.has(id)) return; busy.add(id); rowErrors[id] = ''; try { await action() } catch (e) { rowErrors[id] = monitorError(e) } finally { busy.delete(id) } }
 const check = (id: number) => mutate(id, () => checkMonitor(id))
 const toggle = (id: number, enabled: boolean) => mutate(id, () => updateMonitor(id, { enabled }))
-onMounted(() => { void load(); void loadSites(); clock = setInterval(() => { now.value = Date.now() }, 60000) })
+useVisibleRefresh(() => load(), 60000, () => nextCachedRefresh(['/api/monitor'], 60000))
+onMounted(() => { if (route.query.site) void loadSites(); clock = setInterval(() => { now.value = Date.now() }, 60000) })
 onUnmounted(() => clearInterval(clock))
 </script>

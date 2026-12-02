@@ -83,7 +83,7 @@ test('a free-budget scheduled tick checks one of 100 sites, excludes paused/stop
   await m.runMonitorTick(store.db, { now, checker })
   assert.equal(checked.length, 1); assert.equal(maxConcurrent, 1)
   assert.ok(!checked.includes('paused.test') && !checked.includes('stopped.test'))
-  store.sql("UPDATE website_monitor_checks SET checked_at='2026-09-01T00:00:00.000Z'")
+  store.sql("UPDATE website_monitor_checks SET checked_at='2026-09-01T00:00:00.000Z'; UPDATE monitor_runner SET next_prune_at=NULL")
   await m.runMonitorTick(store.db, { now: '2026-11-12T00:01:00.000Z', checker })
   assert.equal(checked.length, 2)
   assert.equal(store.sql("SELECT * FROM website_monitor_checks WHERE checked_at < '2026-10-13'").length, 0)

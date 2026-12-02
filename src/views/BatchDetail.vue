@@ -36,6 +36,8 @@
 </template>
 
 <script setup lang="ts">
+import { useVisibleRefresh } from '../composables/useVisibleRefresh'
+import { nextCachedRefresh } from '../utils/workspaceCache'
 import UiIconButton from '../components/UiIconButton.vue'
 import { websiteStages } from '../../shared/website-classification'
 import '../styles/workspace/batches.css'
@@ -85,4 +87,6 @@ const saveBulkNote = async () => { if (!batch.value || !selectedIds.size || bulk
 const applyBulk = async (fields: Record<string, unknown>) => { const ids = [...selectedIds]; if (!ids.length || bulkSaving.value) return; bulkSaving.value = true; try { await bulkUpdateWebsites(ids, fields); selectedIds.clear(); bulkStage.value = undefined; await load(true); ElMessage.success(`已更新 ${ids.length} 个网站`) } catch (e) { ElMessage.error(e instanceof Error ? e.message : '批量更新失败') } finally { bulkSaving.value = false } }
 const handleWebsiteChanged = async () => { await load(true) }
 const assignMembers = async (payload: BatchAssignmentPayload) => { if (!batch.value || memberSaving.value) return; memberSaving.value = true; try { const result = await assignBatch({ ...payload, batchId: batch.value.id, batch: undefined }); batchAssignmentVisible.value = false; await load(true); ElMessage.success(`已加入 ${result.accepted} 个网站${result.reactivated ? `，重新加入 ${result.reactivated} 个` : ''}`) } catch (e) { ElMessage.error(e instanceof Error ? e.message : '加入批次失败') } finally { memberSaving.value = false } }
+
+useVisibleRefresh(async () => { if (!loading.value && !dirty.value && !saving.value && !memberSaving.value && !bulkSaving.value && !reviewSaving.value) await load() },300000,()=>nextCachedRefresh(['/api/batches/'+route.params.id,'/api/websites']))
 </script>

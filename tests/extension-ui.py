@@ -60,16 +60,16 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  gsc.set_content(fixture());gsc.bring_to_front()
  # Invoke the same capture button without moving the active GSC tab out of the side panel's context.
  panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
- expect(panel.get_by_role('heading',name='检查后保存')).to_be_visible();expect(panel.get_by_label('目标网站')).to_have_value('1');assert not snapshots;expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_have_count(0);panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
+ expect(panel.get_by_role('heading',name='检查后保存')).to_be_visible();expect(panel.get_by_label('目标网站')).to_have_value('1');assert not snapshots;expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_disabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
  # A rejected reread cannot replace a valid preview or change the selected website.
  gsc.set_content(fixture().replace('https://example.test/1"','https://example.test/0"'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
- expect(panel.get_by_role('alert')).to_contain_text('重复 URL');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr').nth(1).locator('td').first).to_contain_text('https://example.test/1');expect(panel.get_by_label('目标网站')).to_have_value('1')
- gsc.goto(gsc_url.replace('breakdown=page','breakdown=date'));gsc.add_script_tag(content=reader);daily=gsc.evaluate('Reader.readGscPage("daily").daily');assert len(daily)==92 and daily[0]['date']=='2026-08-29' and daily[-1]['clicks']==91 and daily[0]['ctr']==2;expect(panel.get_by_text('92 天',exact=True)).to_be_visible()
+ expect(panel.get_by_role('alert')).to_contain_text('重复 URL');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr').nth(1).locator('a')).to_have_attribute('href','https://example.test/1');expect(panel.get_by_label('目标网站')).to_have_value('1')
+ gsc.goto(gsc_url.replace('breakdown=page','breakdown=date'));gsc.add_script_tag(content=reader);daily=gsc.evaluate('Reader.readGscPage("daily").daily');assert len(daily)==92 and daily[0]['date']=='2026-08-29' and daily[-1]['clicks']==91 and daily[0]['ctr']==2;expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled()
  gsc.set_content(re.sub(r' data-string-value="[^"]*"','',daily_fixture(True)));gsc.add_script_tag(content=reader);assert len(gsc.evaluate('Reader.readGscPage("daily").daily'))==92
  gsc.set_content(daily_fixture().replace('第 1-92 行，共 92 行','第 1-92 行，共 93 行'));gsc.add_script_tag(content=reader);assert gsc.evaluate('Reader.readGscPage("daily").error')
  # Reader failures must cross the actual MV3 scripting boundary and appear as a dismissible popover.
  panel.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)');scroll_before_error=panel.evaluate('scrollY');nav_top=panel.get_by_role('navigation',name='收集入口').evaluate('node=>node.offsetTop')
- gsc.goto(gsc_url.replace('breakdown=page','breakdown=date')+'&page=example.test%2Fcalculator');gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
+ gsc.goto(gsc_url.replace('breakdown=page','breakdown=date')+'&page=example.test%2Fcalculator');gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
  expect(panel.get_by_role('alert')).to_contain_text('网页筛选');expect(panel.get_by_role('alert')).to_contain_text('×')
  panel.bring_to_front()
  expect(panel.get_by_role('alert')).to_have_css('position','fixed')
@@ -80,26 +80,25 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  panel.screenshot(path='/tmp/domain-extension-error-popover-320.png');panel.set_viewport_size({'width':430,'height':1000})
  panel.get_by_role('button',name='关闭提示',exact=True).click();expect(panel.get_by_role('alert')).to_have_count(0)
  expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(10)
- expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_visible();expect(panel.get_by_text('92 天',exact=True)).to_be_visible();assert not snapshots
+ expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();assert not snapshots
  # No D1 requests are needed to report or retry a filtered report.
  reads_before_retry=(len(list_reads),len(requests))
- gsc.goto(gsc_url.replace('breakdown=page','breakdown=date'));gsc.set_content(daily_fixture().replace('第 1-92 行，共 92 行','第 1-92 行，共 93 行'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
+ gsc.goto(gsc_url.replace('breakdown=page','breakdown=date'));gsc.set_content(daily_fixture().replace('第 1-92 行，共 92 行','第 1-92 行，共 93 行'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
  expect(panel.get_by_role('alert')).to_contain_text('每页行数设为 100',timeout=25000);assert reads_before_retry==(len(list_reads),len(requests));assert not snapshots
  panel.bring_to_front();panel.keyboard.press('Escape');expect(panel.get_by_role('alert')).to_have_count(0)
- gsc.set_content(daily_fixture().replace('<table>','<button>网页：https://example.test/calculator ×</button><table>'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
+ gsc.set_content(daily_fixture().replace('<table>','<button>网页：https://example.test/calculator ×</button><table>'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
  expect(panel.get_by_role('alert')).to_contain_text('网页筛选');assert reads_before_retry==(len(list_reads),len(requests));panel.screenshot(path='/tmp/domain-extension-gsc-filter-error.png',full_page=True)
  # A different resource/period cannot silently be combined with the captured Top 10.
- gsc.set_content(daily_fixture().replace('2026年11月28日','2026年11月29日'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
- expect(panel.get_by_role('alert')).to_contain_text('不同');expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_visible();expect(panel.locator('.gsc-preview-heading')).to_contain_text('2026-11-28');expect(panel.get_by_text('92 天',exact=True)).to_be_visible()
- gsc.set_content(daily_fixture());gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取整站每日数据\"]').click()")
- panel.get_by_text('检查整站每日数据',exact=True).click();panel.set_viewport_size({'width':320,'height':900})
- daily_table=panel.get_by_role('region',name='GSC 整站每日数据预览',exact=True);expect(daily_table).to_be_visible();daily_table.focus();expect(daily_table).to_be_focused()
- assert daily_table.evaluate('node=>node.scrollWidth>node.clientWidth')
- assert daily_table.locator('tbody td').first.evaluate('node=>getComputedStyle(node).whiteSpace')=='nowrap'
+ gsc.set_content(daily_fixture().replace('2026年11月28日','2026年11月29日'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
+ expect(panel.get_by_role('alert')).to_contain_text('不同');expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_visible();expect(panel.locator('.gsc-preview-heading')).to_contain_text('11-28');expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled()
+ gsc.set_content(daily_fixture());gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
+ panel.set_viewport_size({'width':320,'height':900})
+ expect(panel.get_by_role('region',name='GSC 整站每日数据预览',exact=True)).to_have_count(0)
+ assert panel.locator('.gsc-summary > div').count()==4
  assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
  panel.set_viewport_size({'width':430,'height':1000})
- expect(panel.get_by_text('92 天',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='确认保存 GSC 记录',exact=True)).to_be_enabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
- panel.get_by_role('button',name='确认保存 GSC 记录',exact=True).click();expect(panel.get_by_role('status')).to_contain_text('GSC 已保存');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();assert len(snapshots)==1 and len(snapshots[0]['gsc']['daily'])==92
+ expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
+ panel.get_by_role('button',name='保存 GSC 记录',exact=True).click();expect(panel.get_by_role('status')).to_contain_text('GSC 已保存');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();assert len(snapshots)==1 and len(snapshots[0]['gsc']['daily'])==92
  request_count=len(requests)
  rejection=panel.evaluate("async()=>chrome.runtime.sendMessage({type:'API',path:'/api/websites/1/top-pages',method:'POST',body:{gsc:{}}})")
  assert not rejection['ok'] and '20 天' in rejection['error'];assert len(requests)==request_count
@@ -113,7 +112,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  expected_reads=len(list_reads)
  navigate(panel,'提示词');panel.locator('.prompt-collection>summary').click();raw='【提示词标题】运营.测试\n\\- 原文\nC:\\tools\\run';panel.get_by_label('粘贴原始内容',exact=True).fill(raw);panel.get_by_role('button',name='识别',exact=True).click();expect(panel.get_by_label('正文')).to_have_value('\\- 原文\nC:\\tools\\run');panel.get_by_role('button',name='添加提示词',exact=True).click();expect(panel.get_by_role('alert')).to_contain_text('已有同名');panel.get_by_role('button',name='查看已有条目',exact=True).click();expect(panel.get_by_text('Original body',exact=True)).to_be_visible();prompt_fail=False;panel.get_by_label('标题',exact=True).fill('新的标题');panel.get_by_role('button',name='添加提示词',exact=True).click();expect(panel.get_by_role('status')).to_contain_text('提示词已添加');assert requests[-1][1]['content']=='\\- 原文\nC:\\tools\\run'
  # Local drafts survive sidebar recreation, with no API traffic on a cached reopen.
- panel.get_by_label('粘贴原始内容',exact=True).fill('待整理草稿');panel.reload();navigate(panel,'提示词');expect(panel.get_by_label('粘贴原始内容',exact=True)).to_have_value('待整理草稿');assert len(list_reads)==expected_reads
+ panel.get_by_label('粘贴原始内容',exact=True).fill('待整理草稿');panel.reload();navigate(panel,'提示词');expect(panel.get_by_label('粘贴原始内容',exact=True)).to_have_value('待整理草稿');assert len(list_reads)==expected_reads,(expected_reads,len(list_reads),list_reads)
  panel.set_viewport_size({'width':320,'height':900});expect(panel.get_by_role('toolbar',name='快捷工具')).to_have_class(re.compile('icons-only'));assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth');panel.set_viewport_size({'width':430,'height':1000})
  stored=worker.evaluate('chrome.storage.local.get(null)');assert 'fixture-password' not in json.dumps(stored)
  # Right-click/toolbar captures arrive through trusted local storage and do not overwrite drafts.

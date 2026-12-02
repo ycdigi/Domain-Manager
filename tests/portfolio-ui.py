@@ -79,9 +79,9 @@ with sync_playwright() as p:
  expect(row.locator('.site-seo-cell')).to_have_text(['0','3','28'])
  expect(row.locator('.site-search-cell')).to_contain_text('35');expect(row.get_by_label('较上次上升 5',exact=True)).to_have_text('↑')
  expect(table.locator('tbody tr').nth(1).locator('.site-search-cell')).to_have_text('0')
- sites[0]['site_search']['estimated_count']=25;page.reload();expect(row.get_by_label('较上次下降 5',exact=True)).to_have_text('↓')
- sites[0]['site_search']['previous_count']=0;page.reload();expect(row.locator('.site-search-trend')).to_have_count(0)
- sites[0]['site_search'].update(estimated_count=35,previous_count=30);page.reload();expect(row.get_by_label('较上次上升 5',exact=True)).to_have_text('↑')
+ sites[0]['site_search']['estimated_count']=25;page.get_by_role('button',name='刷新',exact=True).click();expect(row.get_by_label('较上次下降 5',exact=True)).to_have_text('↓')
+ sites[0]['site_search']['previous_count']=0;page.get_by_role('button',name='刷新',exact=True).click();expect(row.locator('.site-search-trend')).to_have_count(0)
+ sites[0]['site_search'].update(estimated_count=35,previous_count=30);page.get_by_role('button',name='刷新',exact=True).click();expect(row.get_by_label('较上次上升 5',exact=True)).to_have_text('↑')
  expect(table.locator('tbody tr').nth(1).locator('.site-seo-cell')).to_have_text(['—','—','—'])
  # Numeric and icon columns keep their compact widths even on wide screens.
  assert page.locator('.portfolio-table-wrap').evaluate('e => e.scrollWidth > e.clientWidth'),'narrow desktop keeps legible columns and keyboard scrolling'

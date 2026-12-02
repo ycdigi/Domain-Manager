@@ -1,6 +1,6 @@
 import { computed } from 'vue'
 import { api, ApiError } from '../utils/request'
-import { cachedGet, cachedValue, invalidateData } from '../utils/workspaceCache'
+import { cachedGet, cachedValue, setCachedValue, invalidateData } from '../utils/workspaceCache'
 
 export type MonitorStatus = 'healthy' | 'pending' | 'failure' | 'unchecked' | 'disabled'
 export interface Monitor {
@@ -25,28 +25,33 @@ export interface MonitorOverview {
 export interface MonitorDetail { monitor: Monitor; history: Check[]; incidents: Incident[] }
 export type MonitorConfig = Pick<Monitor, 'enabled' | 'allowed_redirect_hosts'>
 export const monitorOverview = computed(() => cachedValue<MonitorOverview>('/api/monitor').value)
-export const getMonitorOverview = (force = false) => cachedGet<MonitorOverview>('/api/monitor', force)
+export const getMonitorOverview = (force = false) => cachedGet<MonitorOverview>('/api/monitor', force, 60_000)
 export const getWebsiteMonitor = (id: number, force = false) => cachedGet<MonitorDetail>(`/api/websites/${id}/monitor`, force)
-const changed = async (id?: number) => {
-  invalidateData('/api/monitor', ...(id ? [`/api/websites/${id}/monitor`] : []))
-  await getMonitorOverview(true).catch(() => {})
+const applyResult = async (id: number, result: MonitorDetail) => {
+  const previous = monitorOverview.value
+  invalidateData('/api/monitor', `/api/websites/${id}/monitor`, '/api/work-queue')
+  await setCachedValue(`/api/websites/${id}/monitor`, result)
+  if (previous) await setCachedValue('/api/monitor', {
+    ...previous,
+    monitors: previous.monitors.map(row => row.website_id === id ? result.monitor : row),
+    incidents: [...previous.incidents.filter(row => row.website_id !== id), ...result.incidents.map(row => ({ ...row, website_name: result.monitor.website_name }))].sort((a,b) => b.opened_at.localeCompare(a.opened_at)).slice(0,200)
+  })
 }
 export const updateMonitor = async (id: number, config: Partial<MonitorConfig>) => {
   const result = await api.patch<MonitorDetail>(`/api/websites/${id}/monitor`, config)
-  await changed(id)
-  cachedValue<MonitorDetail>(`/api/websites/${id}/monitor`).value = result
+  await applyResult(id, result)
   return result
 }
 export const checkMonitor = async (id: number) => {
   const result = await api.post<MonitorDetail>(`/api/websites/${id}/monitor/check`)
-  await changed(id)
-  cachedValue<MonitorDetail>(`/api/websites/${id}/monitor`).value = result
+  await applyResult(id, result)
   return result
 }
 export const readIncident = async (id: number) => {
   const websiteId = monitorOverview.value?.incidents.find(incident => incident.id === id)?.website_id
   await api.post(`/api/monitor/incidents/${id}/read`)
-  await changed(websiteId)
+  invalidateData('/api/monitor', '/api/workspace-summary', ...(websiteId ? [`/api/websites/${websiteId}/monitor`] : []))
+  await getMonitorOverview(true)
 }
 export const monitorLabels: Record<MonitorStatus, string> = { healthy: '响应正常', pending: '待确认', failure: '异常', unchecked: '未检查', disabled: '已停用' }
 export const monitorTone = (status: string): 'success' | 'danger' | 'warning' | 'info' => status === 'healthy' ? 'success' : status === 'failure' ? 'danger' : status === 'pending' ? 'warning' : 'info'

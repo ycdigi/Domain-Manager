@@ -58,6 +58,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_domains_one_primary_per_website ON domains
 CREATE INDEX IF NOT EXISTS idx_websites_stage_priority ON websites(stage, lifecycle, priority_order);
 CREATE INDEX IF NOT EXISTS idx_websites_ownership ON websites(ownership);
 CREATE INDEX IF NOT EXISTS idx_websites_platform ON websites(platform);
+CREATE INDEX IF NOT EXISTS idx_websites_due_action ON websites(next_action_due_date,id) WHERE lifecycle='active' AND next_action_status<>'已完成' AND next_action_due_date IS NOT NULL;
 
 CREATE TRIGGER IF NOT EXISTS trg_domains_keep_last_delete
 BEFORE DELETE ON domains
@@ -279,6 +280,7 @@ CREATE TABLE IF NOT EXISTS website_monitors (
     lease_until TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_monitor_due ON website_monitors(enabled, next_check_at);
+CREATE INDEX IF NOT EXISTS idx_monitor_attention ON website_monitors(status,website_id) WHERE status IN ('failure','review','incomplete');
 
 CREATE TABLE IF NOT EXISTS website_monitor_checks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -314,7 +316,9 @@ CREATE TABLE IF NOT EXISTS monitor_runner (
     last_completed_at TEXT,
     last_error TEXT,
     lease_token TEXT,
-    lease_until TEXT
+    lease_until TEXT,
+    next_favicon_scan_at TEXT,
+    next_prune_at TEXT
 );
 
 -- Seed existing websites once; ongoing maintenance is scoped to domain mutations.

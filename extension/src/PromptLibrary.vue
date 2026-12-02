@@ -7,6 +7,7 @@
  <div v-if="selected" class="prompt-original"><div class="section-heading"><h3>{{ selected.title }}</h3><IconButton icon="copy" label="复制原文" @click="copy" /></div><label for="library-body">提示词原文</label><textarea id="library-body" name="content" :value="selected.content" rows="6" readonly /></div></section>
 </template>
 <script setup lang="ts">
+import { useVisibleRefresh } from '../../src/composables/useVisibleRefresh'
 import ErrorNotice from './components/ErrorNotice.vue'
 import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'
@@ -26,5 +27,9 @@ const search=(next=1,force=false)=>run(async()=>{if(next===1)submitted={q:q.valu
 const preview=(id:number)=>run(async()=>{selected.value=await rpc({type:'PROMPT',id})})
 const toggle=(item:any)=>run(async()=>{await rpc({type:'API',path:`/api/prompts/${item.id}`,method:'PATCH',body:{is_favorite:!item.is_favorite}});item.is_favorite=item.is_favorite?0:1;if(submitted.favorite){items.value=items.value.filter(row=>row.id!==item.id);total.value=Math.max(0,(total.value||0)-1);if(!items.value.length&&page.value>1)await readSearch(Math.max(1,Math.min(page.value-1,Math.ceil(total.value/20))))}notice.value='收藏状态已更新'})
 const copy=()=>run(async()=>{if(!selected.value)return;try{await navigator.clipboard.writeText(selected.value.content);notice.value='原文已复制'}catch(cause){throw new Error('复制失败，可选择原文手动复制：'+(cause as Error).message)}})
-onMounted(()=>{void run(loadDraft)})
+const refreshCurrent=async()=>{if(selected.value)selected.value=await rpc({type:'PROMPT',id:selected.value.id});else if(total.value!==null)await readSearch(page.value)}
+const cacheKey=()=>{if(selected.value)return 'prompt:'+selected.value.id;const query=new URLSearchParams({q:submitted.q,page:String(page.value),page_size:'20'});if(submitted.favorite)query.set('favorite','1');return 'prompts:'+query}
+onMounted(()=>{void run(async()=>{await loadDraft();await refreshCurrent()})})
+
+useVisibleRefresh(()=>run(refreshCurrent),300000,()=>rpc({type:'CACHE_DEADLINE',keys:[cacheKey()]}))
 </script>

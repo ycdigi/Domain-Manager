@@ -55,6 +55,7 @@ const request = async <T = unknown>(url: string, options: RequestOptions = {}): 
         await router.push({ name: 'Login' })
         throw new ApiError('登录状态无效，请重新登录', 401)
     }
+    if (auth && useAuth().getAuthToken()?.token !== authData?.token) throw new ApiError('会话已切换，请核对原工作区的操作结果', 409)
     const parsed = await parseResponse<T>(response, responseType, url)
     if (responseType === 'blob') {
         if (!response.ok) throw new ApiError('文件下载失败', response.status)

@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "cf:usage": "node scripts/check-cloudflare-budget.mjs",
+    "db:migrate:v1.36.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./schema-migration-v1.36.0.sql --yes",
     "build": "vue-tsc -b && vite build",
     "test:prompts": "node --test tests/prompts.test.mjs",
     "db:migrate:v1.31.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./schema-migration-v1.31.0.sql --yes",

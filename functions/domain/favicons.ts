@@ -210,12 +210,18 @@ export const cacheDomainFavicon = async (
       .run()
   }
 }
-export const runFaviconTick = async (db: D1Database) => {
-  const row = await db
-    .prepare(
-      `SELECT d.id FROM domains d LEFT JOIN domain_favicons f ON f.domain_id=d.id WHERE d.is_primary=1 AND d.website_id IS NOT NULL AND (f.domain_id IS NULL OR f.source_domain<>d.domain OR f.image_data IS NULL AND (f.retry_after IS NULL OR f.retry_after<=?)) ORDER BY d.id LIMIT 1`
-    )
-    .bind(new Date().toISOString())
-    .first<{ id: number }>()
+export const runFaviconTick = async (db: D1Database, options: { now?: string } = {}) => {
+  const now = options.now || new Date().toISOString()
+  // Separate operational fields let the monitor lease and favicon sweep coexist.
+  const claimed = await db.prepare(`INSERT INTO monitor_runner(id,next_favicon_scan_at) VALUES(1,?)
+    ON CONFLICT(id) DO UPDATE SET next_favicon_scan_at=excluded.next_favicon_scan_at
+    WHERE monitor_runner.next_favicon_scan_at IS NULL OR monitor_runner.next_favicon_scan_at<=? RETURNING id`)
+    .bind(new Date(Date.parse(now) + 60_000).toISOString(), now).all()
+  if (!claimed.results?.length) return
+  const row = await db.prepare(
+    `SELECT d.id FROM domains d LEFT JOIN domain_favicons f ON f.domain_id=d.id WHERE d.is_primary=1 AND d.website_id IS NOT NULL AND (f.domain_id IS NULL OR f.source_domain<>d.domain OR f.image_data IS NULL AND (f.retry_after IS NULL OR f.retry_after<=?)) ORDER BY d.id LIMIT 1`
+  ).bind(now).first<{ id: number }>()
   if (row) await cacheDomainFavicon(db, row.id)
+  else await db.prepare('UPDATE monitor_runner SET next_favicon_scan_at=? WHERE id=1 AND next_favicon_scan_at=?')
+    .bind(new Date(Date.parse(now) + 3_600_000).toISOString(), new Date(Date.parse(now) + 60_000).toISOString()).run()
 }

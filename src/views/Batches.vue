@@ -8,6 +8,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { nextCachedRefresh } from '../utils/workspaceCache'
+import { useVisibleRefresh } from '../composables/useVisibleRefresh'
 import UiIconButton from '../components/UiIconButton.vue'
 import '../styles/workspace/batches.css'
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -22,4 +24,6 @@ const activeBatches = computed(() => (batches.value || []).filter(batch => batch
 const archivedBatches = computed(() => (batches.value || []).filter(batch => batch.status === '已归档'))
 const open = (id: number) => { void router.push({ name: 'BatchDetail', params: { id } }) }
 const create = async () => { if (!form.name.trim() || saving.value) return; saving.value = true; try { const created = await createBatch(form); createVisible.value = false; Object.assign(form, { name: '', source: '', goal: '', hypothesis: '' }); open(created.id); ElMessage.success('批次已创建') } catch (e) { ElMessage.error(e instanceof Error ? e.message : '批次创建失败') } finally { saving.value = false } }
+
+useVisibleRefresh(() => load(), 300000, () => nextCachedRefresh(['/api/batches'], 300000))
 </script>

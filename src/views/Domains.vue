@@ -37,6 +37,8 @@
 </template>
 
 <script setup lang="ts">
+import { nextCachedRefresh } from '../utils/workspaceCache'
+import { useVisibleRefresh } from '../composables/useVisibleRefresh'
 import UiIconButton from '../components/UiIconButton.vue'
 import { reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -102,4 +104,6 @@ const removeDomain = async (item: DomainRecord) => {
   catch (e) { if (!isDismissed(e)) ElMessage.error(e instanceof Error ? e.message : '域名删除失败') }
 }
 void load()
+
+useVisibleRefresh(async()=>{if(!dialogVisible.value&&!saving.value)await load()}, 300000, () => nextCachedRefresh(['/api/domains', '/api/websites'], 300000))
 </script>

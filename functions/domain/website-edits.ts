@@ -28,7 +28,7 @@ export const prepareWebsiteEdit = async (db: D1Database, input: unknown, source:
 
 export const websiteEditWrite = (db: D1Database, id: number, fields: Fields) => {
     const entries = Object.entries(fields)
-    return db.prepare(`UPDATE websites SET ${entries.map(([key]) => `${key}=?`).join(', ')} WHERE id=? RETURNING *`).bind(...entries.map(([, value]) => value), id)
+    return db.prepare(`UPDATE websites SET ${entries.map(([key]) => `${key}=?`).join(', ')} WHERE id=? AND (${entries.map(([key]) => `${key} IS NOT ?`).join(' OR ')}) RETURNING *`).bind(...entries.map(([, value]) => value), id, ...entries.map(([, value]) => value))
 }
 
 export const updateWebsite = async (db: D1Database, id: number, input: unknown) => {
@@ -36,5 +36,5 @@ export const updateWebsite = async (db: D1Database, id: number, input: unknown) 
     if (!current) throw new WebsiteEditError('网站不存在', 404)
     const fields = await prepareWebsiteEdit(db, input, 'human', current)
     if (!Object.keys(fields).length) throw new WebsiteEditError('网站更新不能为空')
-    return websiteEditWrite(db, id, fields).first()
+    return await websiteEditWrite(db, id, fields).first() || await db.prepare('SELECT * FROM websites WHERE id=?').bind(id).first()
 }

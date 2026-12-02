@@ -33,7 +33,7 @@ export const listPrompts = async (db: D1Database, query: URLSearchParams) => {
 }
 export const savePrompt = async (db: D1Database, raw: unknown, id?: number) => {
     const fields = checked(() => validatePromptFields(raw))
-    if (id) await getPrompt(db,id)
+    if (id) { const current = await getPrompt(db,id); if (current.title === fields.title && current.content === fields.content && (current.category_name || '') === (fields.category_name || '')) return current }
     const values = [fields.title,fields.content] as (string | number)[]
     const statements: D1PreparedStatement[] = []
     if (fields.category_name) statements.push(db.prepare('INSERT INTO prompt_categories(name) VALUES(?) ON CONFLICT(name) DO NOTHING').bind(fields.category_name))
@@ -56,8 +56,8 @@ export const savePrompt = async (db: D1Database, raw: unknown, id?: number) => {
 }
 export const favoritePrompt = async (db: D1Database, id: number, raw: unknown) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof (raw as any).is_favorite !== 'boolean' || Object.keys(raw).some(key=>key!=='is_favorite')) throw new PromptError('收藏状态须为布尔值')
-    const row = await db.prepare('UPDATE prompts SET is_favorite=? WHERE id=? RETURNING id').bind((raw as any).is_favorite ? 1 : 0,id).first()
-    if (!row) throw new PromptError('提示词不存在',404)
+    const favorite = (raw as any).is_favorite ? 1 : 0
+    await db.prepare('UPDATE prompts SET is_favorite=? WHERE id=? AND is_favorite<>?').bind(favorite,id,favorite).run()
     return getPrompt(db,id)
 }
 export const deletePrompt = async (db: D1Database, id: number) => {

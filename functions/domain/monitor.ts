@@ -115,7 +115,19 @@ const saveResult = async (db: D1Database, row: MonitorState, result: MonitorChec
 
 export const runMonitorTick = async (db: D1Database, options: Options = {}) => {
     const now = options.now || new Date().toISOString(); const token = crypto.randomUUID()
-    // Claim the runner and its next due website atomically in one D1 round trip.
+    const [runnerResult, dueResult] = await db.batch([
+        db.prepare('SELECT * FROM monitor_runner WHERE id=1'),
+        db.prepare(`SELECT m.website_id FROM website_monitors m JOIN websites w ON w.id=m.website_id
+            WHERE m.enabled=1 AND m.next_check_at<=? AND w.lifecycle='active' AND w.stage<>'暂停' AND m.domain IS NOT NULL
+            AND (m.lease_until IS NULL OR m.lease_until<=?) LIMIT 1`).bind(now, now)
+    ])
+    const runner = runnerResult.results?.[0] as { last_completed_at?: string; lease_until?: string; next_prune_at?: string } | undefined
+    if (runner?.lease_until && runner.lease_until > now) return
+    const due = dueResult.results?.length
+    const prune = !runner?.next_prune_at || runner.next_prune_at <= now
+    const heartbeat = !runner?.last_completed_at || runner.last_completed_at <= isoAfter(now, -300_000)
+    if (!due && !prune && !heartbeat) return
+    // The preflight is read-only; leases still decide ownership atomically.
     const claimed = await db.batch([
         db.prepare(`INSERT INTO monitor_runner(id,last_started_at,lease_token,lease_until) VALUES(1,?,?,?)
             ON CONFLICT(id) DO UPDATE SET last_started_at=excluded.last_started_at,lease_token=excluded.lease_token,lease_until=excluded.lease_until
@@ -128,18 +140,20 @@ export const runMonitorTick = async (db: D1Database, options: Options = {}) => {
             ORDER BY (m.status='pending') DESC,m.next_check_at,m.website_id LIMIT 1)
             AND EXISTS(SELECT 1 FROM monitor_runner WHERE id=1 AND lease_token=?) RETURNING *`)
             .bind(token, isoAfter(now, 120_000), now, now, token),
-        db.prepare('DELETE FROM website_monitor_checks WHERE checked_at<? AND EXISTS(SELECT 1 FROM monitor_runner WHERE id=1 AND lease_token=?)')
-            .bind(isoAfter(now, -30 * 86_400_000), token)
+        db.prepare(`DELETE FROM website_monitor_checks WHERE id IN (
+            SELECT id FROM website_monitor_checks WHERE checked_at<? ORDER BY checked_at,id LIMIT 500)
+            AND EXISTS(SELECT 1 FROM monitor_runner WHERE id=1 AND lease_token=? AND (next_prune_at IS NULL OR next_prune_at<=?))`)
+            .bind(isoAfter(now, -30 * 86_400_000), token, now),
+        db.prepare(`UPDATE monitor_runner SET next_prune_at=CASE WHEN EXISTS(
+            SELECT 1 FROM website_monitor_checks WHERE checked_at<? LIMIT 1) THEN ? ELSE ? END
+            WHERE id=1 AND lease_token=? AND (next_prune_at IS NULL OR next_prune_at<=?)`)
+            .bind(isoAfter(now, -30 * 86_400_000), isoAfter(now, 60_000), isoAfter(now, 86_400_000), token, now)
     ])
     if (!claimed[0].results?.length) return
     try {
         const site = claimed[1].results?.[0] as MonitorState | undefined
-        if (site) {
-            await checkClaimed(db, site, { ...options, now, automatic: true }, token, token)
-        } else {
-            await db.prepare('UPDATE monitor_runner SET last_completed_at=?,last_error=NULL,lease_token=NULL,lease_until=NULL WHERE id=1 AND lease_token=?')
-                .bind(now, token).run()
-        }
+        if (site) await checkClaimed(db, site, { ...options, now, automatic: true }, token, token)
+        else await db.prepare('UPDATE monitor_runner SET last_completed_at=?,last_error=NULL,lease_token=NULL,lease_until=NULL WHERE id=1 AND lease_token=?').bind(now, token).run()
     } catch (error) {
         await db.prepare('UPDATE monitor_runner SET last_error=?,lease_token=NULL,lease_until=NULL WHERE id=1 AND lease_token=?')
             .bind(error instanceof Error ? error.message.slice(0, 1000) : '巡检失败', token).run()

@@ -47,6 +47,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { useVisibleRefresh } from '../composables/useVisibleRefresh'
+import { nextCachedRefresh } from '../utils/workspaceCache'
 import UiIconButton from '../components/UiIconButton.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -82,21 +84,21 @@ const clearFilters=()=>{searchText.value='';void queryUpdate({q:undefined,catego
 const selectPrompt=(id:number)=>queryUpdate({id:String(id)})
 const closeDetail=(visible:boolean)=>{if(!visible&&!editorVisible.value)void queryUpdate({id:undefined})}
 let listRequest=0,detailRequest=0
-const refresh=async()=>{
+const refresh=async(force=false)=>{
  const sequence=++listRequest;loading.value=true;loadError.value=''
  const params=new URLSearchParams()
  for(const field of ['q','category','favorite','page'])if(route.query[field])params.set(field,String(route.query[field]))
- try {const [rows,groups]=await Promise.all([getPrompts(params),getPromptCategories()]);if(sequence!==listRequest)return;listing.value=rows;categories.value=groups;const lastPage=Math.max(1,Math.ceil(rows.total/30));if(currentPage.value>lastPage)void router.replace({query:{...route.query,page:lastPage===1?undefined:String(lastPage)}})}
+ try {const [rows,groups]=await Promise.all([getPrompts(params,force),getPromptCategories(force)]);if(sequence!==listRequest)return;listing.value=rows;categories.value=groups;const lastPage=Math.max(1,Math.ceil(rows.total/30));if(currentPage.value>lastPage)void router.replace({query:{...route.query,page:lastPage===1?undefined:String(lastPage)}})}
  catch(e){if(sequence===listRequest)loadError.value=message(e)}finally{if(sequence===listRequest)loading.value=false}
 }
-const loadDetail=async()=>{
+const loadDetail=async(force=false)=>{
  const sequence=++detailRequest;selected.value=undefined;detailError.value='';detailLoading.value=false
  if(!selectedId.value)return
  detailLoading.value=true
- try {const row=await getPrompt(selectedId.value);if(sequence===detailRequest)selected.value=row}
+ try {const row=await getPrompt(selectedId.value,force);if(sequence===detailRequest)selected.value=row}
  catch(e){if(sequence===detailRequest)detailError.value=message(e)}finally{if(sequence===detailRequest)detailLoading.value=false}
 }
-const refreshAll=()=>Promise.all([refresh(),loadDetail()])
+const refreshAll=()=>Promise.all([refresh(true),loadDetail(true)])
 watch(()=>[route.query.q,route.query.category,route.query.favorite,route.query.page],()=>{searchText.value=String(route.query.q||'');void refresh()},{immediate:true})
 watch(selectedId,()=>{void loadDetail()},{immediate:true})
 const notify=(type:'success'|'error'|'info',text:string)=>{ElMessage.closeAll();ElMessage({type,message:text,duration:2000})}
@@ -131,4 +133,10 @@ const createCategory=async()=>{
 const addCategory=()=>categoryAction(async()=>{await savePromptCategory(newCategory.value);newCategory.value=''})
 const renameCategory=(item:PromptCategory)=>categoryAction(async()=>{const result=await ElMessageBox.prompt('填写新的分类名称','分类改名',{inputValue:item.name,confirmButtonText:'保存',cancelButtonText:'取消'});await savePromptCategory(result.value,item.id)})
 const removeCategory=(item:PromptCategory)=>categoryAction(async()=>{await confirmAction(`删除分类“${item.name}”？其中 ${item.count} 条提示词将移到未分类。`,'删除分类');await deletePromptCategory(item.id);if(filter.value===String(item.id))await setFilter('none')})
+
+useVisibleRefresh(async()=>{
+ if(editorVisible.value||loading.value||detailLoading.value)return
+ await refresh()
+ if(selectedId.value){const id=selectedId.value;try{const row=await getPrompt(id);if(selectedId.value===id&&!editorVisible.value)selected.value=row}catch(e){detailError.value=message(e)}}
+},300000,()=>{const params=new URLSearchParams();for(const field of ['q','category','favorite','page'])if(route.query[field])params.set(field,String(route.query[field]));return nextCachedRefresh(['/api/prompts?'+params,'/api/prompt-categories',...(selectedId.value?['/api/prompts/'+selectedId.value]:[])])})
 </script>

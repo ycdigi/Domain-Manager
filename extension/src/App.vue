@@ -16,6 +16,12 @@
    <SiteContext ref="activeTool" v-if="ui.tab==='context'" :key="websiteId" :website-id="Number(websiteId)||0" :origin="origin" @quick="openQuickSafely" @gsc="changeTab('gsc')" @busy="childBusy=$event" />
    <section v-else-if="ui.tab==='gsc'" aria-label="GSC 采集"><details v-if="ui.unassignedGsc"><summary>旧 GSC 草稿待核对</summary><p class="hint">{{ ui.unassignedGsc.gsc?.gsc.property || ui.unassignedGsc.dailyDraft?.gsc.property || ui.unassignedGsc.manual.property || '未注明资源' }}</p><button type="button" :disabled="busy" @click="restoreUnassignedGsc"><ActionIcon name="download" />载入后核对</button></details>
     <p v-if="gscLoading" class="hint" role="status">正在检查本站更新时间…</p><ErrorNotice v-model="gscStatusError"><IconButton icon="refresh" label="重试检查" @click="loadGscStatus(true)" :disabled="busy" /></ErrorNotice><p v-if="nextUpdate" class="gsc-availability">{{ eligible?'可更新':'下次可更新：'+formatTime(nextUpdate) }}</p>
+    <section v-if="!eligible&&gscCandidates.length" class="gsc-candidates" aria-label="待更新 GSC 网站"><div class="field-heading"><h3>待更新 <span class="field-meta">{{ gscCandidates.length }}</span></h3></div><ul><li v-for="candidate in gscCandidates" :key="candidate.id"><span>{{ candidate.domain }}<small v-if="!candidate.known" class="field-meta">待核对</small></span><button type="button" :aria-label="'切换到 '+candidate.domain" :disabled="busy" @click="switchGscResource(candidate.property)"><ActionIcon name="current" />切换</button></li></ul></section>
+    <div v-if="gscPreview" class="preview">
+     <div class="gsc-preview-heading"><div class="field-title"><h2>检查后保存</h2><span class="field-meta" :title="gscPreview.period_start+' 至 '+gscPreview.period_end">{{ gscShortDate(gscPreview.period_start) }} 至 {{ gscShortDate(gscPreview.period_end) }}</span></div><button type="button" class="primary gsc-save" aria-label="保存 GSC 记录" :disabled="busy||!canSaveGsc" :title="canSaveGsc?'保存当前 GSC 记录':'等待网页与整站日数据识别完整'" @click="saveGsc"><ActionIcon name="save" />保存</button></div>
+     <dl class="summary-grid gsc-summary"><div v-for="metric in summaryFields" :key="metric.key"><dt>{{ metric.label }}</dt><dd>{{ gscPreview.summary[metric.key] ?? '—' }}{{ metric.key==='ctr'&&gscPreview.summary.ctr!=null?'%':'' }}</dd></div></dl>
+     <div v-if="ui.gsc" class="scroll" tabindex="0" role="region" aria-label="GSC 网页预览"><table><thead><tr><th>URL</th><th>展示</th><th>点击</th></tr></thead><tbody><tr v-for="(row,index) in ui.gsc.pages" :key="index"><td class="url"><div class="gsc-url"><a :href="row.url" :title="row.url" target="_blank" rel="noopener noreferrer">{{ gscUrlPath(row.url) }}</a><IconButton :icon="copiedUrl===row.url?'save':'copy'" :label="'复制 URL：'+row.url" @click="copyGscUrl(row.url)" /></div></td><td>{{ row.impressions ?? '—' }}</td><td>{{ row.clicks ?? '—' }}</td></tr></tbody></table></div>
+    </div><InlineNotice v-model="notice" />
     <details class="manual"><summary>粘贴补齐</summary><label for="gsc-raw">网页榜单（URL、展示、点击）</label><textarea id="gsc-raw" v-model="ui.manual.raw" rows="5" placeholder="URL 展示 点击" />
      <label for="gsc-daily">整站每日表格（日期、点击、展示、CTR、平均排名）</label><textarea id="gsc-daily" v-model="ui.manual.daily" rows="5" placeholder="日期&#9;点击&#9;展示&#9;CTR&#9;平均排名" />
      <label for="gsc-property">GSC 资源</label><input id="gsc-property" v-model.trim="ui.manual.property" placeholder="https://example.com/ 或 sc-domain:example.com" />
@@ -23,14 +29,6 @@
      <div class="two"><div v-for="metric in summaryFields" :key="metric.key"><label :for="'manual-'+metric.key">{{ metric.label }}</label><input :id="'manual-'+metric.key" v-model="ui.manual[metric.key]" inputmode="decimal" /></div></div>
      <label class="check"><input v-model="ui.manual.confirmed" type="checkbox" />确认来源为近 3 个月、Web、无筛选、完整 Top 10（点击降序）及每日表格</label><button type="button" @click="recognizeGsc" :disabled="busy||!eligible||!ui.manual.confirmed||!ui.manual.raw.trim()||!ui.manual.daily.trim()"><ActionIcon name="preview" />识别并预览</button>
     </details>
-    <div v-if="gscPreview" class="preview">
-     <div class="gsc-preview-heading"><div class="field-title"><h2>检查后保存</h2><span class="field-meta">{{ gscPreview.period_start }} 至 {{ gscPreview.period_end }}</span></div><IconButton icon="read" :label="ui.gsc?'读取整站每日数据':'读取网页 Top10'" :description="ui.gsc?'切到天、每页 100 行后读取':'切到网页、点击降序后读取'" @click="captureMissingGsc" :disabled="busy||!eligible" /></div>
-     <dl class="summary-grid"><div v-for="metric in summaryFields" :key="metric.key"><dt>{{ metric.label }}</dt><dd>{{ gscPreview.summary[metric.key] ?? '—' }}{{ metric.key==='ctr'&&gscPreview.summary.ctr!=null?'%':'' }}</dd></div></dl>
-     <div v-if="ui.gsc" class="scroll" tabindex="0" role="region" aria-label="GSC 网页预览"><table><thead><tr><th>URL</th><th>展示</th><th>点击</th></tr></thead><tbody><tr v-for="(row,index) in ui.gsc.pages" :key="index"><td class="url"><div class="gsc-url"><a :href="row.url" :title="row.url" target="_blank" rel="noopener noreferrer">{{ row.url }}</a><IconButton :icon="copiedUrl===row.url?'save':'copy'" :label="'复制 URL：'+row.url" @click="copyGscUrl(row.url)" /></div></td><td>{{ row.impressions ?? '—' }}</td><td>{{ row.clicks ?? '—' }}</td></tr></tbody></table></div>
-     <div class="field-heading"><div class="field-title"><h3>整站每日数据</h3><span class="field-meta">{{ gscPreview.daily?.length ? `${gscPreview.daily.length} 天` : '待补充' }}</span></div></div>
-     <details v-if="gscPreview.daily?.length"><summary>检查整站每日数据</summary><div class="scroll gsc-daily-preview" tabindex="0" role="region" aria-label="GSC 整站每日数据预览"><table><thead><tr><th>日期</th><th>点击</th><th>展示</th><th>CTR</th><th>排名</th></tr></thead><tbody><tr v-for="day in gscPreview.daily" :key="day.date"><td>{{ day.date }}</td><td>{{ day.clicks }}</td><td>{{ day.impressions }}</td><td>{{ day.ctr ?? '—' }}</td><td>{{ day.position ?? '—' }}</td></tr></tbody></table></div></details>
-     <button v-if="canSaveGsc" class="primary" :disabled="busy" @click="saveGsc"><ActionIcon name="save" />{{ busy?'正在保存…':'确认保存 GSC 记录' }}</button>
-    </div><InlineNotice v-model="notice" />
    </section>
    <section v-else-if="ui.tab==='site-search'"><SiteSearchCollector ref="siteSearchCollector" v-if="websiteId" :key="websiteId" :website-id="Number(websiteId)" :sites="sites" @busy="childBusy=$event" /><p v-else class="hint">请选择查询域名对应的网站</p></section>
    <form v-else-if="ui.tab==='quick'" aria-label="快捷录入" @submit.prevent="saveQuick"><fieldset :disabled="busy">
@@ -58,6 +56,8 @@
  <ToolBindings v-if="authenticated&&bindingsOpen" :initial="bindings" :owner="draftOwner" @close="bindingsOpen=false" @saved="bindingsSaved" />
 </template>
 <script setup lang="ts">
+import { gscShortDate, gscUrlPath, pendingGscSites } from './gsc-view'
+import { useVisibleRefresh } from '../../src/composables/useVisibleRefresh'
 import SiteSearchCollector from './SiteSearchCollector.vue'
 import {siteSearchTarget} from '../../shared/site-search'
 import QuickBar from './components/QuickBar.vue'
@@ -215,7 +215,7 @@ const actionCollector=computed(()=>{
  return reason?{...state,ready:false,reason}:state
 })
 const gscPreview=computed(()=>ui.gsc?.gsc||ui.dailyDraft?.gsc)
-const summaryFields=[{key:'clicks',label:'整站点击'},{key:'impressions',label:'整站展示'},{key:'ctr',label:'整站 CTR (%)'},{key:'position',label:'平均排名'}] as const
+const summaryFields=[{key:'clicks',label:'整站点击'},{key:'impressions',label:'整站展示'},{key:'ctr',label:'整站 CTR'},{key:'position',label:'平均排名'}] as const
 const countsRaw=ref(''),countsPreview=ref<Record<string,number>|null>(null),countsSource=ref(''),countsTarget=ref(''),countsUrl=ref(''),countsConfirmed=ref(false)
 watch(()=>[ui.websiteId,ui.quick.kind],()=>{countsRaw.value='';countsPreview.value=null;countsSource.value='';countsUrl.value='';countsTarget.value='';countsConfirmed.value=false},{flush:'sync'})
 const previewCounts=()=>run(()=>{const values=recognizeCounts(countsRaw.value);if(!Object.keys(values).length)throw new Error('未找到明确的公开页面总量、文章数量或计算器数量');countsPreview.value=values;countsTarget.value=websiteId.value;countsUrl.value='';countsConfirmed.value=true;countsSource.value='粘贴的明确统计字段'})
@@ -291,17 +291,16 @@ const readGsc=async(daily?:boolean,prepare=false,canApply=()=>true)=>{
   const next={...result.gsc,daily:result.daily},validation=validateGsc(next,true);if(validation)throw new Error(validation)
   if(ui.gsc){if(!sameGscReport(ui.gsc.gsc,next))throw new Error('每日表与 Top 10 的资源、日期或整站汇总不同，请使用同一份报告重新读取');ui.gsc.gsc=next}
   else ui.dailyDraft={gsc:next}
-  notice.value=ui.gsc?'整站每日数据已读取，检查后可一次保存':'整站每日数据已读取，请再读取网页 Top 10'
+  notice.value=''
  }else{
   const snapshot={...result,recorded_date:todayShanghaiDate()},validation=validateTopPageSnapshot(snapshot);if(validation)throw new Error(validation)
   const previous=ui.dailyDraft?.gsc||ui.gsc?.gsc
   if(previous?.daily?.length&&sameGscReport(previous,snapshot.gsc))snapshot.gsc={...snapshot.gsc,daily:previous.daily}
   ui.gsc=snapshot;ui.dailyDraft=null
-  notice.value=snapshot.gsc.daily?.length?'Top 10 与整站每日数据已齐，检查后可保存':'Top 10 已读取，点击标题右侧图标补齐每日数据'
+  notice.value=''
  }
 }
 const captureGsc=()=>run(()=>readGsc())
-const captureMissingGsc=()=>run(()=>readGsc(Boolean(ui.gsc),true))
 let lastAutomaticRead=''
 const automaticRead=async()=>{
  const state=actionCollector.value,page=pageIdentity.value
@@ -309,11 +308,18 @@ const automaticRead=async()=>{
  if(state.kind==='gsc'&&(ui.tab!=='gsc'||!eligible.value||String(gscTargetId.value)!==websiteId.value||ui.manual.raw.trim()||ui.manual.daily.trim()))return
  if(state.kind==='site-search'&&(ui.tab!=='site-search'||!siteSearchCollector.value||String(currentSiteId.value)!==websiteId.value))return
  if(state.kind==='ahrefs'&&(ui.tab!=='quick'||ui.quick.kind!=='ahrefs'||!ahrefsCollector.value))return
- const token=page+':'+websiteId.value+':'+state.kind+':'+(state.mode||'')+':'+state.revision
+ const token=page+':'+websiteId.value+':'+state.kind+':'+(state.mode||'')+':'+state.revision+':'+Boolean(state.pairReady)
  if(token===lastAutomaticRead)return
  lastAutomaticRead=token
  rootBusy.value=true
- try{await flushDrafts();const current=()=>page===pageIdentity.value&&collector.value?.url===state.url&&(state.preparable||collector.value?.revision===state.revision);if(!current()){lastAutomaticRead='';return}if(state.kind==='gsc')await readGsc(state.mode==='daily',Boolean(state.preparable),current);else if(state.kind==='site-search')await siteSearchCollector.value?.capture(current);else await ahrefsCollector.value?.capture(true,current);if(!current())lastAutomaticRead=''}
+ try{await flushDrafts();const current=()=>page===pageIdentity.value&&collector.value?.url===state.url&&(state.preparable||collector.value?.revision===state.revision);if(!current()){lastAutomaticRead='';return}if(state.kind==='gsc'){
+  await readGsc(state.mode==='daily',Boolean(state.preparable),current)
+  const samePage=()=>page===pageIdentity.value&&String(gscTargetId.value)===websiteId.value&&eligible.value
+  if(state.pairReady&&samePage()&&!ui.manual.raw.trim()&&!ui.manual.daily.trim()){
+   if(ui.gsc&&!ui.gsc.gsc.daily?.length)await readGsc(true,true,samePage)
+   else if(ui.dailyDraft&&!ui.gsc)await readGsc(false,true,samePage)
+  }
+ }else if(state.kind==='site-search')await siteSearchCollector.value?.capture(current);else await ahrefsCollector.value?.capture(true,current);if(!current())lastAutomaticRead='';error.value=''}
  catch(cause){if(page===pageIdentity.value)error.value=(cause as Error).message}finally{rootBusy.value=false}
 }
 watch(()=>[actionCollector.value,ui.tab,ui.quick.kind,websiteId.value,busy.value,bindingsOpen.value,ahrefsCollector.value,siteSearchCollector.value],()=>{void automaticRead()},{flush:'post'})
@@ -359,9 +365,23 @@ const shortcut=(key:string)=>{
   }
  })
 }
+const gscProperties=ref<string[]>([])
+const gscCandidates=computed(()=>pendingGscSites(gscProperties.value,sites.value,Number(websiteId.value),gscClock.value))
+let resourcePage=''
+watch(()=>[ui.tab,pageIdentity.value,collector.value?.account,busy.value,bindingsOpen.value],async()=>{
+ if(!ready||!authenticated.value||ui.tab!=='gsc'||busy.value||bindingsOpen.value||collector.value?.kind!=='gsc')return
+ const key=pageIdentity.value+'|'+(collector.value.account||'')
+ if(resourcePage===key)return
+ resourcePage=key;gscProperties.value=[];rootBusy.value=true
+ try{const result=await rpc({type:'GSC_RESOURCES'});if(key===pageIdentity.value+'|'+(collector.value?.account||''))gscProperties.value=result.properties}
+ catch{/* Report capture remains usable when the resource picker is unavailable. */}finally{rootBusy.value=false}
+},{flush:'post'})
+const switchGscResource=(property:string)=>run(async()=>{await flushDrafts();await rpc({type:'SWITCH_GSC_RESOURCE',property});ui.manualPage='';const id=matchWebsite(sites.value,property);if(id)setWebsite(String(id))})
 let ready=false
 watch(ui,()=>{if(ready&&authenticated.value)uiWriter.update({draft:ui,owner:draftOwner})},{deep:true,flush:'sync'})
 const storageChanged=(changes:any,area:string)=>{if(area!=='local')return;if(authenticated.value&&changes.sites?.newValue?.items)sites.value=siteOptions(changes.sites.newValue.items).sort((a,b)=>(a.domains[0]||'').localeCompare(b.domains[0]||''));if(changes.pendingCapture)pending.value=changes.pendingCapture.newValue||null;if(changes.connection&&!changes.connection.newValue){authenticated.value=false;localGscRead++;gscRequests.clear();for(const id of Object.keys(gscStatuses))delete gscStatuses[Number(id)]}if(authenticated.value&&(changes.cache||changes.cooldowns||changes.sites))void refreshLocalGscStatuses().catch(cause=>{if(authenticated.value)error.value='本机更新时间读取失败：'+cause.message})}
 onMounted(()=>{window.addEventListener('focus',refreshGscClock);document.addEventListener('visibilitychange',refreshGscClock);chrome.runtime.onMessage.addListener(collectorChanged);chrome.permissions.onAdded?.addListener(tabChanged);chrome.permissions.onRemoved?.addListener(tabChanged);void run(async()=>{sidebarWindowId=await bindSidebarWindow();const state=await rpc({type:'STATE'});origin.value=state.origin;authenticated.value=state.authenticated;draftOwner=state.owner;pending.value=state.pendingCapture;if(state.draft)restoreDraft(state.draft);if(authenticated.value){await fetchSites(false);await loadBindings();migrateGscDraft();await readCurrent()}ready=true;uiWriter.update({draft:ui,owner:draftOwner});chrome.tabs.onActivated?.addListener(tabChanged);chrome.tabs.onUpdated?.addListener(tabUpdated);chrome.storage.onChanged.addListener(storageChanged)})})
 onUnmounted(()=>{clearTimeout(copyTimer);clearTimeout(cooldownTimer);window.removeEventListener('focus',refreshGscClock);document.removeEventListener('visibilitychange',refreshGscClock);chrome.runtime.onMessage.removeListener(collectorChanged);chrome.permissions.onAdded?.removeListener(tabChanged);chrome.permissions.onRemoved?.removeListener(tabChanged);chrome.storage.onChanged.removeListener(storageChanged);chrome.tabs.onActivated?.removeListener(tabChanged);chrome.tabs.onUpdated?.removeListener(tabUpdated)})
+
+useVisibleRefresh(async()=>{if(!ready||!authenticated.value||busy.value)return;try{await fetchSites(false)}catch(cause){error.value=(cause as Error).message}},300000,()=>rpc({type:'CACHE_DEADLINE',keys:['sites']}))
 </script>

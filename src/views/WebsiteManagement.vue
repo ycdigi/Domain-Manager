@@ -33,6 +33,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { nextCachedRefresh } from '../utils/workspaceCache'
+import { useVisibleRefresh } from '../composables/useVisibleRefresh'
 import UiIconButton from '../components/UiIconButton.vue'
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -78,4 +80,6 @@ const openHistory=(row:ManagementRow,kind:WorkKind)=>{if(historyBusy.value)retur
 const closeHistory=(done:()=>void)=>{if(!historyBusy.value)done()}
 const assign=async(row:ManagementRow,value:number|undefined)=>{const id=row.id+':gsc';if(busy.has(id))return;busy.add(id);try{row.gsc_account=await assignGsc(row.id,value ?? null)}catch(e){ElMessage.error(e instanceof Error?e.message:'关联失败')}finally{busy.delete(id)}}
 void load(true)
+
+useVisibleRefresh(() => load(), 300000, () => nextCachedRefresh(['/api/website-management', '/api/gsc/accounts'], 300000))
 </script>

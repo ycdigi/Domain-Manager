@@ -91,7 +91,9 @@ with sync_playwright() as p:
     expect(page.get_by_text('请求超时', exact=True)).to_be_visible()
     page.get_by_role('button', name='网站总表', exact=True).click()
     expect(page.get_by_role('heading', name='网站总表', exact=True)).to_be_visible()
-    expect(page.locator('.site-table thead th')).to_have_count(12)
+    expect(page.locator('.site-table thead th')).to_have_count(16)
+    for label in ['DR','引用域','自然关键词','Site']:
+        expect(page.locator('.site-table thead th').filter(has_text=label)).to_have_count(1)
     expect(page.locator('.site-table thead th').filter(has_text='服务器 IP')).to_have_count(0)
     page.get_by_role('button', name='Astro batch site', exact=True).click()
     drawer=page.locator('.website-detail-drawer')

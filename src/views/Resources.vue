@@ -63,6 +63,8 @@
  </div>
 </template>
 <script setup lang="ts">
+import { nextCachedRefresh } from '../utils/workspaceCache'
+import { useVisibleRefresh } from '../composables/useVisibleRefresh'
 import UiIconButton from '../components/UiIconButton.vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -106,18 +108,18 @@ let revealVersion = 0; let disposed = false
 const clearRevealed = () => { revealVersion++; revealedToken.value = ''; revealedLabel.value = '' }
 const clearSecrets = () => { accountForm.value.token = '';  clearRevealed(); credentialForm.value = { label: '', token: '', expires_at: '', is_default:false }; credentials.value = [] }
 const cancelEditor = async () => { if (saving.value || !(await canDiscard())) return; editor.value = ''; baseline.value = ''; accountForm.value.token = ''; credentialForm.value.token = '' }
-let version = 0; let credentialVersion = 0
+let version = 0; let credentialVersion = 0; let migrationChecked = false; let credentialAccount: number | undefined
 const loadCredentials = async () => { const current = ++credentialVersion; credentials.value = []; credentialError.value = ''; if (selectedAccount.value?.provider !== 'github') return; try { const data = await api.get<ProviderCredential[]>(`/api/resources/credentials?account_id=${selectedAccount.value.id}`); if (current === credentialVersion) credentials.value = data } catch (e) { if (current === credentialVersion) credentialError.value = e instanceof Error ? e.message : '凭据读取失败' } }
 const tokenMigrationError = ref('')
 const load = async (force = false) => {
  const current = ++version; loading.value = true; loadError.value = ''
  try {
-  if (activeTab.value === 'github') {
+  if (activeTab.value === 'github' && (!migrationChecked || force)) {
    tokenMigrationError.value = ''
-   try { const migration = await api.post<{migrated:number;conflicts:Array<{name:string}>}>('/api/resources/credentials/migrate', {}); if (migration.migrated) invalidateData('/api/resources/accounts'); if (migration.conflicts?.length) tokenMigrationError.value = `旧备注 Token 与默认 Token 不同，已保留默认值，请在账号编辑中填写要使用的 Token：${migration.conflicts.map(item=>item.name).join('、')}` }
+   try { const migration = await api.post<{migrated:number;conflicts:Array<{name:string}>}>('/api/resources/credentials/migrate', {}); migrationChecked = true; if (migration.migrated) invalidateData('/api/resources/accounts'); if (migration.conflicts?.length) tokenMigrationError.value = `旧备注 Token 与默认 Token 不同，已保留默认值，请在账号编辑中填写要使用的 Token：${migration.conflicts.map(item=>item.name).join('、')}` }
    catch(e) { tokenMigrationError.value = e instanceof Error ? e.message : '旧 Token 迁移失败' }
   }
-  const data = await Promise.all([cachedGet<ProviderAccount[]>('/api/resources/accounts', force), cachedGet<ProviderResource[]>('/api/resources', force), cachedGet<typeof websites.value>('/api/websites', force), cachedGet<Link[]>('/api/resources/links', force), cachedGet<AccountLink[]>('/api/resources/account-links', force)]); if (current !== version) return; [accounts.value, resources.value, websites.value, links.value, accountLinks.value] = data; await loadCredentials() }
+  const data = await Promise.all([cachedGet<ProviderAccount[]>('/api/resources/accounts', force), cachedGet<ProviderResource[]>('/api/resources', force), cachedGet<typeof websites.value>('/api/websites', force), cachedGet<Link[]>('/api/resources/links', force), cachedGet<AccountLink[]>('/api/resources/account-links', force)]); if (current !== version) return; [accounts.value, resources.value, websites.value, links.value, accountLinks.value] = data; if (force || credentialAccount !== selectedAccount.value?.id) { credentialAccount = selectedAccount.value?.id; await loadCredentials() } }
  catch (e) { if (current === version) loadError.value = e instanceof Error ? e.message : '资源数据加载失败' }
  finally { if (current === version) loading.value = false }
 }
@@ -153,4 +155,6 @@ const saveCredential = () => submit(async () => { if (!selectedAccount.value?.id
 const deleteCredential = async (item: ProviderCredential) => { if (saving.value) return; try { await confirmAction(`删除“${selectedAccount.value?.name}”的凭据“${item.label}”？`, '删除凭据', { confirmButtonText: '删除' }); await submit(async () => { await api.delete(`/api/resources/credentials/${item.id}`); clearRevealed(); await loadCredentials() }) } catch (e) { if (!isDismissed(e)) ElMessage.error('删除失败') } }
 const revealCredential = (id?: number) => submit(async () => { clearRevealed(); const requestVersion = revealVersion; const account = selectedAccount.value?.id; const context = route.fullPath; const result = await api.post<{ token: string }>(`/api/resources/credentials/${id}`); if (disposed || requestVersion !== revealVersion || account !== selectedAccount.value?.id || context !== route.fullPath) return; revealedToken.value = result.token; revealedLabel.value = credentials.value.find(item => item.id === id)?.label || '' })
 const copyCredential = async () => { try { await copyText(revealedToken.value); ElMessage.success('Token 已复制') } catch { ElMessage.error('Token 复制失败，请手动复制') } }
+
+useVisibleRefresh(async()=>{if(!loading.value&&!editor.value&&!saving.value)await load()}, 300000, () => nextCachedRefresh(['/api/resources', '/api/websites'], 300000))
 </script>

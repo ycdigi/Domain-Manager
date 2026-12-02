@@ -18,6 +18,7 @@
  </section>
 </template>
 <script setup lang="ts">
+import { useVisibleRefresh } from '../../src/composables/useVisibleRefresh'
 import ErrorNotice from './components/ErrorNotice.vue'
 import ActionIcon from './components/ActionIcon.vue'
 import IconButton from './components/IconButton.vue'
@@ -54,4 +55,6 @@ const selectTask=()=>{
 }
 const saveTask=()=>action(async()=>{if(!selectedTask.value)throw new Error('请选择本站任务');const task=selectedTask.value,body=websiteEditPatch({status:draft.status,completion_summary:draft.completion_summary,result_url:draft.result_url},draft.taskOriginal||task);if(!Object.keys(body).length)throw new Error('没有需要更新的字段');await rpc({type:'API',path:`/api/websites/${props.websiteId}/tasks/${task.id}`,method:'PUT',body});delete draft.taskDrafts[draft.task_id];activeTaskId='';draft.taskOriginal=null;draft.task_id='';draft.completion_summary='';draft.result_url='';await read();notice.value='任务已更新'},true)
 onMounted(()=>{void action(async()=>{await loadDraft();actionOpen.value=Boolean(draft.action);activeTaskId=draft.task_id;if(draft.action&&!draft.actionOriginal)draft.actionOriginal={...draft.action};if(props.websiteId)await read()})})
+
+useVisibleRefresh(async()=>{try{if(!busy.value&&props.websiteId)await read()}catch(cause){error.value=(cause as Error).message}},300000,()=>rpc({type:'CACHE_DEADLINE',keys:['context:'+props.websiteId]}))
 </script>

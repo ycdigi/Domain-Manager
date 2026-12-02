@@ -70,7 +70,7 @@ test('extension picker exposes stage alongside domains without loading full webs
   await create()
   await call(edit.onRequestPatch,ctx({stage:'下降'},'PATCH'))
   const context=ctx();context.request=new Request('https://manager.test/api/websites?view=extension',{headers:context.request.headers})
-  assert.deepEqual(await call(sites.onRequestGet,context),[{id:1,stage:'下降',domains:['example.com']}])
+  assert.deepEqual(await call(sites.onRequestGet,context),[{id:1,stage:'下降',domains:['example.com'],gsc_saved_at:null}])
 })
 test('portfolio Site count follows the current primary domain and compares only the same query scope',async()=>{
   await create()

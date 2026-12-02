@@ -1,42 +1,47 @@
 import { ref, type Ref } from 'vue'
 import { api } from './request'
 
-// Session-only read cache. Credentials and exports never use this cache.
-type Entry = { data: Ref<unknown>; dirty: boolean; request?: Promise<any>; generation: number }
-const entries = new Map<string, Entry>()
+import { useAuth } from './auth'
+import { createReadCache } from '../../shared/read-cache'
+const values = new Map<string, Ref<any>>()
+let session = '', fingerprint: Promise<string | null> = Promise.resolve(null)
+const scope = () => {
+    const token = useAuth().getAuthToken()?.token || ''
+    if (token !== session) {
+        session = token
+        fingerprint = token ? crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)).then(bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('')) : Promise.resolve(null)
+    }
+    return fingerprint
+}
+const reads = new Set<AbortController>()
+const cache = createReadCache({
+    read: async url => { if (typeof document !== 'undefined' && document.visibilityState === 'hidden') throw new DOMException('读取已取消', 'AbortError'); const controller = new AbortController(); reads.add(controller); let timedOut = false; const timeout = setTimeout(() => { timedOut = true; controller.abort() }, 20_000); try { return await api.get(url, { signal: controller.signal }) } catch (error) { if (timedOut) throw new Error('读取超时，请重试'); if (controller.signal.aborted) throw new DOMException('读取已取消', 'AbortError'); throw error } finally { reads.delete(controller); clearTimeout(timeout) } }, scope,
+    storage: typeof window === 'undefined' ? undefined : window.localStorage,
+    lock: (name, action) => typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(name, action) : action(),
+    changed: (url, value) => { cachedValue(url).value = value }
+})
 export const cachedValue = <T>(url: string): Ref<T> => {
-    if (!entries.has(url)) entries.set(url, { data: ref<unknown>(), dirty: true, generation: 0 })
-    return entries.get(url)!.data as Ref<T>
+    if (!values.has(url)) values.set(url, ref())
+    return values.get(url)! as Ref<T>
 }
-export const cachedGet = async <T>(url: string, force = false): Promise<T> => {
-    const data = cachedValue<T>(url)
-    const entry = entries.get(url)!
-    if (entry.request) {
-        const result = await entry.request
-        if (entry.request) entry.request = undefined
-        return entry.dirty ? cachedGet<T>(url) : result
-    }
-    if (!force && !entry.dirty && data.value !== undefined) return data.value
-    const generation = entry.generation
-    const request = api.get<T>(url).then(value => {
-        if (generation === entry.generation) { data.value = value; entry.dirty = false }
-        return value
-    })
-    entry.request = request
-    let result: T
-    try { result = await request } finally { if (entry.request === request) entry.request = undefined }
-    return entry.dirty ? cachedGet<T>(url) : result
-}
+export const cachedGet = <T>(url: string, force = false, ttl = 300_000) => /(?:credentials|backups|\/income(?:[/?]|$)|^\/api\/finance(?:[/?]|$))/.test(url) ? api.get<T>(url) : cache.get<T>(url, force, ttl)
+export const nextCachedRefresh = (urls: string[], ttl = 300_000) => Math.min(ttl, ...urls.map(url => cache.expiresIn(url,ttl)))
+export const updateCachedValue = <T>(url: string, update: (previous: T | undefined) => T) => cache.update(url, update)
+export const setCachedValue = (url: string, value: unknown) => cache.set(url, value)
 export const invalidateData = (...prefixes: string[]) => {
-    for (const [url, entry] of entries) if (prefixes.some(prefix => url === prefix || url.startsWith(prefix + '?') || url.startsWith(prefix + '/'))) {
-        entry.dirty = true
-        entry.generation++
-    }
+    cache.invalidate(...prefixes, ...(prefixes.some(p => ['/api/websites', '/api/work-queue', '/api/batches', '/api/monitor'].some(root => p === root || p.startsWith(root + '/'))) ? ['/api/workspace-summary'] : []))
 }
-export const clearWorkspaceCache = () => {
-    for (const entry of entries.values()) { entry.generation++; entry.data.value = undefined; entry.dirty = true }
-    entries.clear()
-}
+export const clearWorkspaceCache = () => { cache.clear(); for (const data of values.values()) data.value = undefined }
+if (typeof window !== 'undefined') window.addEventListener('storage', event => {
+    if (event.key === 'auth_token' || event.key === null) { cache.reset(); for (const data of values.values()) data.value = undefined; window.location.reload() }
+    else cache.receive(event.key, event.newValue)
+})
 export const localDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 export const localMonth = () => localDate().slice(0, 7)
 export const queryText = (value: unknown) => typeof value === 'string' ? value : ''
+
+if (typeof document !== 'undefined') {
+    const abortReads = () => { for (const controller of reads) controller.abort() }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') abortReads() })
+    window.addEventListener('pagehide', abortReads)
+}

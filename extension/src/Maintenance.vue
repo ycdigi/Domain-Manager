@@ -8,6 +8,7 @@
  <div class="button-row"><button type="button" @click="recognize" :disabled="!canPreview"><ActionIcon name="preview" />检查并预览</button></div><div v-if="preview" class="preview"><p>目标网站：{{ siteName }}</p><p class="hint">原值：{{ oldValue }}</p><dl class="preview-values"><div v-for="field in previewFields" :key="field.label"><dt>{{ field.label }}</dt><dd>{{ field.value }}</dd></div></dl><button class="primary" type="submit"><ActionIcon name="save" />确认更新</button></div></fieldset></form><p v-else class="hint">请选择目标网站</p><InlineNotice v-model="notice" /></section>
 </template>
 <script setup lang="ts">
+import { useVisibleRefresh } from '../../src/composables/useVisibleRefresh'
 import ErrorNotice from './components/ErrorNotice.vue'
 import ActionIcon from './components/ActionIcon.vue'
 import IconButton from './components/IconButton.vue'
@@ -65,4 +66,6 @@ const save=()=>run(async()=>{if(!preview.value)throw new Error('请先检查预�
 const read=async(force=false)=>{loadError.value=false;try{const data=await Promise.all([rpc({type:'CATALOG',kind:'accounts',force}),rpc({type:'CATALOG',kind:'resources',force}),rpc({type:'CONTEXT',id:props.websiteId,force})]);accounts.value=data[0];resources.value=data[1];context.value=data[2]}catch(e){loadError.value=true;throw e}}
 const load=(force=false)=>run(()=>read(force))
 onMounted(()=>{void run(async()=>{await loadDraft();if(props.websiteId)await read()})})
+
+useVisibleRefresh(async()=>{try{if(!busy.value)await read()}catch(cause){error.value=(cause as Error).message}},300000,()=>rpc({type:'CACHE_DEADLINE',keys:['context:'+props.websiteId,'catalog:accounts','catalog:resources']}))
 </script>

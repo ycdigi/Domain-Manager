@@ -37,8 +37,9 @@
   </div>
 </template>
 <script setup lang="ts">
+import { useVisibleRefresh } from '../composables/useVisibleRefresh'
 import UiIconButton from '../components/UiIconButton.vue'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { websiteQuery } from '../utils/website-location'
 import { useRouter } from 'vue-router'
 import WorkspaceHeading from '../components/WorkspaceHeading.vue'
@@ -75,5 +76,5 @@ const load = async () => {
     loading.value = false
   }
 }
-onMounted(load)
+useVisibleRefresh(async () => { if (!loading.value) await load() })
 </script>

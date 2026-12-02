@@ -7,6 +7,7 @@ import { defaultOrigin, serviceOrigin, siteOptions } from './model'
 import { gscCanUpdate, gscNextUpdate, gscIntervalMs } from '../../shared/gsc'
 import { readContentCounts } from './content-reader'
 import { readGscPage } from './gsc-reader'
+import { readGscResources } from './gsc-resources'
 import { prepareGscPage } from './gsc-prepare'
 
 const pageAccessMessage='当前网页尚未授权读取。请在该网页点击 Chrome 工具栏中的「网站管理助手」图标后重试，或直接粘贴内容。'
@@ -34,12 +35,12 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
  }
  // A refreshed per-site receipt supersedes metadata retained by an older site-list cache.
  const storedGscReceipt=(data:any,id:number)=>{
-  const entry=data.cache?.[`gsc:${id}`]
-  const context=data.cache?.[`context:${id}`]
-  const recent=entry&&entry.origin===data.connection?.origin&&Date.now()-entry.saved_at<86400000
-  if(context&&context.origin===data.connection?.origin&&Date.now()-context.saved_at<15*60000&&(!recent||context.saved_at>entry.saved_at)&&Object.prototype.hasOwnProperty.call(context.value?.website||{},'gsc_saved_at'))return context.value.website.gsc_saved_at
-  if(recent)return entry.value.gsc_saved_at
-  return data.sites?.items.find((site:any)=>site.id===id)?.gsc_saved_at
+  const entries=[data.cache?.[`gsc:${id}`],data.cache?.[`context:${id}`]].filter(entry=>entry?.origin===data.connection?.origin&&Date.now()-entry.saved_at<86400000)
+  const values=entries.map(entry=>Object.prototype.hasOwnProperty.call(entry.value?.website||{},'gsc_saved_at')?entry.value.website.gsc_saved_at:entry.value?.gsc_saved_at).filter(value=>value===null||typeof value==='string')
+  const site=data.sites?.items.find((site:any)=>site.id===id)
+  if(site&&Object.prototype.hasOwnProperty.call(site,'gsc_saved_at'))values.push(site.gsc_saved_at)
+  const dates=values.filter(value=>typeof value==='string'&&Number.isFinite(Date.parse(value))).sort()
+  return dates.length?dates[dates.length-1]:values.includes(null)?null:undefined
  }
  const readGscStatus=(id:number,force=false)=>cached(`gsc:${id}`,86400000,force,async()=>{
   const data=await api(`/api/websites/${id}/extension-context?view=gsc`)
@@ -132,6 +133,20 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   if(message.type==='CURRENT_PAGE'){
    const [tab]=await activeTab(message);return {windowId:tab?.windowId??message.windowId??0,tabId:tab?.id||0,url:tab?.url||'',title:tab?.title||''}
   }
+  if(message.type==='GSC_RESOURCES'||message.type==='SWITCH_GSC_RESOURCE'){
+   const [tab]=await activeTab(message)
+   if(!tab?.id||!/^https:\/\/search\.google\.com\/search-console\/performance\/search-analytics(?:[?#]|$)/.test(tab.url||''))throw new Error('请打开 GSC 效果报告')
+   const result=await browser.scripting.executeScript({target:{tabId:tab.id},func:readGscResources})
+   await verifyPage(message,tab)
+   const resources=result[0]?.result
+   if(!resources?.properties)throw new Error('未识别到 GSC 资源列表')
+   if(message.type==='GSC_RESOURCES')return resources
+   if(!resources.properties.includes(message.property))throw new Error('该资源不在当前 GSC 账号列表中')
+   const source=new URL(tab.url),next=new URL('https://search.google.com/search-console/performance/search-analytics')
+   for(const key of ['authuser','hl'])if(source.searchParams.has(key))next.searchParams.set(key,source.searchParams.get(key)!)
+   next.searchParams.set('resource_id',message.property);next.searchParams.set('num_of_months','3');next.searchParams.set('breakdown','page');next.searchParams.set('time_granularity','DAY')
+   await browser.tabs.update(tab.id,{url:next.href});return null
+  }
   if(message.type==='PREPARE_GSC'){
    if(!['pages','daily'].includes(message.mode))throw new Error('GSC 读取模式无效')
    const [tab]=await activeTab(message)
@@ -168,23 +183,28 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    if(message.localOnly)return {known:false}
    return readGscStatus(message.id,Boolean(message.force))
   }
+  if(message.type==='CACHE_DEADLINE'){
+   const local=await state();if(!local.connection?.token)throw new Error('请先登录')
+   if(!Array.isArray(message.keys)||message.keys.length>8||message.keys.some((key:any)=>typeof key!=='string'||! /^(sites|context:\d+|catalog:(domains|accounts|adsense|resources)|prompts:.*|prompt:\d+)$/.test(key)))throw new Error('缓存标识无效')
+   return Math.min(300000,...message.keys.map((key:string)=>{const item=key==='sites'?local.sites:local.cache?.[key];return item?.origin===local.connection.origin?Math.max(0,item.saved_at+300000-Date.now()):300000}))
+  }
   if(message.type==='CONTEXT'){
    if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error('请选择网站')
-   return cached(`context:${message.id}`,15*60000,Boolean(message.force),()=>api(`/api/websites/${message.id}/extension-context`))
+   return cached(`context:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/websites/${message.id}/extension-context`))
   }
   if(message.type==='CATALOG'){
    if(!['domains','accounts','adsense','resources'].includes(message.kind))throw new Error('资料类型无效')
    if(message.localOnly){const local=await state();if(!local.connection?.token)throw new Error('请先登录');const entry=local.cache?.[`catalog:${message.kind}`];return entry?.origin===local.connection.origin?entry.value:message.kind==='domains'?Object.entries(local.ahrefsReceipts||{}).map(([id,receipt]:[string,any])=>({id:Number(id),domain:receipt.domain})):[]}
-   return cached(`catalog:${message.kind}`,86400000,Boolean(message.force),()=>api(`/api/extension-catalog?kind=${message.kind}`))
+   return cached(`catalog:${message.kind}`,5*60000,Boolean(message.force),()=>api(`/api/extension-catalog?kind=${message.kind}`))
   }
   if(message.type==='PROMPTS'){
    const q=String(message.q||'');if(q.length>1000||!Number.isSafeInteger(message.page)||message.page<1)throw new Error('搜索参数无效')
    const query=new URLSearchParams({q,page:String(message.page),page_size:'20'});if(message.favorite)query.set('favorite','1')
-   return cached('prompts:'+query,15*60000,Boolean(message.force),()=>api('/api/prompts?'+query))
+   return cached('prompts:'+query,5*60000,Boolean(message.force),()=>api('/api/prompts?'+query))
   }
   if(message.type==='PROMPT'){
    if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error('提示词编号无效')
-   return cached(`prompt:${message.id}`,15*60000,Boolean(message.force),()=>api(`/api/prompts/${message.id}`))
+   return cached(`prompt:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/prompts/${message.id}`))
   }
   if(message.type==='TOOL_DRAFT'){
    if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income|ahrefs|prompts|site-search):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')
@@ -200,12 +220,15 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   if(message.type==='CONSUME_CAPTURE'){let consumed=false;await change(async latest=>{if(!message.id||latest.pendingCapture?.id!==message.id)return;await store.remove('pendingCapture');consumed=true});return consumed}
   if(message.type==='SITES'){
    const {sites,connection}=await state();if(!connection?.token)throw new Error('请先登录')
-   if(!message.force&&sites?.origin===connection.origin&&Date.now()-sites.saved_at<86400000){
+   if(!message.force&&sites?.origin===connection.origin&&Date.now()-sites.saved_at<5*60000){
     const items=siteOptions(sites.items)
     if(JSON.stringify(items)!==JSON.stringify(sites.items))await change(async latest=>{if(latest.connection?.token!==connection.token||latest.sites?.saved_at!==sites.saved_at)throw new Error('资料已变化，请重新读取');await store.set({sites:{...sites,items}})})
     return items
    }
-   const version=generation,items=siteOptions(await api('/api/websites?view=extension'));await change(async latest=>{if(latest.connection?.token!==connection.token||generation!==version)throw new Error('资料已变化，请重新读取');await store.set({sites:{origin:connection.origin,saved_at:Date.now(),items}})});return items
+   const version=generation,flightKey=connection.token+'|'+version+'|sites'
+   if(inFlight.has(flightKey))return inFlight.get(flightKey)
+   const pending=(async()=>{const items=siteOptions(await api('/api/websites?view=extension'));await change(async latest=>{if(latest.connection?.token!==connection.token||generation!==version)throw new Error('资料已变化，请重新读取');await store.set({sites:{origin:connection.origin,saved_at:Date.now(),items}})});return items})()
+   inFlight.set(flightKey,pending);try{return await pending}finally{inFlight.delete(flightKey)}
   }
   if(message.type==='API')return api(message.path,message.method,message.body)
   if(message.type==='CAPTURE_SITE_SEARCH'||message.type==='CAPTURE_GSC'||message.type==='CAPTURE_PAGE'||message.type==='CAPTURE_TEXT'||message.type==='CAPTURE_COUNTS'){

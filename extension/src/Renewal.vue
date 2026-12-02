@@ -6,6 +6,7 @@
  <template v-if="selected"><div class="two renewal-dates"><div><span class="field-label">原到期日</span><p>{{ selected.expiry_date }}</p></div><div><label for="renew-expiry">新的到期日</label><input id="renew-expiry" name="expiry_date" v-model="draft.expiry_date" type="date" required /></div></div><button v-if="draft.expiry_date&&draft.expiry_date!==selected.expiry_date" class="primary" type="submit"><ActionIcon name="save" />更新到期日</button></template></fieldset></form><InlineNotice v-model="notice" /></section>
 </template>
 <script setup lang="ts">
+import { useVisibleRefresh } from '../../src/composables/useVisibleRefresh'
 import ErrorNotice from './components/ErrorNotice.vue'
 import ActionIcon from './components/ActionIcon.vue'
 import IconButton from './components/IconButton.vue'
@@ -35,4 +36,6 @@ const choose=(value:{domain:string;expiry_date:string})=>{error.value='';notice.
 const capture=()=>run(async()=>{const page=await rpc({type:'CAPTURE_TEXT'});draft.raw=page.text||page.visible_text;recognize()})
 const save=()=>run(async()=>{if(!selected.value||!draft.expiry_date)throw new Error('请选择已有域名并填写新的到期日');if(draft.expiry_date===selected.value.expiry_date)throw new Error('到期日没有变化');await rpc({type:'API',path:`/api/domains/${selected.value.id}`,method:'PATCH',body:{expiry_date:draft.expiry_date}});selected.value.expiry_date=draft.expiry_date;delete draft.domains[draft.id];draft.expiry_date='';draft.raw='';candidates.value=[];notice.value='域名到期日已更新'})
 onMounted(()=>{void run(async()=>{await loadDraft();activeDomainId=draft.id;domains.value=await rpc({type:'CATALOG',kind:'domains'})})})
+
+useVisibleRefresh(async()=>{try{if(!busy.value)await load()}catch(cause){error.value=(cause as Error).message}},300000,()=>rpc({type:'CACHE_DEADLINE',keys:['catalog:domains']}))
 </script>

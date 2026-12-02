@@ -47,6 +47,7 @@
  </div>
 </template>
 <script setup lang="ts">
+import { useVisibleRefresh } from '../composables/useVisibleRefresh'
 import UiIconButton from '../components/UiIconButton.vue'
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -128,4 +129,6 @@ const saveIncome = async () => {
  finally { saving.value = false }
 }
 const exportIncome = async () => { try { await downloadIncome() } catch (e) { ElMessage.error(e instanceof Error ? e.message : '导出失败') } }
+
+useVisibleRefresh(async()=>{if(!loading.value&&!incomeLoading.value&&!editing.value&&!incomeDirty.value&&!saving.value)await load()})
 </script>

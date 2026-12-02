@@ -9,9 +9,9 @@
 import '../styles/home/site-search.css'
 import {siteSearchChange} from '../../shared/site-search'
 import {computed,ref} from 'vue'
-import {api} from '../utils/request'
+import {cachedGet} from '../utils/workspaceCache'
 const props=defineProps<{websiteId:number}>(),rows=ref<any[]>([]),loaded=ref(false),loading=ref(false),error=ref('')
-const load=async()=>{if(loading.value)return;loading.value=true;error.value='';try{const response=await api.get<any[]>(`/api/websites/${props.websiteId}/site-search`);rows.value=response||[];loaded.value=true}catch(cause){error.value=(cause as Error).message}finally{loading.value=false}}
+const load=async()=>{if(loading.value)return;loading.value=true;error.value='';try{const response=await cachedGet<any[]>(`/api/websites/${props.websiteId}/site-search`);rows.value=response||[];loaded.value=true}catch(cause){error.value=(cause as Error).message}finally{loading.value=false}}
 const opened=(event:Event)=>{if((event.target as HTMLDetailsElement).open&&!loaded.value)void load()}
 const displayRows=computed(()=>rows.value.map((row,index)=>{const previous=rows.value.slice(index+1).find(old=>old.domain===row.domain&&old.scope===row.scope);return {...row,change:siteSearchChange(row.estimated_count,previous?.estimated_count)}}))
 const formatTime=(date:string)=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'short'}).format(new Date(date))

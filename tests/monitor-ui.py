@@ -185,13 +185,13 @@ with sync_playwright() as p:
     expect(page.get_by_role('dialog')).to_have_count(1)
     page.get_by_role('button', name='Close this dialog').click()
     expect(panel).to_have_count(0)
-    # Timer remains active on another workspace page and updates the shared badge.
+    # Other workspace pages refresh only the lightweight summary, never the full monitor list.
     page.get_by_role('button', name='域名资产', exact=True).first.click()
     page.clock.install()
     before = state['overview_reads']
     page.clock.fast_forward(60000)
     page.wait_for_timeout(200)
-    assert state['overview_reads'] > before
+    assert state['overview_reads'] == before
     page.get_by_role('button', name='网站监控', exact=True).first.click()
     expect(page.get_by_role('heading', name='网站监控', exact=True)).to_be_visible()
     monitor.update(status='unchecked', next_check_at='1970-01-01T00:00:00Z')

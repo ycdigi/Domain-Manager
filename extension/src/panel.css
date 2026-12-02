@@ -217,11 +217,6 @@ a .action-icon {width:13px;height:13px;margin:0 0 0 3px;vertical-align:-2px;}
 
 .ahrefs-collector {margin-block-start:12px;min-width:0;}
 
-.gsc-daily-preview table {min-width:400px;}
-.gsc-daily-preview th:first-child {width:112px;}
-.gsc-daily-preview th:not(:first-child) {width:auto;}
-.gsc-daily-preview th,.gsc-daily-preview td {white-space:nowrap;}
-
 /* Operation feedback floats above content without shifting the current form. */
 .error-popover { font-size:var(--text-meta); position:fixed; inset:64px 12px auto auto; width:calc(100% - 24px); max-width:420px; max-height:calc(100dvh - 116px); margin:0; padding:8px; overflow:auto; overscroll-behavior:contain; box-shadow:0 4px 16px #0002; }
 .error-popover:popover-open { display:flex; align-items:flex-start; gap:8px; }
@@ -243,3 +238,15 @@ a .action-icon {width:13px;height:13px;margin:0 0 0 3px;vertical-align:-2px;}
 .site-search-preview table {min-width:320px;}
 .site-search-preview th,.site-search-preview td {white-space:nowrap;}
 .site-search-preview th:nth-child(2) {width:88px;}
+
+/* GSC report: one compact metric row and one save action beside the date range. */
+.gsc-summary {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+.gsc-summary>div {display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 4px;min-width:0;text-align:center;}
+.gsc-summary dt {font-size:var(--text-meta);line-height:20px;}
+.gsc-summary dd {order:-1;margin:0;max-width:100%;font-size:28px;line-height:32px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.gsc-save {width:auto;min-width:72px;flex:none;margin:0;padding:0 12px;min-height:32px;}
+.gsc-candidates ul {list-style:none;margin:8px 0;padding:0;max-height:240px;overflow:auto;}
+.gsc-candidates li {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;border-block-end:1px solid var(--line);}
+.gsc-candidates li>span {min-width:0;overflow-wrap:anywhere;}
+.gsc-candidates small {display:block;}
+.gsc-candidates button {flex:none;width:auto;min-height:32px;margin:4px 0;padding:4px 8px;}

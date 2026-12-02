@@ -17,9 +17,10 @@ export const onRequestGet: PagesFunction<Env> = async context => {
         const params = new URL(context.request.url).searchParams
         if (params.get('view') === 'extension') {
             const rows = await context.env.DB.prepare(`SELECT w.id, w.stage,
+                (SELECT MAX(gsc_saved_at) FROM website_top_page_snapshots WHERE website_id=w.id) AS gsc_saved_at,
                 (SELECT json_group_array(domain) FROM (SELECT domain FROM domains WHERE website_id=w.id ORDER BY is_primary DESC,domain)) AS domains_json
-                FROM websites w ORDER BY w.id`).all<{id:number;stage:string;domains_json:string}>()
-            return json((rows.results || []).map(({id,stage,domains_json}) => ({id,stage,domains:JSON.parse(domains_json)})))
+                FROM websites w ORDER BY w.id`).all<{id:number;stage:string;domains_json:string;gsc_saved_at:string|null}>()
+            return json((rows.results || []).map(({id,stage,domains_json,gsc_saved_at}) => ({id,stage,domains:JSON.parse(domains_json),gsc_saved_at})))
         }
         const currentMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit' }).format(new Date())
         const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())

@@ -1,6 +1,7 @@
 import { api } from '../utils/request'
-import { cachedGet, invalidateData } from '../utils/workspaceCache'
+import { cachedGet, cachedValue, updateCachedValue, invalidateData } from '../utils/workspaceCache'
 
+import { isWebsiteNew } from '../../shared/website-newness'
 import type { WebsiteStage } from '../../shared/website-classification'
 export type { WebsiteStage } from '../../shared/website-classification'
 export type WebsiteTaskType = 'SEO' | '内容' | '技术' | '其他' | 'SEO复查'
@@ -98,7 +99,11 @@ export interface WebsiteTask {
 
 export const getWebsites = (force = false) => cachedGet<Website[]>('/api/websites', force)
 export const createWebsite = async (body: Record<string, unknown>) => { const result = await api.post<{ website: Website; domains: WebsiteDomain[] }>('/api/websites', body); invalidateData('/api/websites', '/api/website-management', '/api/work-queue', '/api/monitor', ...(body.adsense_account_id == null ? [] : ['/api/adsense/accounts'])); return result }
-export const updateWebsite = async (id: number, fields: Record<string, unknown>) => { const result = await api.patch<Website>(`/api/websites/${id}`, fields); invalidateData('/api/websites', '/api/website-management', '/api/batches', '/api/work-queue', '/api/monitor', ...(!Object.prototype.hasOwnProperty.call(fields, 'adsense_account_id') ? [] : ['/api/adsense/accounts'])); return result }
+export const updateWebsite = async (id: number, fields: Record<string, unknown>) => { const result = await api.patch<Website>(`/api/websites/${id}`, fields); const previous = cachedValue<Website[]>('/api/websites').value
+  invalidateData('/api/website-management', '/api/batches', '/api/work-queue', ...(Object.keys(fields).some(key => ['stage','lifecycle','name'].includes(key)) ? ['/api/monitor'] : []), ...(!Object.prototype.hasOwnProperty.call(fields, 'adsense_account_id') ? [] : ['/api/adsense/accounts']))
+  if (previous && !('adsense_account_id' in fields)) await updateCachedValue<Website[]>('/api/websites', current => (current || previous).map(site => site.id === id ? { ...site, ...result, is_new_site: isWebsiteNew(result.new_site_override, site.domains.find(domain => domain.is_primary)?.registrar_date || site.domains[0]?.registrar_date, new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())) } : site))
+  else invalidateData('/api/websites')
+  return result }
 export interface WebsiteBulkRelations { account_ids?: number[]; remove_account_ids?: number[]; gsc_account_id?: number | null; resource_assignments?: Array<{role:string;resource_id:number|null}>; batch_ids?:number[] }
 export const bulkUpdateWebsites = async (websiteIds: number[], fields: Record<string, unknown>, relations: WebsiteBulkRelations = {}) => { const result = await api.patch<{ accepted: number; website_ids: number[] }>('/api/websites/batch', { website_ids: websiteIds, fields, ...relations }); invalidateData('/api/websites', '/api/website-management', '/api/gsc/accounts', '/api/resources', '/api/batches', '/api/work-queue', '/api/adsense/accounts', '/api/monitor'); return result }
 export const deleteWebsite = async (id: number) => { const result = await api.delete(`/api/websites/${id}`); invalidateData('/api/websites', '/api/website-management', '/api/gsc/accounts', '/api/adsense/accounts', '/api/resources', '/api/batches', '/api/work-queue', '/api/monitor'); return result }

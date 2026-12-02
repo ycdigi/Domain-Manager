@@ -18,6 +18,7 @@ import { copyText } from '../utils/clipboard'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { Website } from '../api/websites'
+import { cachedGet, setCachedValue } from '../utils/workspaceCache'
 import { api } from '../utils/request'
 import { localDate } from '../utils/workspaceCache'
 import { confirmDiscard, useUnsavedChanges } from '../composables/useUnsavedChanges'
@@ -34,7 +35,7 @@ const visible=ref(false),paste=ref(''),draft=ref<TopPage[]>([]),recordedDate=ref
 const dirty=computed(()=>visible.value && Boolean(paste.value.trim() || draft.value.length))
 useUnsavedChanges(dirty,{blocked:computed(()=>saving.value)})
 const message=(e:unknown)=>e instanceof Error?e.message:'操作失败'
-const load=async()=>{loading.value=true;error.value='';try{snapshots.value=await api.get<TopPageSnapshot[]>(`/api/websites/${props.website.id}/top-pages`)}catch(e){error.value=message(e)}finally{loading.value=false}}
+const load=async()=>{loading.value=true;error.value='';try{snapshots.value=await cachedGet<TopPageSnapshot[]>(`/api/websites/${props.website.id}/top-pages`)}catch(e){error.value=message(e)}finally{loading.value=false}}
 const open=()=>{paste.value='';draft.value=[];recordedDate.value=localDate();formError.value='';visible.value=true}
 watch(paste,()=>{draft.value=[];formError.value=''})
 const recognize=()=>{try{const pages=recognizeTopPages(paste.value);const error=validateTopPageSnapshot({recorded_date:recordedDate.value,pages});if(error)throw new Error(error);draft.value=pages;formError.value=''}catch(e){draft.value=[];formError.value=message(e)}}
@@ -45,7 +46,7 @@ const save=async()=>{
  const body:TopPageSnapshot={recorded_date:recordedDate.value,pages:draft.value.map(row=>({url:row.url,impressions:(row.impressions as unknown)==='' ?null:row.impressions,clicks:(row.clicks as unknown)==='' ?null:row.clicks}))}
  const validation=validateTopPageSnapshot(body);if(validation){formError.value=validation;return}
  saving.value=true;formError.value=''
- try{const saved=await api.post<TopPageSnapshot>(`/api/websites/${props.website.id}/top-pages`,body);snapshots.value=[...snapshots.value.filter(row=>row.recorded_date!==saved.recorded_date),saved].sort((a,b)=>a.recorded_date.localeCompare(b.recorded_date));visible.value=false;ElMessage.success('Top 10 已添加')}catch(e){formError.value=message(e)}finally{saving.value=false}
+ try{const saved=await api.post<TopPageSnapshot>(`/api/websites/${props.website.id}/top-pages`,body);snapshots.value=[...snapshots.value.filter(row=>row.recorded_date!==saved.recorded_date),saved].sort((a,b)=>a.recorded_date.localeCompare(b.recorded_date));await setCachedValue(`/api/websites/${props.website.id}/top-pages`,snapshots.value);visible.value=false;ElMessage.success('Top 10 已添加')}catch(e){formError.value=message(e)}finally{saving.value=false}
 }
 onMounted(load)
 </script>

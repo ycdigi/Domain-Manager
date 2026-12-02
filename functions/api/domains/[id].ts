@@ -57,9 +57,11 @@ export const onRequestPut: PagesFunction<Env> = async context => {
         else if (changes.is_primary !== undefined && (changes.domain_role || current.domain_role) === '主域名') changes.domain_role = '备用域名'
         if (!moving && current.is_primary && changes.is_primary === 0 && nextWebsiteId !== null) return json(null, 400, '请先将其他域名设为主域名')
         if (nextWebsiteId === null) { changes.is_primary=0; if ((changes.domain_role || current.domain_role) === '主域名') changes.domain_role='备用域名' }
+        for (const [key,value] of Object.entries(changes)) if ((key === 'is_primary' ? Number(value) : value) === current[key]) delete changes[key]
+        if (!Object.keys(changes).length) return json(current)
         const isPrimary = changes.is_primary === true || changes.is_primary === 1
         const statements: D1PreparedStatement[] = []
-        if (isPrimary && nextWebsiteId !== null) statements.push(db.prepare("UPDATE domains SET is_primary=0, domain_role=CASE WHEN domain_role='主域名' THEN '备用域名' ELSE domain_role END WHERE website_id=? AND id<>?").bind(nextWebsiteId, id))
+        if (isPrimary && nextWebsiteId !== null) statements.push(db.prepare("UPDATE domains SET is_primary=0, domain_role=CASE WHEN domain_role='主域名' THEN '备用域名' ELSE domain_role END WHERE website_id=? AND id<>? AND (is_primary<>0 OR domain_role='主域名')").bind(nextWebsiteId, id))
         statements.push(db.prepare(`UPDATE domains SET ${Object.keys(changes).map(key => `${key}=?`).join(', ')} WHERE id=? RETURNING *`).bind(...Object.entries(changes).map(([key, value]) => key === 'is_primary' ? (isPrimary ? 1 : 0) : value), id))
         const results = await db.batch(statements)
         const result = results[results.length - 1].results[0]

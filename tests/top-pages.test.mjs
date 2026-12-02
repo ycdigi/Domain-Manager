@@ -72,7 +72,7 @@ test('extension website picker returns only ids, stages and primary-first domain
  store.sql("INSERT INTO domains(website_id,domain,registrar,registrar_date,expiry_date,service_type,is_primary) VALUES(1,'alias.test','r','2026-01-01','2027-01-01','网站',0)")
  const context=ctx();context.request=new Request('https://test.local/api/websites?view=extension',{headers:{Authorization:`Bearer ${token}`}})
  const rows=await call('/functions/api/websites/index.ts','onRequestGet',context)
- assert.deepEqual(rows,[{id:1,stage:'待评估',domains:['example.test','alias.test']},{id:2,stage:'待评估',domains:['other.test']}])
+ assert.deepEqual(rows,[{id:1,stage:'待评估',domains:['example.test','alias.test'],gsc_saved_at:null},{id:2,stage:'待评估',domains:['other.test'],gsc_saved_at:null}])
 })
 test('concurrent GSC submissions save once and manual input cannot erase the capture receipt',async()=>{
  const mod=await server.ssrLoadModule(route),body={...snapshot('2026-12-01',[page('a')]),gsc:gscData()}

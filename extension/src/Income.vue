@@ -9,6 +9,7 @@
  <div v-if="preview" class="preview"><p>{{ preview.subject }} · {{ draft.income_month }}</p><p>已有值：{{ preview.oldValue }}</p><p>本次金额：{{ draft.amount }} {{ draft.scope==='adsense'?'USD':draft.currency.toUpperCase() }}</p><button class="primary" type="submit"><ActionIcon name="save" />确认保存</button></div></fieldset></form><InlineNotice v-model="notice" /></section>
 </template>
 <script setup lang="ts">
+import { useVisibleRefresh } from '../../src/composables/useVisibleRefresh'
 import ErrorNotice from './components/ErrorNotice.vue'
 import ActionIcon from './components/ActionIcon.vue'
 import IconButton from './components/IconButton.vue'
@@ -75,4 +76,6 @@ const load=(force=false)=>run(()=>read(force))
 let nameRead=0
 watch(()=>[props.websiteId,draft.scope],async()=>{const version=++nameRead,id=props.websiteId;if(!id||draft.scope!=='website')return;try{const context=await rpc({type:'CONTEXT',id});if(version===nameRead)siteName.value=context.website.name}catch(cause){if(version===nameRead){loadError.value=true;error.value=(cause as Error).message}}})
 onMounted(()=>{void run(async()=>{await loadDraft();await read()})})
+
+useVisibleRefresh(async()=>{try{if(!busy.value)await read()}catch(cause){error.value=(cause as Error).message}},300000,()=>rpc({type:'CACHE_DEADLINE',keys:['catalog:adsense',...(props.websiteId&&draft.scope==='website'?['context:'+props.websiteId]:[])]}))
 </script>

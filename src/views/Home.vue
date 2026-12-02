@@ -293,6 +293,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { nextCachedRefresh } from '../utils/workspaceCache'
+import { useVisibleRefresh } from '../composables/useVisibleRefresh'
 import UiIconButton from '../components/UiIconButton.vue'
 import { websiteStages } from '../../shared/website-classification'
 import { websiteMaintenance } from '../../shared/website-maintenance'
@@ -601,7 +603,7 @@ const run = async (action: () => Promise<void>) => {
   busy.value = true
   try {
     await action()
-    await load(true)
+    await load()
   } catch (e) {
     if (!isDismissed(e)) ElMessage.error(e instanceof Error ? e.message : '操作失败')
   } finally {
@@ -648,7 +650,7 @@ const saveChoice = async (value: ChoiceValue) => {
       const fields = edit.field === 'computer' ? { computer_name: value || null } : edit.field === 'stage' ? { stage: value } : { platform, platform_other: platform === '其他' && value !== '其他' ? value : null }
       await updateWebsite(edit.site.id, websiteEditPatch(fields, edit.site))
     }
-    await load(true)
+    await load()
     busy.value = false
     closeChoice()
     ElMessage.success('资料已保存')
@@ -743,6 +745,7 @@ const createSite = () =>
     createVisible.value = false
     Object.assign(newSite, { name: '', domain: '', registrar: '', registrar_date: '', expiry_date: '' })
   })
+useVisibleRefresh(() => load(), 300000, () => nextCachedRefresh(['/api/websites', '/api/resources/accounts', '/api/batches'], 300000))
 onActivated(() => {
   void load()
 })
