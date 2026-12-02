@@ -1,0 +1,125 @@
+{
+  "date": "2026-12-03",
+  "baseline": "8ede47f1fc85d5d4c210b771c700f87f0bcafe45",
+  "checks": [
+    {
+      "check": "baseline-paths",
+      "passed": true,
+      "actual": 472
+    },
+    {
+      "check": "classifications",
+      "passed": true,
+      "actual": {
+        "在用": 443,
+        "冲突": 7,
+        "过时": 17,
+        "重复": 4,
+        "不确定": 1
+      }
+    },
+    {
+      "check": "baseline-sha256",
+      "passed": true,
+      "actual": []
+    },
+    {
+      "check": "last-commit-and-date",
+      "passed": true,
+      "actual": []
+    },
+    {
+      "check": "markdown-inventory-paths",
+      "passed": true,
+      "actual": 472
+    },
+    {
+      "check": "markdown-links-anchors-fences",
+      "passed": true,
+      "actual": []
+    },
+    {
+      "check": "baseline-schema-hash",
+      "passed": true,
+      "actual": "0f650338fc05e24b43b591da8d89e1602c587317554ced6aae46ef7654417311"
+    },
+    {
+      "check": "current-schema-hash-recorded",
+      "passed": true,
+      "actual": "3b7a738d88039adc0a2a086b8dbf2432f3d4e2d98efd9f58237b0e0b2955d05e"
+    },
+    {
+      "check": "schema-table-index-trigger-counts",
+      "passed": true,
+      "actual": "32 business tables / 58 indexes / 6 triggers"
+    },
+    {
+      "check": "schema-integrity",
+      "passed": true,
+      "actual": "ok / []"
+    },
+    {
+      "check": "er-foreign-key-cardinalities",
+      "passed": true,
+      "actual": {
+        "edges": 31,
+        "missing": [],
+        "extra": []
+      }
+    },
+    {
+      "check": "database-field-table",
+      "passed": true,
+      "actual": 32
+    },
+    {
+      "check": "website-column-count-width",
+      "passed": true,
+      "actual": {
+        "columns": 16,
+        "width": 1648
+      }
+    },
+    {
+      "check": "copy-post-contract",
+      "passed": true,
+      "actual": "POST; multiple accounts rejected before migration"
+    },
+    {
+      "check": "mermaid-fences-architecture.md",
+      "passed": true,
+      "actual": 4
+    },
+    {
+      "check": "flowchart-nodes-0-architecture.md",
+      "passed": true,
+      "actual": []
+    },
+    {
+      "check": "flowchart-nodes-1-architecture.md",
+      "passed": true,
+      "actual": []
+    },
+    {
+      "check": "flowchart-nodes-2-architecture.md",
+      "passed": true,
+      "actual": []
+    },
+    {
+      "check": "flowchart-nodes-3-architecture.md",
+      "passed": true,
+      "actual": []
+    },
+    {
+      "check": "mermaid-fences-database.md",
+      "passed": true,
+      "actual": 1
+    },
+    {
+      "check": "archive-count",
+      "passed": true,
+      "actual": 5
+    }
+  ],
+  "limitations": "Local structure and Mermaid extraction only; no Mermaid renderer, remote D1 or real user profile"
+}

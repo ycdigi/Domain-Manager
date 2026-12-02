@@ -1,0 +1,31 @@
+{
+  "workspace": "/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-10-dqy7x_b7",
+  "service": "http://127.0.0.1:8795",
+  "database": "isolated new local Miniflare D1; schema.sql; synthetic fixtures only",
+  "checks": [
+    {
+      "check": "website-management-local-ui.py",
+      "exit_code": 0
+    },
+    {
+      "check": "portfolio-local-ui.py initial default URL",
+      "exit_code": 1,
+      "reason": "omitted PORTFOLIO_TEST_URL; default 8788 response not expected JSON; no migration or assertions passed"
+    },
+    {
+      "check": "portfolio-local-ui.py with correct local URL, before assertion correction",
+      "exit_code": 1,
+      "reason": "stale 12-column assertion; current source and built UI have agreed 16 columns; corrected count and added ordered header labels"
+    },
+    {
+      "check": "portfolio-local-ui.py after column correction",
+      "exit_code": 1,
+      "reason": "direct HTTP fixture lifecycle write bypassed frontend cache invalidation; current five-minute cache requires explicit refresh for another-client changes; added existing Refresh action before assertion"
+    },
+    {
+      "check": "portfolio-local-ui.py final with correct local URL",
+      "exit_code": 0,
+      "result": "API and browser acceptance passed; 16 ordered columns; direct-HTTP fixture changes explicitly refreshed"
+    }
+  ]
+}

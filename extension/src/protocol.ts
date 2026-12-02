@@ -1,0 +1,58 @@
+import type { AhrefsItem } from '../../shared/ahrefs'
+export type PageIdentity = { tabId: number; url: string; windowId?: number; title?: string }
+type Context = { windowId?: number; expectedPage?: PageIdentity }
+type Refresh = { force?: boolean }
+export type BridgeRequest = Context & (
+ | { type: 'STATE' | 'LOGOUT' | 'CURRENT_PAGE' | 'WATCH_COLLECTOR' | 'CAPTURE_AHREFS' | 'CAPTURE_PAGE' | 'CAPTURE_TEXT' | 'CAPTURE_COUNTS' | 'CAPTURE_SITE_SEARCH' }
+ | { type: 'LOGIN'; origin: string; username: string; password: string }
+ | ({ type: 'SITES' } & Refresh)
+ | ({ type: 'GSC_RESOURCES' } & Refresh)
+ | ({ type: 'SWITCH_GSC_RESOURCE'; property: string } & Refresh)
+ | { type: 'PREPARE_GSC'; mode: 'pages' | 'daily' }
+ | { type: 'CAPTURE_GSC'; daily?: boolean }
+ | ({ type: 'GSC_STATUS' | 'CONTEXT'; id: number; localOnly?: boolean } & Refresh)
+ | { type: 'CACHE_DEADLINE'; keys: string[] }
+ | ({ type: 'CATALOG'; kind: string; localOnly?: boolean } & Refresh)
+ | ({ type: 'PROMPTS'; q?: string; page: number; favorite?: boolean } & Refresh)
+ | ({ type: 'PROMPT'; id: number } & Refresh)
+ | { type: 'TOOL_DRAFT'; key: string; value?: unknown; owner?: string | null; withOwner?: boolean }
+ | { type: 'DRAFT'; draft: unknown; owner?: string | null }
+ | { type: 'PENDING_CAPTURE'; capture: { id: string; mode: string; text: string; url: string; title: string } | null }
+ | { type: 'CONSUME_CAPTURE'; id: string }
+ | { type: 'AHREFS_PREVIEW' | 'AHREFS_SAVE'; items: AhrefsItem[] }
+ | { type: 'API'; path: string; method?: string; body?: unknown }
+)
+const object = (value: unknown): value is Record<string, any> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
+const types = new Set(['STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','PROMPTS','PROMPT','TOOL_DRAFT','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
+
+// Validate the envelope before touching external boundaries. Domain schemas remain with their consumers.
+export function readBridgeRequest(value: unknown): BridgeRequest {
+ if (!object(value) || typeof value.type !== 'string') throw new Error('扩展消息格式无效')
+ if (!types.has(value.type)) throw new Error('未知操作')
+ if (value.windowId !== undefined && (!Number.isSafeInteger(value.windowId) || value.windowId < 0)) throw new Error('窗口编号无效')
+ for (const key of ['force','localOnly','favorite','withOwner','daily']) if (value[key] !== undefined && typeof value[key] !== 'boolean') throw new Error('扩展消息开关参数无效')
+ if (value.expectedPage !== undefined && (!object(value.expectedPage) || !Number.isSafeInteger(value.expectedPage.tabId) || value.expectedPage.tabId < 0 || typeof value.expectedPage.url !== 'string')) throw new Error('当前页面标识无效，请重新读取')
+ if (['TOOL_DRAFT','DRAFT'].includes(value.type) && value.owner !== undefined && value.owner !== null && typeof value.owner !== 'string') throw new Error('工作区标识无效')
+ const strings = (...keys: string[]) => keys.every(key => typeof value[key] === 'string')
+ switch (value.type) {
+  case 'LOGIN': if (!strings('origin','username','password')) throw new Error('登录参数无效'); break
+  case 'API': if (!strings('path') || value.method !== undefined && typeof value.method !== 'string') throw new Error('不支持的接口参数'); break
+  case 'DRAFT': if (!('draft' in value) || value.draft !== null && !object(value.draft)) throw new Error('草稿格式无效'); break
+  case 'TOOL_DRAFT': if (!strings('key')) throw new Error('草稿编号无效'); break
+  case 'SWITCH_GSC_RESOURCE': if (!strings('property')) throw new Error('GSC 资源无效'); break
+  case 'PREPARE_GSC': if (!['pages','daily'].includes(value.mode)) throw new Error('GSC 读取模式无效'); break
+  case 'CONTEXT': case 'GSC_STATUS': if (!Number.isSafeInteger(value.id) || value.id < 1) throw new Error('请选择网站'); break
+  case 'PROMPT': if (!Number.isSafeInteger(value.id) || value.id < 1) throw new Error('提示词编号无效'); break
+  case 'CATALOG': if (!['domains','accounts','adsense','resources'].includes(value.kind)) throw new Error('资料类型无效'); break
+  case 'CACHE_DEADLINE': if (!Array.isArray(value.keys) || value.keys.length > 8 || value.keys.some((key: unknown) => typeof key !== 'string' || !/^(sites|context:\d+|catalog:(domains|accounts|adsense|resources)|prompts:.*|prompt:\d+)$/.test(key))) throw new Error('缓存标识无效'); break
+  case 'AHREFS_PREVIEW': case 'AHREFS_SAVE': if (!Array.isArray(value.items) || !value.items.length || value.items.length > 100) throw new Error('每次处理 1–100 个域名'); break
+  case 'CONSUME_CAPTURE': if (!strings('id')) throw new Error('待载入编号无效'); break
+  case 'PENDING_CAPTURE': {
+   const capture = value.capture
+   if (capture !== null && (!object(capture) || !['id','mode','text','url','title'].every(key => typeof capture[key] === 'string'))) throw new Error('待载入内容格式无效')
+   break
+  }
+  case 'PROMPTS': if (value.q !== undefined && (typeof value.q !== 'string' || value.q.length > 1000) || !Number.isSafeInteger(value.page) || value.page < 1) throw new Error('搜索参数无效'); break
+ }
+ return value as BridgeRequest
+}

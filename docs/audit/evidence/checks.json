@@ -1,0 +1,229 @@
+{
+  "date": "2026-12-03",
+  "baseline_commit": "8ede47f1fc85d5d4c210b771c700f87f0bcafe45",
+  "execution_scope": "isolated copies, dist preview for web and temporary MV3 profiles with existing API fixtures; no remote D1",
+  "working_test_sha256": "f97274d7246cc864d6b05521c193b8a3e4c966638a32c3502bfb9c5a76e98264",
+  "checks": [
+    {
+      "check": "build",
+      "args": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "exit_code": 0,
+      "seconds": 18.01,
+      "phase": "initial"
+    },
+    {
+      "check": "extension-build",
+      "args": [
+        "npm",
+        "run",
+        "build:extension"
+      ],
+      "exit_code": 0,
+      "seconds": 7.69,
+      "phase": "initial"
+    },
+    {
+      "check": "functions-types",
+      "args": [
+        "node_modules/.bin/tsc",
+        "--noEmit",
+        "-p",
+        "functions/tsconfig.json"
+      ],
+      "exit_code": 0,
+      "seconds": 0.93,
+      "phase": "initial"
+    },
+    {
+      "check": "monitor-types",
+      "args": [
+        "npm",
+        "run",
+        "typecheck:monitor"
+      ],
+      "exit_code": 0,
+      "seconds": 0.5,
+      "phase": "initial"
+    },
+    {
+      "check": "portfolio-built-ui",
+      "args": [
+        "python3",
+        "/Users/yc/.codex/skills/webapp-testing/scripts/with_server.py",
+        "--server",
+        "node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5173 --strictPort",
+        "--port",
+        "5173",
+        "--",
+        "python3",
+        "tests/portfolio-ui.py"
+      ],
+      "exit_code": 0,
+      "seconds": 20.9,
+      "phase": "initial"
+    },
+    {
+      "check": "workspace-built-ui",
+      "args": [
+        "python3",
+        "/Users/yc/.codex/skills/webapp-testing/scripts/with_server.py",
+        "--server",
+        "node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5173 --strictPort",
+        "--port",
+        "5173",
+        "--",
+        "python3",
+        "tests/workspace-layout-ui.py"
+      ],
+      "exit_code": 0,
+      "seconds": 37.19,
+      "phase": "initial"
+    },
+    {
+      "check": "extension-ui",
+      "args": [
+        "python3",
+        "tests/extension-ui.py"
+      ],
+      "exit_code": 1,
+      "seconds": 5.38,
+      "phase": "initial",
+      "failure": "GSC save status selector matches both account-resource status and InlineNotice; subsequently corrected and rerun."
+    },
+    {
+      "check": "extension-toolbar-ui",
+      "args": [
+        "python3",
+        "tests/extension-toolbar-ui.py"
+      ],
+      "exit_code": 0,
+      "seconds": 7.5,
+      "phase": "initial"
+    },
+    {
+      "check": "extension-context-ui",
+      "args": [
+        "python3",
+        "tests/extension-context-ui.py"
+      ],
+      "exit_code": 0,
+      "seconds": 86.0,
+      "phase": "initial"
+    },
+    {
+      "check": "extension-ui-after-status-selector-fix",
+      "phase": "diagnosis",
+      "exit_code": 1,
+      "failure": "320px immediate width assertion raced the toolbar ResizeObserver. Diagnostic captured width=320, scrollWidth=372 with Ahrefs text still visible."
+    },
+    {
+      "check": "extension-ui",
+      "phase": "final",
+      "args": [
+        "python3",
+        "tests/extension-ui.py"
+      ],
+      "attempt": 1,
+      "exit_code": 0,
+      "seconds": 4.58
+    },
+    {
+      "check": "extension-ui",
+      "phase": "final",
+      "args": [
+        "python3",
+        "tests/extension-ui.py"
+      ],
+      "attempt": 2,
+      "exit_code": 0,
+      "seconds": 4.31
+    },
+    {
+      "check": "node-full-suite",
+      "phase": "final",
+      "args": [
+        "node",
+        "--test",
+        "tests/*.test.mjs"
+      ],
+      "exit_code": 0,
+      "tests": 376,
+      "passed": 376,
+      "failed": 0,
+      "duration_ms": 30723.615541,
+      "execution_scope": "original Git working tree"
+    },
+    {
+      "check": "lint-cleanup",
+      "phase": "final",
+      "args": [
+        "npm",
+        "run",
+        "lint:cleanup"
+      ],
+      "exit_code": 0,
+      "source_files": 198,
+      "css_files": 26,
+      "limitation": "does not scan extension"
+    }
+  ],
+  "extension_context_cases": [
+    "gsc-prepare-pages",
+    "gsc-prepare-daily-granularity",
+    "gsc-prepare-clipped-options",
+    "gsc-saved-gate",
+    "gsc-prepare-custom",
+    "gsc-prepare-cancel",
+    "gsc-cooldown",
+    "gsc-prepare",
+    "empty-actions",
+    "spa-ahrefs",
+    "spa-gsc",
+    "login-initialization",
+    "follow",
+    "gsc",
+    "income",
+    "maintenance",
+    "ahrefs",
+    "draft-failure",
+    "prompts",
+    "counts",
+    "stale",
+    "windows",
+    "pending",
+    "created",
+    "favorite-last",
+    "save-target",
+    "legacy",
+    "tool-draft-failure",
+    "legacy-gsc",
+    "workbench-shortcut-failure",
+    "navigation-explicit-capture",
+    "tool-menu-fallback",
+    "url-bindings",
+    "url-binding-draft-failure",
+    "url-binding-permission-refresh",
+    "automatic-report-previews",
+    "automatic-daily-page-size",
+    "ahrefs-pending-domain-confirmation",
+    "stage-editor",
+    "ahrefs-filtered",
+    "site-search",
+    "compact-header-forms",
+    "header-surface-contrast",
+    "site-search-receipt-gate",
+    "gsc-resource-retry",
+    "gsc-large-metrics",
+    "gsc-compact-autocomplete",
+    "gsc-pending-resources"
+  ],
+  "crosscheck_summary": "crosscheck.json: 17 local consistency checks, 472 baseline hashes, 31 ER foreign keys",
+  "image_sha256": {
+    "website-built.png": "70b3dcf96959c30dbfaa0531b4053921da136699f89165cb203aafd42c388d62",
+    "extension-built.png": "9856de810e1014d4681bcecfaf8a8d4bf00551af247b43be6badb734a6f469de"
+  }
+}

@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker');panel=context.new_page();panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
  errors=[];panel.on('pageerror',lambda error:errors.append(str(error)))
  panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click()
- navigate(panel,'快捷录入');panel.get_by_label('录入内容').select_option('ahrefs');expect(panel.get_by_label('目标网站')).to_have_count(0);assert not reads and not writes
+ navigate(panel,'录入');panel.get_by_label('录入内容').select_option('ahrefs');expect(panel.get_by_label('目标网站')).to_have_count(0);assert not reads and not writes
  page=context.new_page();page.goto('https://app.ahrefs.com/dashboard?tab=overview');page.add_script_tag(content=reader);captured=page.evaluate('AhrefsReader.readAhrefsPage()');assert len(captured['items'])==1 and len(captured['skipped'])==3,captured;assert captured['items'][0]['metrics']==dict(dr=3,referring_domains=1100,organic_traffic=404,organic_keywords=28,health_score=60,crawl_status=None)
  page.set_content(fixture().replace('>3</span>','>0.5</span>'));assert page.evaluate('AhrefsReader.readAhrefsPage().items[0].metrics.dr')==0.5
  page.set_content(fixture())

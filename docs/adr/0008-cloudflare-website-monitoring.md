@@ -1,5 +1,7 @@
 # Cloudflare 原生巡检与站内告警
 
+> 2026-12-03 状态核对：旧状态接口、正文规则字段及 review/incomplete 运行兼容条款已由 [ADR 0011](0011-canonical-workspace-and-data.md) 和 v1.26 迁移替代。当前 schema 只保留 HTTP 状态；监控频率、租约与标题边界仍有效。调度与缓存更新见 [ADR 0020](0020-free-tier-data-access.md)。
+
 ## 状态
 
 已接受（2026-11-12）；同日修订为检查 HTTP 响应、跳转并展示页面标题，取代仅检查响应头的决策；不恢复原静态正文规则与标题复核。

@@ -11,7 +11,8 @@ const queries = [
   'PRAGMA table_info(websites)', 'PRAGMA table_info(prompts)', 'PRAGMA table_info(prompt_categories)',
   'PRAGMA index_list(prompts)', 'PRAGMA foreign_key_check',
   'SELECT (SELECT COUNT(*) FROM websites) AS websites, (SELECT COUNT(*) FROM domains) AS domains, (SELECT COUNT(*) FROM provider_credentials) AS credentials, (SELECT COUNT(*) FROM prompts) AS prompts, (SELECT COUNT(*) FROM prompt_categories) AS prompt_categories',
-  'PRAGMA table_info(website_top_page_snapshots)', 'PRAGMA index_list(website_top_page_snapshots)', 'PRAGMA table_info(domain_seo_snapshots)', 'PRAGMA index_list(domain_seo_snapshots)', 'PRAGMA table_info(website_search_snapshots)', 'PRAGMA index_list(website_search_snapshots)', 'PRAGMA table_info(monitor_runner)', 'PRAGMA index_list(website_monitors)', 'PRAGMA index_list(websites)'
+  'PRAGMA table_info(website_top_page_snapshots)', 'PRAGMA index_list(website_top_page_snapshots)', 'PRAGMA table_info(domain_seo_snapshots)', 'PRAGMA index_list(domain_seo_snapshots)', 'PRAGMA table_info(website_search_snapshots)', 'PRAGMA index_list(website_search_snapshots)', 'PRAGMA table_info(monitor_runner)', 'PRAGMA index_list(website_monitors)', 'PRAGMA index_list(websites)',
+  "SELECT sql FROM sqlite_schema WHERE type='index' AND name='idx_monitor_attention'"
 ]
 const result = spawnSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'd1', 'execute', database, '--remote', '--config', 'wrangler.monitor.jsonc', '--env', environment, '--command', queries.join(';'), '--json', '--yes'], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 })
 if (result.status !== 0) { process.stderr.write(result.stderr || result.stdout); process.exit(result.status || 1) }
@@ -33,4 +34,5 @@ for(const name of ['idx_website_search_latest','idx_website_search_history'])ass
 for (const name of ['next_favicon_scan_at','next_prune_at']) assert(rows[13].results.some(row=>row.name===name), `Runner field missing: ${name}`)
 assert(rows[14].results.some(row=>row.name==='idx_monitor_attention'), 'Monitor attention index missing')
 assert(rows[15].results.some(row=>row.name==='idx_websites_due_action'), 'Due action index missing')
+assert(/WHERE\s+status\s*=\s*'failure'\s*$/i.test(rows[16].results[0]?.sql || ''), 'Monitor attention predicate differs from v1.37')
 console.log(JSON.stringify({ environment, database, required_tables: requiredTables.length, schema: 'ok', foreign_keys: 'ok', counts: rows[6].results[0] }, null, 2))

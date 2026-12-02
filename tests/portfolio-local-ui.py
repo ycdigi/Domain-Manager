@@ -91,7 +91,8 @@ try:
         page.add_init_script(f"localStorage.setItem('auth_token', {json.dumps(token)})")
         page.goto(BASE + '/home')
         page.wait_for_load_state('networkidle')
-        expect(page.locator('.site-table thead th')).to_have_count(12)
+        expect(page.locator('.site-table thead th')).to_have_count(16)
+        expect(page.locator('.site-table thead th')).to_contain_text(['网站 / 主域名','技术栈','总页面数','计算器数量','文章数量','日点击','DR','引用域','自然关键词','Site','服务商','GitHub','电脑','AdSense','阶段','操作'])
         expect(page.locator('.site-table thead')).not_to_contain_text('服务器 IP')
         expect(page.locator('.site-table thead')).not_to_contain_text('经营场景')
         # Inline stage selection persists through the real API and a browser reload.
@@ -222,6 +223,8 @@ try:
         expect(page.get_by_role('heading', name='域名资产', exact=True)).to_be_visible()
         call(f'/api/websites/{site_ids[1]}', {'lifecycle': 'stopped'}, 'PATCH')
         page.goto(BASE + '/home?view=stopped')
+        # This write bypassed the frontend's cache invalidation; explicitly refresh as another client would.
+        page.get_by_role('button', name='刷新', exact=True).click()
         expect(page.get_by_role('button', name=f'验收网站 B {stamp}', exact=True)).to_be_visible()
         page.goto(BASE + '/data')
         with page.expect_download() as download:

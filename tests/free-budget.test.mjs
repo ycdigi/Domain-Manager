@@ -82,3 +82,20 @@ test('replayed website and prompt saves do not perform no-op updates', async () 
   await prompts.savePrompt(store.db,fields,first.id);await prompts.favoritePrompt(store.db,first.id,{is_favorite:false})
   assert.equal(store.sql('SELECT * FROM updates').length,1)
 })
+
+// Catch treating retired content-review states as current HTTP incidents.
+test('monitor queue includes only active HTTP failures, in both summary and list', async () => {
+  const { readWorkQueue } = await server.ssrLoadModule('/functions/domain/work-queue.ts')
+  store.sql(`INSERT INTO websites(id,name,lifecycle) VALUES
+    (1,'Failure','active'),(2,'Healthy','active'),(3,'Pending','active'),
+    (4,'Unchecked','active'),(5,'Stopped failure','stopped'),(6,'Old review','active'),(7,'Old incomplete','active');
+    UPDATE website_monitors SET status=CASE website_id WHEN 1 THEN 'failure' WHEN 2 THEN 'healthy' WHEN 3 THEN 'pending' WHEN 5 THEN 'failure' ELSE 'unchecked' END;
+    PRAGMA ignore_check_constraints=ON;
+    UPDATE website_monitors SET status='review' WHERE website_id=6;
+    UPDATE website_monitors SET status='incomplete' WHERE website_id=7;`)
+  const full = await readWorkQueue(store.db, '2026-12-03')
+  assert.deepEqual(full.items.map(item => item.website_id), [1])
+  assert.equal(full.counts.monitor, 1)
+  assert.deepEqual((await readWorkQueue(store.db, '2026-12-03', true)).counts, full.counts)
+  assert.deepEqual(store.sql('SELECT status FROM website_monitors WHERE website_id IN (6,7) ORDER BY website_id'), [{ status: 'review' }, { status: 'incomplete' }])
+})

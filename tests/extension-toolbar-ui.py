@@ -123,7 +123,7 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
  bar.get_by_role('button',name='打开 Markdown').click();md_selected=panel.locator('.md-views button[aria-pressed="true"]');md_selected.hover();expect(md_selected).to_have_css('background-color','rgb(25, 90, 201)');expect(md_selected).to_have_css('color','rgb(255, 255, 255)');source=panel.get_by_label('原始 Markdown',exact=False);source.fill('# Keep MD')
  bar.get_by_role('button',name='Note：添加笔记').evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep Note：添加笔记')
  bar.get_by_role('button',name='打开 Markdown').click();expect(source).to_have_value('# Keep MD')
- more.click();expect(menu).to_be_visible();expect(menu.get_by_role('menuitem',name='月收入',exact=True)).to_have_count(0);panel.keyboard.press('Escape');navigate(panel,'月收入');expect_tool(panel,'月收入');expect(menu).not_to_be_visible()
+ more.click();expect(menu).to_be_visible();expect(menu.get_by_role('menuitem',name='月收入',exact=True)).to_have_count(0);panel.keyboard.press('Escape');navigate(panel,'收入');expect_tool(panel,'收入');expect(menu).not_to_be_visible()
  more.click();panel.once('dialog',lambda dialog:dialog.dismiss());menu.get_by_role('menuitem',name='退出',exact=True).click();expect(bar).to_be_visible()
  # Opening Note on an ungranted host succeeds; explicit reading explains activeTab.
  context.route('https://ungranted.test/**',lambda route:route.fulfill(content_type='text/html',body='<html><body>Untrusted fixture</body></html>'))

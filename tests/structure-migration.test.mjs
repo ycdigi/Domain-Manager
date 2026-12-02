@@ -3,6 +3,42 @@ import { test } from 'node:test'
 import fs from 'node:fs'
 import { database } from './helpers/database.mjs'
 const legacy = fs.readFileSync(new URL('./fixtures/schema-v1.23.0.sql', import.meta.url), 'utf8')
+// Keep literals and predicates; ignore only layout, keyword case and optional identifier quotes.
+const canonicalSql = source => (source.replace(/\bIF NOT EXISTS\b/gi, '').match(/'(?:''|[^'])*'|"(?:""|[^"])*"|--[^\n]*|\/\*[\s\S]*?\*\/|[a-z_]\w*|\d+|<>|!=|>=|<=|\S/gi) || [])
+ .filter(token => !token.startsWith('--') && !token.startsWith('/*'))
+ .map(token => token.startsWith("'") ? token : token.replace(/^"|"$/g, '').toLowerCase()).join(' ').replace(/ ;$/, '')
+
+test('current failure query can use the monitor partial index without retired states', () => {
+ const store = database(); store.init()
+ try {
+  store.sql("INSERT INTO websites(id,name) VALUES(1,'Failure'),(2,'Healthy'); UPDATE website_monitors SET status=CASE website_id WHEN 1 THEN 'failure' ELSE 'healthy' END")
+  assert.deepEqual(store.sql("SELECT website_id FROM website_monitors INDEXED BY idx_monitor_attention WHERE status='failure'"), [{ website_id: 1 }])
+ } finally { store.close() }
+})
+
+test('v1.37 forward, replay and rollback change only the attention index, never data', () => {
+ const store = database(); store.init()
+ try {
+  const rollback = fs.readFileSync(new URL('../scripts/rollback/schema-v1.37.0.sql', import.meta.url), 'utf8')
+  const forward = fs.readFileSync(new URL('../schema-migration-v1.37.0.sql', import.meta.url), 'utf8')
+  const atomic = sql => store.script('BEGIN IMMEDIATE;\n' + sql + '\nCOMMIT;')
+  store.sql("INSERT INTO websites(id,name) VALUES(1,'Failure'),(2,'Healthy'),(3,'Pending'),(4,'Unchecked'); UPDATE website_monitors SET status=CASE website_id WHEN 1 THEN 'failure' WHEN 2 THEN 'healthy' WHEN 3 THEN 'pending' ELSE 'unchecked' END")
+  const tables = store.sql("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+  const rows = () => tables.map(({ name }) => ({ name, rows: store.sql(`SELECT * FROM ${name} ORDER BY rowid`) }))
+  const before = rows(), definitions = () => store.sql("SELECT type,name,sql FROM sqlite_schema WHERE sql IS NOT NULL AND name<>'idx_monitor_attention' ORDER BY type,name")
+  const oldDefinitions = definitions()
+  for (const sql of [rollback, forward, forward, rollback, forward]) {
+   atomic(sql)
+   assert.deepEqual(rows(), before)
+   assert.deepEqual(definitions(), oldDefinitions)
+   assert.deepEqual(store.sql('PRAGMA foreign_key_check'), [])
+   assert.deepEqual(store.sql('PRAGMA integrity_check'), [{ integrity_check: 'ok' }])
+  }
+  assert.deepEqual(store.sql("SELECT website_id FROM website_monitors INDEXED BY idx_monitor_attention WHERE status='failure'"), [{ website_id: 1 }])
+  atomic(rollback)
+  assert.match(store.sql("SELECT sql FROM sqlite_schema WHERE name='idx_monitor_attention'")[0].sql, /WHERE status IN \('failure','review','incomplete'\)/)
+ } finally { store.close() }
+})
 test('v1.28 preserves membership history, permits repeat removals and can be safely reapplied', () => {
  const store=database()
  try {
@@ -73,11 +109,13 @@ test('v1.26 removes retired structures while preserving canonical values and mat
   store.sql(`INSERT INTO websites(name,industry,wp_article_count,wp_calculator_count,page_count,computer_name) VALUES('kept','电气/工程',8,3,20,'Workstation');
 INSERT INTO domains(website_id,domain,registrar,registrar_date,expiry_date,service_type,computer_name) VALUES(1,'example.com','r','2026-01-01','2027-01-01','网站','Old computer');
 INSERT INTO website_monitor_checks(website_id,domain,checked_at,outcome,reason,response_ms,final_url,content_complete) VALUES(1,'example.com','2026-11-20T00:00:00Z','review','title_changed',10,'https://example.com',0);
+UPDATE website_monitors SET status='review',reason='title_changed',consecutive_failures=2;
 CREATE TABLE alertcfg(id INTEGER PRIMARY KEY,tg_token TEXT);`)
   store.script(fs.readFileSync(new URL('../schema-migration-v1.25.0.sql',import.meta.url),'utf8'))
   store.script(fs.readFileSync(new URL('../schema-migration-v1.26.0.sql',import.meta.url),'utf8'))
   assert.deepEqual(store.sql('SELECT article_count,calculator_count,page_count,computer_name,industry FROM websites'),[{article_count:8,calculator_count:3,page_count:20,computer_name:'Workstation',industry:'其他'}])
   assert.equal(store.sql('SELECT COUNT(*) AS n FROM website_monitor_checks')[0].n,0)
+  assert.deepEqual(store.sql('SELECT status,reason,consecutive_failures FROM website_monitors'),[{status:'unchecked',reason:null,consecutive_failures:0}])
   assert.equal(store.sql("SELECT count(*) AS n FROM sqlite_schema WHERE name='alertcfg' OR name LIKE 'trg_counts_%'")[0].n,0)
   store.script(fs.readFileSync(new URL('../schema-migration-v1.27.0.sql',import.meta.url),'utf8'))
   store.script(fs.readFileSync(new URL('../schema-migration-v1.28.0.sql',import.meta.url),'utf8'))
@@ -89,12 +127,32 @@ CREATE TABLE alertcfg(id INTEGER PRIMARY KEY,tg_token TEXT);`)
   store.script(fs.readFileSync(new URL('../schema-migration-v1.34.0.sql',import.meta.url),'utf8'))
   store.script(fs.readFileSync(new URL('../schema-migration-v1.35.0.sql',import.meta.url),'utf8'))
   store.script(fs.readFileSync(new URL('../schema-migration-v1.36.0.sql',import.meta.url),'utf8'))
+  store.script('BEGIN IMMEDIATE;\n'+fs.readFileSync(new URL('../schema-migration-v1.37.0.sql',import.meta.url),'utf8')+'\nCOMMIT;')
   fresh.init()
   const structure=db=>db.sql("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map(({name})=>({name,columns:db.sql(`PRAGMA table_info(${name})`).map(({cid,...column})=>column).sort((a,b)=>a.name.localeCompare(b.name)),foreignKeys:db.sql(`PRAGMA foreign_key_list(${name})`).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))}))
   assert.deepEqual(structure(store),structure(fresh))
-  const indexes=db=>db.sql("SELECT name,tbl_name FROM sqlite_schema WHERE type='index' AND sql IS NOT NULL ORDER BY name").map(row=>({...row,columns:db.sql(`PRAGMA index_info(${row.name})`),unique:db.sql(`PRAGMA index_list(${row.tbl_name})`).find(index=>index.name===row.name).unique}))
+  const indexes=db=>db.sql("SELECT name,tbl_name,sql FROM sqlite_schema WHERE type='index' AND sql IS NOT NULL ORDER BY name").map(row=>({...row,sql:canonicalSql(row.sql),columns:db.sql(`PRAGMA index_xinfo(${row.name})`),unique:db.sql(`PRAGMA index_list(${row.tbl_name})`).find(index=>index.name===row.name).unique}))
   assert.deepEqual(indexes(store),indexes(fresh))
-  assert.deepEqual(store.sql("SELECT name FROM sqlite_schema WHERE type='trigger' ORDER BY name"),fresh.sql("SELECT name FROM sqlite_schema WHERE type='trigger' ORDER BY name"))
+  const triggers=db=>db.sql("SELECT name,sql FROM sqlite_schema WHERE type='trigger' ORDER BY name").map(row=>({...row,sql:canonicalSql(row.sql)}))
+  assert.deepEqual(triggers(store),triggers(fresh))
+  const automatic=db=>db.sql("SELECT name,tbl_name FROM sqlite_schema WHERE type='index' AND sql IS NULL ORDER BY tbl_name,name").map(row=>({table:row.tbl_name,columns:db.sql(`PRAGMA index_xinfo(${row.name})`).map(({seqno,cid,...column})=>column)})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))
+  assert.deepEqual(automatic(store),automatic(fresh))
+  for(const db of [store,fresh]){
+   db.sql("INSERT INTO websites(id,name) VALUES(5000,'Constraint check')")
+   assert.deepEqual(db.sql('SELECT status,domain FROM website_monitors WHERE website_id=5000'),[{status:'unchecked',domain:null}])
+   for(const status of ['review','incomplete'])assert.throws(()=>db.sql('UPDATE website_monitors SET status=? WHERE website_id=5000',[status]),/CHECK constraint failed/)
+   db.sql("INSERT INTO domains(id,website_id,domain,registrar,registrar_date,expiry_date,service_type) VALUES(5000,5000,'behavior.test','local','2026-01-01','2027-01-01','网站')")
+   db.sql("UPDATE website_monitors SET status='failure',reason='timeout',title='old',lease_token='lease' WHERE website_id=5000; INSERT INTO website_monitor_incidents(website_id,domain,reason,opened_at,last_seen_at) VALUES(5000,'behavior.test','timeout','2026-01-01','2026-01-01')")
+   const version=db.sql('SELECT config_version FROM website_monitors WHERE website_id=5000')[0].config_version
+   db.sql("UPDATE domains SET domain='changed.test' WHERE id=5000")
+   assert.deepEqual(db.sql('SELECT status,domain,title,lease_token,config_version FROM website_monitors WHERE website_id=5000'),[{status:'unchecked',domain:'changed.test',title:null,lease_token:null,config_version:version+1}])
+   assert.ok(db.sql('SELECT resolved_at FROM website_monitor_incidents WHERE website_id=5000')[0].resolved_at)
+   assert.throws(()=>db.sql('DELETE FROM domains WHERE id=5000'),/website_requires_domain/)
+   db.sql("INSERT INTO provider_accounts(id,provider,name) VALUES(5000,'github','Constraint'); INSERT INTO provider_credentials(account_id,label,ciphertext,is_default) VALUES(5000,'First','synthetic',1)")
+   assert.throws(()=>db.sql("INSERT INTO provider_credentials(account_id,label,ciphertext,is_default) VALUES(5000,'Duplicate','synthetic',1)"),/UNIQUE constraint failed/)
+   assert.deepEqual(db.sql('PRAGMA foreign_key_check'),[])
+   assert.deepEqual(db.sql('PRAGMA integrity_check'),[{integrity_check:'ok'}])
+  }
   assert.deepEqual(store.sql('PRAGMA foreign_key_check'),[])
  }finally{store.close();fresh.close()}
 })

@@ -2,7 +2,7 @@
 
 # 当前结构说明
 
-2026-11-21：网站总表、数量字段、部署与代码及导航以 [网站结构](website-structure.md) 和 [数据库结构](database-structure.md) 为准。以下保留旧实现背景，其中场景表头及域名电脑已被替代。
+2026-11-21：网站总表、数量字段、部署与代码及导航以 [网站结构](2026-11-21-website-structure.md) 和 [数据库结构](2026-11-21-database-structure.md) 为准。以下保留旧实现背景，其中场景表头及域名电脑已被替代。
 
 # 网站组合台帐与 AI 复查闭环
 
@@ -74,4 +74,4 @@ API 和数据库触发器都保护网站最后一个域名；显式删除网站�
 - `python3 tests/portfolio-ui.py`：Vite 5173 上的浏览器 fixture，覆盖阶段、停止经营、手机抽屉、未分配域名以及加载/空/失败/重试。
 - `python3 tests/portfolio-local-ui.py`：仅允许本机 8788 隔离 Pages + D1，验证实际网站/任务/SEO/收入/投入/提示词写入、备份恢复、小数录入、组内排序、停止经营和下载；测试数据执行后删除。
 
-本地 D1 迁移另以仓库原 v1.14 schema、种子网站/任务和 v1.15 迁移执行过验证，`foreign_key_check` 无异常。详细当次结果补录在根目录 `DASHBOARD-VERIFICATION.md`。
+本地 D1 迁移另以仓库原 v1.14 schema、种子网站/任务和 v1.15 迁移执行过验证，`foreign_key_check` 无异常。详细当次结果补录在[已归档的 Dashboard 验证记录](../../remove/DASHBOARD-VERIFICATION.md)。

@@ -4,4 +4,4 @@ Manage websites, domains, deployment accounts, repositories, tasks, monitoring, 
 
 The current installation, verification, database upgrade and deployment instructions are maintained in [README.md](README.md). See [website structure](docs/website-structure.md), [database structure](docs/database-structure.md) and [release procedure](docs/cleanup-release.md).
 
-Backups use format_version=1 through the single /api/backups endpoint. Credentials and favicon cache are excluded. Existing databases require a verified backup and the v1.25.0/v1.26.0 migrations before publishing the matching application and monitoring Worker.
+Backups use format_version=1 through the single /api/backups endpoint. Credentials and favicon cache are excluded. Existing databases require a verified backup, a local rehearsal, and every applicable missing incremental migration through the current v1.37 schema before publishing matching Pages and Worker versions. Do not replay schema.sql on an existing database or assume the production version from historical release records.

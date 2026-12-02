@@ -1,0 +1,35 @@
+{
+  "checks": [
+    {
+      "check": "extension-ui.py",
+      "exit_code": 0,
+      "seconds": 4.69
+    },
+    {
+      "check": "extension-workbench-ui.py",
+      "exit_code": 0,
+      "seconds": 9.49
+    },
+    {
+      "check": "extension-context-ui.py",
+      "exit_code": 0,
+      "seconds": 77.49
+    },
+    {
+      "check": "extension-toolbar-ui.py",
+      "exit_code": 0,
+      "seconds": 6.88
+    },
+    {
+      "check": "extension-markdown-ui.py",
+      "exit_code": 0,
+      "seconds": 14.38
+    },
+    {
+      "check": "ahrefs-ui.py",
+      "exit_code": 0,
+      "seconds": 3.65
+    }
+  ],
+  "workspace": "/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-4-63tr71mf"
+}

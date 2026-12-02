@@ -1,7 +1,7 @@
 import { snapshotMatches } from './batches'
 
-// Summary and list share predicates, including legacy monitor states and review changes.
-const monitorFrom = `FROM website_monitors m JOIN websites w ON w.id=m.website_id WHERE w.lifecycle='active' AND m.status IN ('failure','review','incomplete')`
+// Summary and list share predicates, for current HTTP failures and batch review changes.
+const monitorFrom = `FROM website_monitors m JOIN websites w ON w.id=m.website_id WHERE w.lifecycle='active' AND m.status='failure'`
 const actionFrom = `FROM websites WHERE lifecycle='active' AND next_action_status<>'已完成' AND next_action_due_date IS NOT NULL AND next_action_due_date<?`
 const taskFrom = `FROM website_tasks t JOIN websites w ON w.id=t.website_id WHERE t.status='待跟进' OR (t.task_type='SEO复查' AND t.status<>'已完成' AND t.due_at IS NOT NULL AND t.due_at<=?)`
 

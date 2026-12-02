@@ -280,7 +280,7 @@ CREATE TABLE IF NOT EXISTS website_monitors (
     lease_until TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_monitor_due ON website_monitors(enabled, next_check_at);
-CREATE INDEX IF NOT EXISTS idx_monitor_attention ON website_monitors(status,website_id) WHERE status IN ('failure','review','incomplete');
+CREATE INDEX IF NOT EXISTS idx_monitor_attention ON website_monitors(status,website_id) WHERE status='failure';
 
 CREATE TABLE IF NOT EXISTS website_monitor_checks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

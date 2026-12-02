@@ -1,0 +1,80 @@
+[
+  {
+    "batch": "1",
+    "source": "DASHBOARD-VERIFICATION.md",
+    "destination": "remove/DASHBOARD-VERIFICATION.md",
+    "sha256_before": "2e7a13e08c5b6969ab4393b9e2666e913e613787a715adfaa22f293375f1ab50",
+    "sha256_after": "2e7a13e08c5b6969ab4393b9e2666e913e613787a715adfaa22f293375f1ab50",
+    "reason": "2026-11-05 Dashboard historical verification replaced by current workspace and dated audit evidence",
+    "reference_changes": [
+      "docs/archive/2026-11-21-portfolio-implementation.md",
+      "docs/audit/inventory.md"
+    ],
+    "content_changes": "None; archived file is byte-identical to source. Its references are inline code paths, not relative Markdown links.",
+    "rollback": "Move back to original path and restore reference_changes from this batch. Original and archive SHA-256 are identical."
+  },
+  {
+    "batch": "2",
+    "source": "vite.config.js",
+    "destination": "remove/vite.config.js",
+    "sha256_before": "9a08dc4c2bf9a4b5c987ca7f3d21b988d6554af1a3bd60f44d7f0a425f3459f5",
+    "sha256_after": "9a08dc4c2bf9a4b5c987ca7f3d21b988d6554af1a3bd60f44d7f0a425f3459f5",
+    "reason": "Retire duplicate Vite config and tracked TypeScript generated outputs after selecting canonical TS source.",
+    "reference_changes": [
+      "tsconfig.json",
+      "tsconfig.node.json",
+      ".gitignore",
+      "docs/audit/inventory.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore tsconfig and ignore changes from batch 2, then move archive to original path; restore all together."
+  },
+  {
+    "batch": "2",
+    "source": "vite.config.d.ts",
+    "destination": "remove/vite.config.d.ts",
+    "sha256_before": "4b96dd19fd2949d28ce80e913412b0026dc421e5bf6c31d87c7b5eb11b5753b4",
+    "sha256_after": "4b96dd19fd2949d28ce80e913412b0026dc421e5bf6c31d87c7b5eb11b5753b4",
+    "reason": "Retire duplicate Vite config and tracked TypeScript generated outputs after selecting canonical TS source.",
+    "reference_changes": [
+      "tsconfig.json",
+      "tsconfig.node.json",
+      ".gitignore",
+      "docs/audit/inventory.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore tsconfig and ignore changes from batch 2, then move archive to original path; restore all together."
+  },
+  {
+    "batch": "2",
+    "source": "tsconfig.tsbuildinfo",
+    "destination": "remove/tsconfig.tsbuildinfo",
+    "sha256_before": "d257cecfa5c9a65d65c5cb818177752e48c3eb21897dbaa2aa44a80ec5f8f124",
+    "sha256_after": "d257cecfa5c9a65d65c5cb818177752e48c3eb21897dbaa2aa44a80ec5f8f124",
+    "reason": "Retire duplicate Vite config and tracked TypeScript generated outputs after selecting canonical TS source.",
+    "reference_changes": [
+      "tsconfig.json",
+      "tsconfig.node.json",
+      ".gitignore",
+      "docs/audit/inventory.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore tsconfig and ignore changes from batch 2, then move archive to original path; restore all together."
+  },
+  {
+    "batch": "2",
+    "source": "tsconfig.node.tsbuildinfo",
+    "destination": "remove/tsconfig.node.tsbuildinfo",
+    "sha256_before": "9692be02410d5a18f013122753cdefea05df1b4448b5acf5e96a59237491b60f",
+    "sha256_after": "9692be02410d5a18f013122753cdefea05df1b4448b5acf5e96a59237491b60f",
+    "reason": "Retire duplicate Vite config and tracked TypeScript generated outputs after selecting canonical TS source.",
+    "reference_changes": [
+      "tsconfig.json",
+      "tsconfig.node.json",
+      ".gitignore",
+      "docs/audit/inventory.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore tsconfig and ignore changes from batch 2, then move archive to original path; restore all together."
+  }
+]

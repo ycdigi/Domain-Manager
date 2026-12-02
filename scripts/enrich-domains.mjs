@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { detectStack } from './lib/stack-detection.mjs'
 
 const args = new Map()
 for (let i = 2; i < process.argv.length; i += 1) {
@@ -56,7 +57,7 @@ const industryRules = [
 const cleanText = value => String(value || '').replace(/\s+/g, ' ').replace(/[|•·]+/g, ' ').trim()
 const decodeEntities = value => value.replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
 const extract = (html, pattern) => decodeEntities(cleanText(html.match(pattern)?.[1] || ''))
-const infer = (domain, html, responseHeaders) => {
+const infer = (domain, html, responseHeaders, status) => {
   const title = extract(html, /<title[^>]*>([\s\S]*?)<\/title>/i)
   const ogSite = extract(html, /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']*)["']/i) || extract(html, /<meta[^>]+content=["']([^"']*)["'][^>]+property=["']og:site_name["']/i)
   const h1 = extract(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i).replace(/<[^>]+>/g, '')
@@ -69,9 +70,8 @@ const infer = (domain, html, responseHeaders) => {
   const normalizedCandidate = cleanText(candidate).toLowerCase().replace(/[^a-z0-9]+/g, '')
   const normalizedDomain = domain.toLowerCase().replace(/[^a-z0-9]+/g, '')
   const siteName = candidate && normalizedCandidate !== normalizedDomain && !/^(home|homepage|welcome|just another wordpress site|404|error|page not found)$/i.test(candidate) ? candidate.slice(0, 200) : null
-  return { website_name: siteName || null, industry, evidence: { title: title || null, og_site_name: ogSite || null, h1: h1 || null, description: description || null, industry_score: top?.[1] || 0 }, stack: detectStack(html.toLowerCase()), response_status: null }
+  return { website_name: siteName || null, industry, evidence: { title: title || null, og_site_name: ogSite || null, h1: h1 || null, description: description || null, industry_score: top?.[1] || 0 }, stack: detectStack(html, { status }).platform, response_status: null }
 }
-const detectStack = text => text.includes('wp-content') || text.includes('wp-includes') || text.includes('wordpress') ? 'WordPress' : text.includes('__next_data__') || text.includes('/_next/') || text.includes('next.js') ? 'Next.js' : text.includes('/_astro/') || text.includes('astro-island') ? 'Astro' : null
 const crawl = async domain => {
   let lastError = null
   for (const scheme of ['https', 'http']) {
@@ -80,7 +80,7 @@ const crawl = async domain => {
       const response = await fetch(`${scheme}://${domain}/`, { redirect: 'follow', signal: controller.signal, headers: { 'user-agent': 'Domain-Manager enrichment audit/1.0' } })
       const html = Buffer.from(await response.arrayBuffer()).subarray(0, 500000).toString('utf8')
       clearTimeout(timer)
-      const result = infer(domain, html, Object.fromEntries(response.headers.entries()))
+      const result = infer(domain, html, Object.fromEntries(response.headers.entries()), response.status)
       return { domain, checked: true, final_url: response.url, ...result, response_status: response.status }
     } catch (error) { clearTimeout(timer); lastError = error instanceof Error ? error.message : String(error) }
   }
@@ -94,8 +94,9 @@ await Promise.all(workers)
 await fs.writeFile(output, JSON.stringify({ generated_at: new Date().toISOString(), results }, null, 2))
 if (sqlOutput) {
   const statements = results.filter(row => row.checked && (row.website_name || row.industry || row.stack)).map(row => {
-    const platformUpdate = row.stack ? `platform = CASE WHEN platform IS NULL OR platform = '其他' THEN ${sqlQuote(row.stack)} ELSE platform END` : 'platform = platform'
-    const platformOtherUpdate = row.stack ? `platform_other = CASE WHEN platform IS NULL OR platform = '其他' THEN NULL ELSE platform_other END` : 'platform_other = platform_other'
+    const canonical = ['WordPress', 'Next.js', 'Astro'].includes(row.stack)
+    const platformUpdate = row.stack ? `platform = CASE WHEN platform IS NULL OR platform = '其他' THEN ${sqlQuote(canonical ? row.stack : '其他')} ELSE platform END` : 'platform = platform'
+    const platformOtherUpdate = row.stack ? `platform_other = CASE WHEN platform IS NULL OR platform = '其他' THEN ${sqlQuote(canonical ? null : row.stack)} ELSE platform_other END` : 'platform_other = platform_other'
     const nameUpdate = row.website_name ? `name = CASE WHEN name = '' OR lower(trim(name)) = ${sqlQuote(row.domain)} THEN ${sqlQuote(row.website_name)} ELSE name END` : 'name = name'
     return `UPDATE websites SET ${nameUpdate}, industry = COALESCE(NULLIF(industry, ''), ${sqlQuote(row.industry)}), ${platformUpdate}, ${platformOtherUpdate} WHERE id = (SELECT website_id FROM domains WHERE lower(rtrim(domain, '.')) = ${sqlQuote(row.domain)} AND website_id IS NOT NULL LIMIT 1);`
   })

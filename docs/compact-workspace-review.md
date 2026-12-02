@@ -1,5 +1,7 @@
 # 紧凑布局与域名补齐复查（2026-11-21）
 
+> 历史记录：本文保留当时需求、方案及验收结果，不覆盖后续代码与 ADR。当前执行状态见 [分批计划](audit/batches.md)。
+
 ## 数据补齐
 
 根据用户确认和 Dynadot CSV，新增 `goodskills.vip`（网站 ID 127）与 `maxdomachine.com`（网站 ID 128）。两站均返回 HTTPS 200，资源路径 `/_astro/` 确认为 Astro。注册商为 Dynadot，注册日期 2026-11-16，到期日期 2027-11-16。

@@ -128,7 +128,7 @@ Github Token：账号默认 Token
 
 ## 数据库与迁移
 
-完整 ER 图和数据字典见 [database-structure.md](database-structure.md)。
+完整 ER 图和数据字典见 [database-structure.md](2026-11-21-database-structure.md)。
 
 初始化模型的 22 张业务表保留，新增 `domain_favicons`，共 23 张。生产库另有空的历史表 `alertcfg`，本次保留，因此生产库业务及历史表共 24 张，不计 Cloudflare / SQLite 内部表。
 

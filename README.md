@@ -2,7 +2,7 @@
 
 网站管理工作区，用于管理自营网站与企业客户网站的域名、托管、代码、任务、监控、收入与投入。基于 Vue 3、Element Plus、Cloudflare Pages、D1 和监控 Worker。
 
-默认网站总表为十二列，保留 AdSense 账号／开通状态显示，服务器 IP 在部署资料中查看。技术栈、电脑和阶段可直接选择；数量及日点击可在单元格旁编辑，并记录统计日期。所有技术栈独立记录总页面数、计算器和文章数量；电脑归网站。账号关系与实际托管、仓库资源分别管理。网站详情按七个任务分区打开，编辑内容受到离开保护。
+默认网站总表为十六列，包含网站、技术栈、页面数量、搜索表现、部署账号、管理电脑、AdSense、阶段和操作入口；服务器 IP 在部署资料中查看。技术栈、电脑和阶段可通过选择浮层修改；数量及日点击可编辑并记录统计日期。所有技术栈独立记录总页面数、计算器和文章数量；电脑归网站。账号关系与实际托管、仓库资源分别管理。网站详情按任务分区打开，编辑内容受到离开保护。
 
 “网站管理”单独记录四类工作次数、最近时间和 GSC 账号归属；每次登记可查看历史、撤销，原按日操作记录保留。JSON 与 Excel 包含新记录与账号关联。规格和发布步骤见 [网站管理](docs/specs/website-management.md)。
 
@@ -16,6 +16,7 @@
 - [提示词库与 Cloudflare 发布](docs/prompt-library-release.md)
 - [AI 手动同步提示词](AI-SYNC-PROMPT.md)
 - [现行设计规范](DESIGN.md)
+- [全项目审查：分类、拓扑、差异与分批计划](docs/audit/README.md)
 
 ## 本地开发与验证
 
@@ -35,9 +36,7 @@ node --test tests/*.test.mjs
 
 Pages 项目为 domain-manager，构建 npm run build，产物 dist。D1 绑定名称 DB。登录需要 USER、PASS，AI 手动回写使用 API_TOKEN，凭据加密使用 CREDENTIAL_ENCRYPTION_KEY。这些值仅配置在服务端环境中。
 
-监控配置为 wrangler.monitor.jsonc，生产环境显式使用 --env production。已有库不得重新运行 schema.sql；v1.24 库应在维护窗口备份、归档和演练后依次运行 v1.25.0、v1.26.0，再发布配套 Pages 和 Worker。新库才使用 schema.sql。
-
-网站管理使用增量迁移 v1.27.0。上线前核对 `new_site_override`；仅缺失时补执行 v1.16.0。完整备份及副本演练要求见上述规格。
+监控配置为 wrangler.monitor.jsonc，生产环境显式使用 --env production。新库使用 schema.sql；已有库不得重跑初始 schema，须按实际缺失版本逐项预检、备份并在本地副本演练，再执行相应增量迁移。仓库现行结构包含 v1.37，不能仅执行 v1.25／v1.26 后就部署当前应用。迁移与回滚历史见 [清理发布记录](docs/cleanup-release.md)，当前结构见 [数据库说明](docs/database-structure.md)。本地审查不代表生产已升级。
 
 ## 数据入口
 
@@ -45,11 +44,7 @@ GET /api/backups 导出 format_version=1 的网站管理数据；POST /api/backu
 
 旧数组备份和旧字段不再被运行接口接受；升级前完成一次转换与核验。历史 SQL、测试夹具、ADR 和 docs/archive 保留历史证据。
 
-“网站管理”记录四类工作次数、最近时间和 GSC 账号归属，每次登记可查看历史和撤销；原按日操作记录保留。JSON 与 Excel 包含工作记录及账号关联。规格、迁移和验收边界见 [网站管理](docs/specs/website-management.md)。
-
-网站管理使用增量迁移 v1.27.0。上线前核对 `new_site_override`；仅缺失时补执行 v1.16.0。完整备份及副本演练要求见上述规格。
-
-批量网站设置与批次历史修正使用 v1.28.0 增量迁移；已有 v1.27 库先备份并演练，再运行 `db:migrate:v1.28.0`，随后发布配套应用。批量操作范围与验证记录见 [批量网站设置](docs/specs/website-bulk-settings.md)。
+批量网站设置与批次历史的行为见 [批量网站设置](docs/specs/website-bulk-settings.md)。网站管理、阶段、维护入口和采集历史使用不同增量版本，按数据库实际结构核对迁移；不要把历史发布记录当作当前环境升级命令。
 
 ## 提示词库
 

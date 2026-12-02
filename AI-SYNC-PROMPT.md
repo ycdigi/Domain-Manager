@@ -129,8 +129,8 @@ Content-Type: application/json
 - `500`/`503`：不要猜测写入成功，报告同步失败。
 
 
-## 通用内容数量（v1.24）
+## 现行通用内容数量
 
-所有技术栈使用 `page_count`、`calculator_count`、`article_count` 及 `content_stats_updated_date`。未知不覆盖，确定为零写入 0；统计指公开内容页面，不是已收录页面。旧 `calculator_count` / `article_count` 仍可读写，与新字段冲突时请求失败。`computer_name` 属于网站。经营场景只作历史兼容，不需补充，不用于决定数量字段。
+所有技术栈使用 `page_count`、`calculator_count`、`article_count` 及 `content_stats_updated_date`。未知不覆盖，确定为零写入 0；统计指公开内容页面，不是已收录页面。`computer_name` 属于网站。旧数量别名和经营场景已退出运行模型，不提交或推导这些字段。
 
 网站电脑只使用 `computer_name`；内容三项分别记录，不相加推算页面总量。接口不接受旧字段别名。

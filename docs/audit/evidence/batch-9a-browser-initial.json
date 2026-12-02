@@ -1,0 +1,21 @@
+{
+  "workspace": "/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-9a-jema_igj",
+  "checks": [
+    {
+      "check": "extension-ui.py",
+      "exit_code": 0,
+      "seconds": 4.53
+    },
+    {
+      "check": "extension-workbench-ui.py",
+      "exit_code": 0,
+      "seconds": 10.23
+    },
+    {
+      "check": "extension-context-ui.py",
+      "exit_code": 1,
+      "seconds": 81.21,
+      "output": "PASS gsc-prepare-pages\nPASS gsc-prepare-daily-granularity\nPASS gsc-prepare-clipped-options\nPASS gsc-saved-gate\nPASS gsc-prepare-custom\nPASS gsc-prepare-cancel\nPASS gsc-cooldown\nPASS gsc-prepare\nPASS empty-actions\nPASS spa-ahrefs\nPASS spa-gsc\nPASS login-initialization\nPASS follow\nPASS gsc\nPASS income\nPASS maintenance\nPASS ahrefs\nPASS draft-failure\nPASS prompts\nPASS counts\nPASS stale\nPASS windows\nPASS pending\nPASS created\nPASS favorite-last\nPASS save-target\nPASS legacy\nPASS tool-draft-failure\nPASS legacy-gsc\nPASS workbench-shortcut-failure\nPASS navigation-explicit-capture\nPASS tool-menu-fallback\nPASS url-bindings\nPASS url-binding-draft-failure\nPASS url-binding-permission-refresh\nPASS automatic-report-previews\nPASS automatic-daily-page-size\nPASS ahrefs-pending-domain-confirmation\nPASS stage-editor\nPASS ahrefs-filtered\nPASS site-search\nFAIL compact-header-forms: Page.wait_for_function: EvalError: Refused to evaluate a string as JavaScript because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self'\".\n\n    at eval (<anonymous>)\n    at predicate (eval at evaluate (:291:30), <anonymous>:4:56)\n    at next (eval at evaluate (:291:30), <anonymous>:29:29)\nPASS header-surface-contrast\nPASS site-search-receipt-gate\nPASS gsc-resource-retry\nPASS gsc-large-metrics\nPASS gsc-compact-autocomplete\nPASS gsc-pending-resources\nTraceback (most recent call last):\n  File \"/private/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-9a-jema_igj/tests/extension-context-ui.py\", line 654, in <module>\n    try:cases[name](p);print('PASS '+name,flush=True)\n  File \"/private/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-9a-jema_igj/tests/extension-context-ui.py\", line 538, in compact_header_forms\n    panel.wait_for_function('document.documentElement.scrollWidth<=innerWidth')\n  File \"/Users/yc/Library/Python/3.9/lib/python/site-packages/playwright/sync_api/_generated.py\", line 11559, in wait_for_function\n    self._sync(\n  File \"/Users/yc/Library/Python/3.9/lib/python/site-packages/playwright/_impl/_sync_base.py\", line 115, in _sync\n    return task.result()\n  File \"/Users/yc/Library/Python/3.9/lib/python/site-packages/playwright/_impl/_page.py\", line 1113, in wait_for_function\n    return await self._main_frame.wait_for_function(**locals_to_params(locals()))\n  File \"/Users/yc/Library/Python/3.9/lib/python/site-packages/playwright/_impl/_frame.py\", line 860, in wait_for_function\n    await self._channel.send(\"waitForFunction\", self._timeout, params)\n  File \"/Users/yc/Library/Python/3.9/lib/python/site-packages/playwright/_impl/_connection.py\", line 69, in send\n    return await self._connection.wrap_api_call(\n  File \"/Users/yc/Library/Python/3.9/lib/python/site-packages/playwright/_impl/_connection.py\", line 558, in wrap_api_call\n    raise rewrite_error(error, f\"{parsed_st['apiName']}: {error}\") from None\nplaywright._impl._errors.Error: Page.wait_for_function: EvalError: Refused to evaluate a string as JavaScript because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self'\".\n\n    at eval (<anonymous>)\n    at predicate (eval at evaluate (:291:30), <anonymous>:4:56)\n    at next (eval at evaluate (:291:30), <anonymous>:29:29)\nTraceback (most recent call last):\n  File \"/private/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-9a-jema_igj/tests/extension-context-ui.py\", line 657, in <module>\n    assert not failed,failed\nAssertionError: ['compact-header-forms']\n"
+    }
+  ]
+}

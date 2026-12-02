@@ -1,0 +1,7 @@
+{
+  "workspace": "/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-6a-prrw93yg",
+  "check": "extension-workbench-ui.py",
+  "exit_code": 0,
+  "seconds": 12.3,
+  "output": "Workbench UI passed: cached context, isolated site/task drafts, stale baselines, failures, renewal, raw prompt copy/favorite, resources, income preservation, page discovery, real WordPress injection, preview isolation, 320px layout\n"
+}

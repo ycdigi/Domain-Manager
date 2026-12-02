@@ -1,7 +1,8 @@
+import type { BridgeRequest } from './protocol'
 declare const chrome:any
 let windowId:number|undefined
 export const bindSidebarWindow=async()=>{windowId=(await chrome.windows.getCurrent()).id;return windowId}
-export const rpc=async(message:unknown)=>{
+export const rpc=async(message:BridgeRequest)=>{
  const kind=String((message as {type?:string})?.type||''),capture=kind.startsWith('CAPTURE_')||kind==='PREPARE_GSC'
  const context=windowId===undefined?{}:{windowId}
  // Snapshot the page at the click, rather than waiting for a tab event to update the UI.

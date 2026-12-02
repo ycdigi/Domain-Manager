@@ -1,0 +1,16 @@
+{
+  "baseline_commit": "8ede47f1fc85d5d4c210b771c700f87f0bcafe45",
+  "date": "2026-12-03",
+  "tracked_files": 472,
+  "classifications": {
+    "在用": 443,
+    "冲突": 7,
+    "过时": 17,
+    "重复": 4,
+    "不确定": 1
+  },
+  "node_test_files": 41,
+  "python_files": 30,
+  "migration_files": 38,
+  "schema_sha256": "0f650338fc05e24b43b591da8d89e1602c587317554ced6aae46ef7654417311"
+}

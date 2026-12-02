@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  try:expect(panel.get_by_role('navigation',name='收集入口')).to_be_visible()
  except Exception:
   print('Login screen:',panel.locator('body').inner_text());print('Worker requests:',len(list_reads),len(requests));raise
- expect(panel.get_by_label('目标网站')).to_contain_text('example.test');navigate(panel,'GSC 采集')
+ expect(panel.get_by_label('目标网站')).to_contain_text('example.test');navigate(panel,'GSC')
  # Read the production collector against Chinese and English semantic fixtures.
  gsc=context.new_page();gsc.goto(gsc_url);gsc.add_script_tag(content=reader);captured=gsc.evaluate('Reader.readGscPage()');assert len(captured['pages'])==10 and captured['gsc']['summary']['clicks']==20000 and captured['gsc']['period_start']=='2026-08-29'
  gsc.set_content(fixture(True));gsc.add_script_tag(content=reader);assert gsc.evaluate('Reader.readGscPage().gsc.summary.position')==12.4
@@ -93,16 +93,18 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  expect(panel.get_by_role('alert')).to_contain_text('不同');expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_visible();expect(panel.locator('.gsc-preview-heading')).to_contain_text('11-28');expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled()
  gsc.set_content(daily_fixture());gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
  panel.set_viewport_size({'width':320,'height':900})
+ # ResizeObserver switches the existing toolbar to icons before checking the final layout.
+ expect(panel.get_by_role('toolbar',name='快捷工具')).to_have_class(re.compile('icons-only'))
  expect(panel.get_by_role('region',name='GSC 整站每日数据预览',exact=True)).to_have_count(0)
  assert panel.locator('.gsc-summary > div').count()==4
  assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
  panel.set_viewport_size({'width':430,'height':1000})
  expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
- panel.get_by_role('button',name='保存 GSC 记录',exact=True).click();expect(panel.get_by_role('status')).to_contain_text('GSC 已保存');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();assert len(snapshots)==1 and len(snapshots[0]['gsc']['daily'])==92
+ panel.get_by_role('button',name='保存 GSC 记录',exact=True).click();expect(panel.get_by_role('region',name='GSC 采集',exact=True).locator('.inline-notice[role="status"]')).to_contain_text('GSC 已保存');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();assert len(snapshots)==1 and len(snapshots[0]['gsc']['daily'])==92
  request_count=len(requests)
  rejection=panel.evaluate("async()=>chrome.runtime.sendMessage({type:'API',path:'/api/websites/1/top-pages',method:'POST',body:{gsc:{}}})")
  assert not rejection['ok'] and '20 天' in rejection['error'];assert len(requests)==request_count
- navigate(panel,'快捷录入');panel.get_by_label('页面总量',exact=True).fill('0');panel.get_by_label('统计日期',exact=True).fill('2026-12-01');panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');assert requests[-1][1]==dict(page_count=0,content_stats_updated_date='2026-12-01');assert len(list_reads)==1
+ navigate(panel,'录入');panel.get_by_label('页面总量',exact=True).fill('0');panel.get_by_label('统计日期',exact=True).fill('2026-12-01');panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');assert requests[-1][1]==dict(page_count=0,content_stats_updated_date='2026-12-01');assert len(list_reads)==1
  # All quick entry forms use the existing endpoint shapes.
  panel.get_by_label('录入内容').select_option('work');panel.get_by_label('工作类型').select_option('文章开发');panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');assert requests[-1][0]=='websites/1/work-records' and requests[-1][1]['kind']=='文章开发'
  panel.get_by_label('录入内容').select_option('task');panel.get_by_label('任务标题',exact=True).fill('检查页面');panel.get_by_label('任务描述',exact=True).fill('优化标题');panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');assert requests[-1][0]=='websites/1/tasks' and requests[-1][1]['description']=='优化标题'

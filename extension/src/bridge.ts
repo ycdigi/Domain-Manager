@@ -9,6 +9,7 @@ import { readContentCounts } from './content-reader'
 import { readGscPage } from './gsc-reader'
 import { readGscResources } from './gsc-resources'
 import { prepareGscPage } from './gsc-prepare'
+import { readBridgeRequest, type BridgeRequest } from './protocol'
 
 const pageAccessMessage='当前网页尚未授权读取。请在该网页点击 Chrome 工具栏中的「网站管理助手」图标后重试，或直接粘贴内容。'
 
@@ -20,8 +21,8 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
  const change=async(edit:(data:any)=>Promise<void>)=>{
   const pending=storageQueue.then(async()=>edit(await state()));storageQueue=pending.catch(()=>{});return pending
  }
- const activeTab=(message:any)=>browser.tabs.query(Number.isSafeInteger(message.windowId)&&message.windowId>=0?{active:true,windowId:message.windowId}:{active:true,currentWindow:true})
- const verifyPage=async(message:any,tab:any)=>{const [current]=await activeTab(message);if(current?.id!==tab.id||current.url!==tab.url)throw new Error('当前页面已变化，请重新读取')}
+ const activeTab=(message:BridgeRequest)=>browser.tabs.query(message.windowId!==undefined?{active:true,windowId:message.windowId}:{active:true,currentWindow:true})
+ const verifyPage=async(message:BridgeRequest,tab:any)=>{const [current]=await activeTab(message);if(current?.id!==tab.id||current.url!==tab.url)throw new Error('当前页面已变化，请重新读取')}
  let generation=0
  const inFlight=new Map<string,Promise<any>>()
  const cached=async(key:string,ttl:number,force:boolean,load:()=>Promise<any>)=>{
@@ -81,7 +82,8 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   })}
   return result.data
  }
- return async(message:any):Promise<any>=>{
+ return async(input:unknown):Promise<any>=>{
+  const message=readBridgeRequest(input)
   if(message.type==='STATE'){await storageQueue;const data=await state();return {origin:data.connection?.origin||defaultOrigin,owner:data.draftOwner??null,authenticated:Boolean(data.connection?.token),pendingCapture:data.pendingCapture||null,draft:data.draft||null}}
   if(message.type==='LOGIN'){
    const origin=serviceOrigin(message.origin)
@@ -101,7 +103,6 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    const local=await state(),connection=local.connection
    if(!connection?.token)throw new Error('请先登录')
    const items=message.items
-   if(!Array.isArray(items)||!items.length||items.length>100)throw new Error('每次处理 1–100 个域名')
    const seen=new Set<number>()
    for(const item of items){const error=validateAhrefsItem(item);if(error||seen.has(item.domain_id))throw new Error(error||'域名重复');seen.add(item.domain_id)}
    const receipts={...local.ahrefsReceipts}
@@ -149,7 +150,6 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    await browser.tabs.update(tab.id,{url:next.href});return null
   }
   if(message.type==='PREPARE_GSC'){
-   if(!['pages','daily'].includes(message.mode))throw new Error('GSC 读取模式无效')
    const [tab]=await activeTab(message)
    if(!tab?.id||message.expectedPage?.tabId!==tab.id||message.expectedPage?.url!==tab.url)throw new Error('当前页面已变化，请重新读取')
    const cancel=(info:any)=>{if(info.windowId===(tab.windowId??message.windowId)&&info.tabId!==tab.id)void browser.scripting.executeScript({target:{tabId:tab.id},func:()=>{(globalThis as typeof globalThis&{__dmGscPreparation?:AbortController}).__dmGscPreparation?.abort()}}).catch(()=>{/* The original document may already have closed. */})}
@@ -176,7 +176,6 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    return {watching:true,...permission}
   }
   if(message.type==='GSC_STATUS'){
-   if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error('请选择网站')
    const local=await state(),{cooldowns={}}=local,saved=storedGscReceipt(local,message.id)
    const cooldown=Date.parse(cooldowns[message.id]||'')
    if(!message.force&&Date.now()<cooldown&&(!saved||Date.parse(saved)<cooldown-gscIntervalMs-1))return {...(message.localOnly?{known:true}:{}),gsc_saved_at:new Date(cooldown-gscIntervalMs-1).toISOString()}
@@ -186,25 +185,21 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   }
   if(message.type==='CACHE_DEADLINE'){
    const local=await state();if(!local.connection?.token)throw new Error('请先登录')
-   if(!Array.isArray(message.keys)||message.keys.length>8||message.keys.some((key:any)=>typeof key!=='string'||! /^(sites|context:\d+|catalog:(domains|accounts|adsense|resources)|prompts:.*|prompt:\d+)$/.test(key)))throw new Error('缓存标识无效')
    return Math.min(300000,...message.keys.map((key:string)=>{const item=key==='sites'?local.sites:local.cache?.[key];return item?.origin===local.connection.origin?Math.max(0,item.saved_at+300000-Date.now()):300000}))
   }
   if(message.type==='CONTEXT'){
-   if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error('请选择网站')
    return cached(`context:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/websites/${message.id}/extension-context`))
   }
   if(message.type==='CATALOG'){
-   if(!['domains','accounts','adsense','resources'].includes(message.kind))throw new Error('资料类型无效')
    if(message.localOnly){const local=await state();if(!local.connection?.token)throw new Error('请先登录');const entry=local.cache?.[`catalog:${message.kind}`];return entry?.origin===local.connection.origin?entry.value:message.kind==='domains'?Object.entries(local.ahrefsReceipts||{}).map(([id,receipt]:[string,any])=>({id:Number(id),domain:receipt.domain})):[]}
    return cached(`catalog:${message.kind}`,5*60000,Boolean(message.force),()=>api(`/api/extension-catalog?kind=${message.kind}`))
   }
   if(message.type==='PROMPTS'){
-   const q=String(message.q||'');if(q.length>1000||!Number.isSafeInteger(message.page)||message.page<1)throw new Error('搜索参数无效')
+   const q=message.q||''
    const query=new URLSearchParams({q,page:String(message.page),page_size:'20'});if(message.favorite)query.set('favorite','1')
    return cached('prompts:'+query,5*60000,Boolean(message.force),()=>api('/api/prompts?'+query))
   }
   if(message.type==='PROMPT'){
-   if(!Number.isSafeInteger(message.id)||message.id<1)throw new Error('提示词编号无效')
    return cached(`prompt:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/prompts/${message.id}`))
   }
   if(message.type==='TOOL_DRAFT'){

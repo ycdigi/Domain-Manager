@@ -35,3 +35,6 @@ wrangler.toml
 /dist-extension/
 /dist-extension [0-9]*/
 /dist-extension.zip
+
+# Local TypeScript output and build metadata
+/.cache/

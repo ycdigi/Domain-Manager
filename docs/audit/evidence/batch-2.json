@@ -1,0 +1,122 @@
+{
+  "batch": "2",
+  "temporary_workspace": "/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-2-liezek05",
+  "checks": [
+    {
+      "check": "maintenance",
+      "args": [
+        "node",
+        "scripts/check-maintenance.mjs"
+      ],
+      "exit_code": 0,
+      "seconds": 0.06
+    },
+    {
+      "check": "lint",
+      "args": [
+        "npm",
+        "run",
+        "lint:cleanup"
+      ],
+      "exit_code": 0,
+      "seconds": 0.24
+    },
+    {
+      "check": "build",
+      "args": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "exit_code": 0,
+      "seconds": 10.93
+    },
+    {
+      "check": "extension-build",
+      "args": [
+        "npm",
+        "run",
+        "build:extension"
+      ],
+      "exit_code": 0,
+      "seconds": 5.76
+    },
+    {
+      "check": "functions-types",
+      "args": [
+        "node_modules/.bin/tsc",
+        "--noEmit",
+        "-p",
+        "functions/tsconfig.json"
+      ],
+      "exit_code": 0,
+      "seconds": 0.88
+    },
+    {
+      "check": "monitor-types",
+      "args": [
+        "npm",
+        "run",
+        "typecheck:monitor"
+      ],
+      "exit_code": 0,
+      "seconds": 0.47
+    },
+    {
+      "check": "node-tests",
+      "args": [
+        "node",
+        "--test",
+        "tests/*.test.mjs"
+      ],
+      "exit_code": 0,
+      "seconds": 37.56,
+      "summary": "calendar-month cutoff clamps month-end and respects explicit classification overrides\n  ---\n  duration_ms: 38.285334\n  type: 'test'\n  ...\n1..376\n# tests 376\n# suites 0\n# pass 376\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 37511.608542\n"
+    },
+    {
+      "check": "diff",
+      "args": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0,
+      "seconds": 0.04
+    }
+  ],
+  "repeat_build_checks": [
+    {
+      "check": "second-build",
+      "args": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "exit_code": 0,
+      "seconds": 8.16
+    },
+    {
+      "check": "second-extension-build",
+      "args": [
+        "npm",
+        "run",
+        "build:extension"
+      ],
+      "exit_code": 0,
+      "seconds": 3.63
+    },
+    {
+      "check": "vite-config",
+      "args": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import {resolveConfig} from 'vite'; console.log((await resolveConfig({},'build')).configFile)"
+      ],
+      "exit_code": 0,
+      "seconds": 0.12,
+      "loaded_config": "vite.config.ts"
+    }
+  ],
+  "retired_paths_recreated": []
+}
