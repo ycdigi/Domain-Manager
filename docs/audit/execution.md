@@ -16,7 +16,7 @@
 
 ## 批次 3：技术栈识别
 
-通过实际 enrichment CLI 的 mock-fetch 用例先复现旧实现对正文、错误页、挑战页、冲突签名的误判，再复用已有 detectStack。共享识别器已有的自定义技术栈按当前 platform=其他／platform_other 规则输出 SQL，避免违反数据库约束。测试在 SQLite 验证输入域名映射、未知不覆盖、已知技术栈及无关网站不改写。
+通过实际 enrichment CLI 的 mock-fetch 用例先复现旧实现对正文、错误页、挑战页、冲突签名的误判，再复用已有 detectStack。共享识别器已有的自定义技术栈按当前 platform=其他／platform_other 规则输出 SQL，保持与当前 API 的技术栈字段约定一致。测试在 SQLite 验证输入域名映射、未知不覆盖、已知技术栈及无关网站不改写。
 
 验证：通过。定向 CLI／SQLite 回归及 377 项全量 Node 测试通过，构建、lint、类型、引用和 diff 检查均通过，见 evidence/batch-3.json。初次红灯测试与修正前夹具失败保留在 batch-3-initial.json；没有降低断言。
 
