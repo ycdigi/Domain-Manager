@@ -9,7 +9,7 @@ const emptyManual = () => ({ raw: '', daily: '', property: '', period_start: '',
 const emptyGsc = () => ({ gsc: null, dailyDraft: null, manual: emptyManual() })
 const emptyIncome = () => ({ income_month: '', source: '', currency: 'USD', amount: '', raw: '', confirmed: false })
 
-// Operates only on an exported copy. Runtime readers stay until every actual profile is verified.
+// Operates only on an exported copy; current runtime code does not import this module.
 export function migrateDraftSnapshot(input: unknown) {
  if (!object(input)) throw new Error('invalid snapshot')
  const snapshot = structuredClone(input)
@@ -29,7 +29,9 @@ export function migrateDraftSnapshot(input: unknown) {
  if (object(draft) && oldVersion(draft)) {
   try {
    if (snapshot.sites?.origin !== snapshot.connection.origin) throw new Error('site-catalog-unconfirmed')
-   const sites = siteOptions(snapshot.sites.items), next = structuredClone(draft)
+   const catalog = snapshot.sites.items
+   if (!Array.isArray(catalog)) throw new Error('invalid-catalog')
+   const sites = siteOptions(catalog.map(site => ({ ...site, domains: Array.isArray(site.domains) ? [...site.domains].sort((a, b) => Number(b?.is_primary === 1) - Number(a?.is_primary === 1)).map(domain => typeof domain === 'string' ? domain : domain?.domain) : site.domains }))), next = structuredClone(draft)
    next.gscDrafts ||= {}
    for (const [part, property, value] of [
     ['gsc', draft.gsc?.gsc?.property, draft.gsc],
@@ -64,10 +66,20 @@ export function migrateDraftSnapshot(input: unknown) {
   const targets = new Map<string, [string, RecordValue][]>()
   const legacy: RecordValue = {}
   for (const [key, value] of originals) {
+   if (tool === 'renewal') {
+    if (!object(value) || !oldVersion(value) || value.domains !== undefined && !object(value.domains)) { legacy[key] = value; continue }
+    const forms = { ...value.domains }
+    if (Object.entries(forms).some(([id, form]) => !positive(id) || !object(form) || typeof form.raw !== 'string' || typeof form.expiry_date !== 'string')) { legacy[key] = value; continue }
+    if (positive(value.id) && typeof value.raw === 'string' && typeof value.expiry_date === 'string') {
+     // The active fields are newer than their per-domain slot, just as when switching in Renewal.vue.
+     forms[String(value.id)] = { raw: value.raw, expiry_date: value.expiry_date }
+    } else if (value.raw || value.expiry_date || !Object.keys(forms).length) { legacy[key] = value; continue }
+    for (const [id, form] of Object.entries(forms)) targets.set(id, [...(targets.get(id) || []), [key, form as RecordValue]])
+    continue
+   }
    const siteId = key.slice(tool.length + 1)
    const target = object(value) && oldVersion(value)
-    ? tool === 'renewal' ? positive(value.id) ? String(value.id) : ''
-    : value.scope === 'adsense' ? positive(value.account_id) ? 'adsense:' + value.account_id : ''
+    ? value.scope === 'adsense' ? positive(value.account_id) ? 'adsense:' + value.account_id : ''
     : (value.scope === undefined || value.scope === 'website') && positive(siteId) ? 'website:' + siteId : ''
     : ''
    if (!target) { legacy[key] = value; continue }
@@ -75,15 +87,18 @@ export function migrateDraftSnapshot(input: unknown) {
   }
   const values: RecordValue = {}
   for (const [target, sources] of targets) {
-   if (sources.length !== 1) { for (const [key, value] of sources) legacy[key] = value; continue }
+   if (sources.length !== 1) { for (const [key] of sources) legacy[key] = tools[key]; continue }
    const value = sources[0]![1]
    if (tool === 'renewal') {
     if (typeof value.raw !== 'string' || typeof value.expiry_date !== 'string') { legacy[sources[0]![0]] = value; continue }
     values[target] = { raw: value.raw, expiry_date: value.expiry_date }
    } else values[target] = { ...emptyIncome(), ...value, confirmed: false }
   }
+  const selectedRenewal = tool === 'renewal' && originals.length === 1 && !legacy[originals[0]![0]] ? originals[0]![1] as RecordValue : null
+  const activeRenewal = selectedRenewal && positive(selectedRenewal.id) && values[String(selectedRenewal.id)]
+   ? { id: String(selectedRenewal.id), ...values[String(selectedRenewal.id)] } : { id: '', raw: '', expiry_date: '' }
   tools[globalKey] = tool === 'renewal'
-   ? { version: 2, id: '', raw: '', expiry_date: '', domains: values, legacy }
+   ? { version: 2, ...activeRenewal, domains: values, legacy }
    : { version: 2, activeKey: 'website:none', draft: { scope: 'website', account_id: '', ...emptyIncome() }, forms: values, legacy }
   record(tool, true, 'new-global-originals-retained')
   if (Object.keys(legacy).length) record(tool, false, 'ambiguous-or-conflicting-originals-retained')

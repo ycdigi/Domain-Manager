@@ -76,6 +76,27 @@ test('existing current and future versions are not overwritten; bindings reuse c
   assert.ok(result.snapshot.toolDrafts['bindings:global'].rules.some(rule => rule.pattern === 'google.com/search'))
 })
 
+test('renewal migration preserves nested per-domain forms and the active edit takes precedence over its stale slot', async () => {
+  const toolDrafts = { 'renewal:1': { id: '10', raw: 'active edit', expiry_date: '2029-01-01', domains: {
+    10: { raw: 'previous edit', expiry_date: '2028-01-01' },
+    11: { raw: 'other domain', expiry_date: '2030-01-01' }
+  } } }
+  const result = await migrate({ ...snapshot(), toolDrafts })
+  assert.deepEqual(result.snapshot.toolDrafts['renewal:global'].domains, {
+    10: { raw: 'active edit', expiry_date: '2029-01-01' },
+    11: { raw: 'other domain', expiry_date: '2030-01-01' }
+  })
+  assert.equal(result.snapshot.toolDrafts['renewal:global'].id, '10')
+  assert.equal(result.snapshot.toolDrafts['renewal:global'].raw, 'active edit')
+  assert.deepEqual(result.snapshot.toolDrafts['renewal:1'], toolDrafts['renewal:1'])
+  assert.deepEqual((await migrate(result.snapshot)).snapshot, result.snapshot)
+  const conflicting = { ...toolDrafts, 'renewal:2': { id: '11', raw: 'conflicting edit', expiry_date: '2031-01-01' } }
+  const pending = await migrate({ ...snapshot(), toolDrafts: conflicting })
+  assert.deepEqual(pending.snapshot.toolDrafts['renewal:global'].legacy['renewal:1'], toolDrafts['renewal:1'])
+  assert.deepEqual(pending.snapshot.toolDrafts['renewal:global'].legacy['renewal:2'], conflicting['renewal:2'])
+  assert.equal(pending.snapshot.toolDrafts['renewal:global'].domains['11'], undefined)
+})
+
 test('CLI previews without writes, creates protected new copy and never prints credentials or drafts', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dm-draft-migrate-'))
   try {
@@ -94,4 +115,10 @@ test('CLI previews without writes, creates protected new copy and never prints c
     assert.notEqual(run(['--output', output]).status, 0)
     for (const message of [preview.stdout, preview.stderr, applied.stdout, applied.stderr]) assert.ok(!/PRIVATE|SECRET-DRAFT/.test(message))
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('offline conversion still reads old object-domain catalogs after runtime support exits',async()=>{
+ const input={...snapshot(),sites:{origin:'https://example.test',items:[{id:1,domains:[{domain:'one.test',is_primary:1}]}]},draft:{version:1,websiteId:'1',manual:{property:'sc-domain:one.test',raw:'keep offline'}}}
+ const before=structuredClone(input),result=await migrate(input)
+ assert.equal(result.snapshot.draft.version,2);assert.equal(result.snapshot.draft.gscDrafts['1'].manual.raw,'keep offline');assert.deepEqual(input,before)
 })

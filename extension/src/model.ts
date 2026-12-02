@@ -14,16 +14,15 @@ export const collectorStateForPage=(message:any,sender:any,page:{tabId:number;ur
  }catch{return null}
 }
 export interface SiteOption { id:number;domains:string[];stage?:WebsiteStage;gsc_saved_at?:string|null }
-// Older services cached full domain objects; expose only picker fields to the sidebar.
+// The website picker uses the current API contract: ordered string domains.
 export const siteOptions=(value:unknown):SiteOption[]=>{
  if(!Array.isArray(value))throw new Error('网站列表格式无效，请刷新网站资料')
  return value.map(site=>{
   if(!site||!Number.isSafeInteger(site.id)||site.id<1||!Array.isArray(site.domains))throw new Error('网站列表格式无效，请刷新网站资料')
-  const domains=site.domains.map((entry:any)=>{
-   const domain=typeof entry==='string'?entry:entry?.domain
+  const domains=site.domains.map((domain:unknown)=>{
    if(typeof domain!=='string'||!domain.trim())throw new Error('网站域名格式无效，请刷新网站资料')
-   return {domain,primary:typeof entry==='object'&&entry?.is_primary===1}
-  }).sort((a:any,b:any)=>Number(b.primary)-Number(a.primary)).map((entry:any)=>entry.domain)
+   return domain
+  })
   return {id:site.id,domains,...(websiteStages.includes(site.stage)?{stage:site.stage}:{}),...(site.gsc_saved_at===null||typeof site.gsc_saved_at==='string'?{gsc_saved_at:site.gsc_saved_at}:{})}
  })
 }

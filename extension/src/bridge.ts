@@ -204,7 +204,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   }
   if(message.type==='TOOL_DRAFT'){
    if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income|ahrefs|prompts|site-search):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')
-   if(message.value===undefined){await storageQueue;const latest=await state(),value=latest.toolDrafts?.[message.key]??null;return message.withOwner?{value,owner:latest.draftOwner??null,...(value===null&&['renewal:global','income:global'].includes(message.key)?{legacy:Object.fromEntries(Object.entries(latest.toolDrafts||{}).filter(([key])=>key.startsWith(message.key.split(':')[0]+':')&&key!==message.key))}:{})}:value}
+   if(message.value===undefined){await storageQueue;const latest=await state(),value=latest.toolDrafts?.[message.key]??null;return message.withOwner?{value,owner:latest.draftOwner??null}:value}
    await change(async({toolDrafts={},draftOwner})=>{
     if(Object.prototype.hasOwnProperty.call(message,'owner')&&message.owner!==(draftOwner??null))throw new Error('工作区已切换，请重新打开工具')
     if(message.value===null)delete toolDrafts[message.key];else toolDrafts[message.key]=message.value
@@ -218,7 +218,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    const {sites,connection}=await state();if(!connection?.token)throw new Error('请先登录')
    if(!message.force&&sites?.origin===connection.origin&&Date.now()-sites.saved_at<5*60000){
     const items=siteOptions(sites.items)
-    if(JSON.stringify(items)!==JSON.stringify(sites.items))await change(async latest=>{if(latest.connection?.token!==connection.token||latest.sites?.saved_at!==sites.saved_at)throw new Error('资料已变化，请重新读取');await store.set({sites:{...sites,items}})})
+
     return items
    }
    const version=generation,flightKey=connection.token+'|'+version+'|sites'

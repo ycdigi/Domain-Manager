@@ -215,8 +215,12 @@ def save_target(p):
 def legacy(p):
  with fixture(p) as (context,worker,panel,page):
   worker.evaluate("chrome.storage.local.set({toolDrafts:{'income:1':{scope:'website',account_id:'',income_month:'2026-11',source:'Affiliate',currency:'USD',amount:'17',raw:'Old A',confirmed:true},'income:2':{scope:'adsense',account_id:'3',income_month:'2026-11',source:'Affiliate',currency:'USD',amount:'27',raw:'Old Adsense',confirmed:true},'renewal:1':{id:'7',raw:'Domain A draft',expiry_date:'2028-01-01',domains:{}},'renewal:2':{id:'8',raw:'Domain B draft',expiry_date:'2029-01-01',domains:{}}}})")
-  nav(panel,'收入');expect(panel.get_by_label('收入主体',exact=True)).to_have_value('adsense');expect(panel.get_by_label('美元金额',exact=True)).to_have_value('27');panel.get_by_label('收入主体',exact=True).select_option('website');expect(panel.get_by_label('收入金额',exact=True)).to_have_value('17');expect(panel.get_by_label('已确认收入主体、月份和金额口径')).not_to_be_checked()
-  nav(panel,'续费');expect(panel.get_by_text('旧续费草稿待核对',exact=True)).to_be_visible();panel.get_by_text('旧续费草稿待核对',exact=True).click();panel.get_by_role('button',name='example.test · 载入草稿',exact=True).click();expect(panel.get_by_label('续费页面内容',exact=True)).to_have_value('Domain A draft');nav(panel,'MD');nav(panel,'续费');expect(panel.get_by_label('续费页面内容',exact=True)).to_have_value('Domain A draft');assert not writes
+  before=worker.evaluate("async()=>{const {toolDrafts}=await chrome.storage.local.get('toolDrafts');return toolDrafts}")
+  nav(panel,'收入');expect(panel.get_by_label('收入主体',exact=True)).to_have_value('website');expect(panel.get_by_label('收入金额',exact=True)).to_have_value('')
+  nav(panel,'续费');expect(panel.get_by_text('旧续费草稿待核对',exact=True)).to_have_count(0);expect(panel.get_by_label('续费页面内容',exact=True)).to_have_value('')
+  after=worker.evaluate("async()=>{const {toolDrafts}=await chrome.storage.local.get('toolDrafts');return toolDrafts}")
+  for key,value in before.items():assert after[key]==value
+  assert not writes
 
 def tool_draft_failure(p):
  with fixture(p) as (context,worker,panel,page):
@@ -229,9 +233,20 @@ def legacy_gsc(p):
  with fixture(p) as (context,worker,panel,page):
   visit(page);expect(panel.get_by_role('button',name='智能识别 GSC')).to_have_attribute('aria-disabled','false');collect(panel);expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible()
   visit(page,'second.test');expect(picker(panel)).to_have_value('2')
+  panel_url=panel.url;panel.goto('about:blank')
   worker.evaluate("async()=>{const {draft}=await chrome.storage.local.get('draft');draft.gsc=draft.gscDrafts['1'].gsc;draft.dailyDraft=null;delete draft.version;delete draft.gscDrafts;await chrome.storage.local.set({draft})}")
-  panel.reload();expect(picker(panel)).to_have_value('2');expect(panel.locator('.gsc-url a[href^="https://second.test/"]')).to_have_count(2);picker(panel).select_option('1');expect(panel.locator('.gsc-url a[href^="https://example.test/"]')).to_have_count(2);assert not writes
-  worker.evaluate("async()=>{const {draft}=await chrome.storage.local.get('draft');draft.manual.property='https://second.test/';draft.manual.raw='https://second.test/ 20 2';delete draft.version;delete draft.gscDrafts;await chrome.storage.local.set({draft})}");panel.reload();expect(panel.get_by_role('region',name='GSC 网页预览')).to_be_visible();picker(panel).select_option('2');panel.get_by_text('粘贴补齐',exact=True).click();expect(panel.get_by_label('网页榜单（URL、展示、点击）',exact=True)).to_have_value('https://second.test/ 20 2')
+  before=worker.evaluate("async()=>{const {draft}=await chrome.storage.local.get('draft');return draft}")
+  panel.goto(panel_url);expect(panel.get_by_role('alert')).to_contain_text('本机草稿格式不受支持')
+  assert worker.evaluate("async()=>{const {draft}=await chrome.storage.local.get('draft');return draft}")==before
+  # Convert a protected copy explicitly, then restore it through the current component.
+  import subprocess
+  panel.goto('about:blank')
+  snapshot=worker.evaluate("async()=>{const {draft,draftOwner,sites,connection}=await chrome.storage.local.get(['draft','draftOwner','sites','connection']);return {draft,draftOwner,sites,connection:{origin:connection.origin}}}")
+  with tempfile.TemporaryDirectory(prefix='domain-gsc-copy-') as tmp:
+   source=pathlib.Path(tmp)/'input.json';target=pathlib.Path(tmp)/'output.json';source.write_text(json.dumps(snapshot));source.chmod(0o600)
+   subprocess.run(['node',str(ROOT/'scripts/migrate-extension-drafts.mjs'),'--input',str(source),'--output',str(target)],check=True,capture_output=True,text=True)
+   migrated=json.loads(target.read_text());worker.evaluate("draft=>chrome.storage.local.set({draft})",migrated['draft'])
+  panel.goto(panel_url);expect(picker(panel)).to_have_value('2');picker(panel).select_option('1');expect(panel.locator('.gsc-url a[href^="https://example.test/"]')).to_have_count(2);assert not writes
 
 def workbench_shortcut_failure(p):
  with fixture(p) as (context,worker,panel,page):
@@ -648,6 +663,15 @@ def gsc_large_metrics(p):
 cases['gsc-large-metrics']=gsc_large_metrics
 cases['gsc-compact-autocomplete']=gsc_compact_autocomplete
 cases['gsc-pending-resources']=gsc_pending_resources
+def unsupported_site_cache(p):
+ with fixture(p) as (context,worker,panel,page):
+  worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');sites.items[0].domains=[{domain:'example.test',is_primary:1}];await chrome.storage.local.set({sites})}")
+  expect(panel.get_by_role('alert')).to_contain_text('网站域名格式无效')
+  expect(picker(panel).locator('option[value="1"]')).to_have_text('example.test')
+  assert worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');return typeof sites.items[0].domains[0]}")=='object'
+  assert not writes
+
+cases['unsupported-site-cache']=unsupported_site_cache
 failed=[]
 with sync_playwright() as p:
  for name in sys.argv[1:] or cases:

@@ -34,6 +34,7 @@ import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { rpc } from './rpc'
+import {requireDraftVersion} from './draft-format'
 import { cloneRegexRules, createRegexRule, defaultRegexRules, hydrateRegexRules, moveRegexRule, normalizeHeadings, type ProcessedMarkdown, type RegexRule } from './markdown/core'
 import { MarkdownProcessor } from './markdown/processor'
 import './markdown/tool.css'
@@ -79,7 +80,7 @@ watch([source,rules],()=>{if(ready.value)scheduleProcess()},{deep:true,flush:'sy
 async function restore(){
  error.value=''
  try{const stored=await rpc({type:'TOOL_DRAFT',key:'markdown:global',withOwner:true});if(!alive)return;owner=stored.owner;const value=stored.value
-  if(value?.version===1){source.value=typeof value.source==='string'?value.source:'';rules.value=hydrateRegexRules(value.rules);autoCopyHtml.value=value.autoCopyHtml===true;view.value=views.some(item=>item.key===value.view)?value.view:'edit'}
+  if(value!=null){requireDraftVersion(value,1);source.value=typeof value.source==='string'?value.source:'';rules.value=hydrateRegexRules(value.rules);autoCopyHtml.value=value.autoCopyHtml===true;view.value=views.some(item=>item.key===value.view)?value.view:'edit'}
   ready.value=true;draftStatus.value='已存本机';scheduleProcess()
  }catch(cause){error.value='无法读取本机草稿：'+(cause as Error).message;draftStatus.value='读取失败'}
 }

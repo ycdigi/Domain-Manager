@@ -1,5 +1,5 @@
 <template>
- <section aria-label="域名续费资料"><ErrorNotice v-model="error" /><details v-if="Object.keys(legacy).length"><summary>旧续费草稿待核对</summary><button v-for="(item,key) in legacy" :key="key" type="button" @click="restoreLegacy(String(key))"><ActionIcon name="download" />{{ domains.find(domain=>String(domain.id)===String(item.id))?.domain || '未匹配域名' }} · 载入草稿</button></details>
+ <section aria-label="域名续费资料"><ErrorNotice v-model="error" />
  <form aria-label="域名续费更新" @submit.prevent="save"><fieldset :disabled="busy"><div class="field-heading"><label for="renew-domain">已有域名</label><IconButton icon="refresh" label="刷新域名资料" @click="load(true)" :disabled="busy" /></div><select id="renew-domain" name="domain_id" v-model="draft.id" @change="restore"><option value="">请选择域名</option><option v-for="domain in domains" :key="domain.id" :value="String(domain.id)">{{ domain.domain }}</option></select>
  <div class="field-heading"><label for="renew-raw">续费页面内容</label><IconButton icon="read" label="读取当前页面" @click="capture" :disabled="busy" /></div><textarea id="renew-raw" name="raw" v-model="draft.raw" rows="3" @input="candidates=[]" /><div class="button-row"><button type="button" @click="recognize" :disabled="!draft.raw.trim()"><ActionIcon name="search" />识别到期日</button></div>
  <p v-if="candidates.length>1" class="hint">识别结果：<button type="button" v-for="candidate in candidates" :key="candidate.domain+candidate.expiry_date" @click="choose(candidate)">{{ candidate.domain }} · {{ candidate.expiry_date }}</button></p>
@@ -19,14 +19,10 @@ import type { ExtensionDomain } from '../../shared/extension-data'
 const emit=defineEmits<{busy:[value:boolean]}>()
 const domains=ref<ExtensionDomain[]>([]),busy=ref(false),error=ref(''),notice=ref(''),candidates=ref<ReturnType<typeof recognizeRenewals>>([])
 const draft=reactive({id:'',raw:'',expiry_date:'',domains:{} as Record<string,{raw:string;expiry_date:string}>}),selected=computed(()=>domains.value.find(d=>String(d.id)===draft.id));let activeDomainId=''
-const legacy=ref<Record<string,any>>({})
-const {loadDraft,flushDraft}=useToolDraft('renewal:global',()=>({version:2,...draft,legacy:legacy.value}),saved=>{
- if(saved.version===2){Object.assign(draft,saved);legacy.value=saved.legacy||{};return}
- legacy.value=saved.legacy||{}
- if(Object.keys(legacy.value).length===1){Object.assign(draft,Object.values(legacy.value)[0]);legacy.value={}}
+const {loadDraft,flushDraft}=useToolDraft('renewal:global',()=>({version:2,...draft}),saved=>{
+ Object.assign(draft,{id:saved.id,raw:saved.raw,expiry_date:saved.expiry_date,domains:saved.domains})
 },error)
 defineExpose({flushDraft})
-const restoreLegacy=(key:string)=>{if((draft.raw||draft.expiry_date)&&!confirm('载入旧草稿会替换当前续费草稿，是否继续？'))return;Object.assign(draft,legacy.value[key]);delete legacy.value[key];activeDomainId=draft.id;candidates.value=[]}
 
 const run=async(fn:()=>Promise<void>|void)=>{if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=(e as Error).message}finally{busy.value=false;emit('busy',false)}}
 const load=(force=false)=>run(async()=>{domains.value=await rpc({type:'CATALOG',kind:'domains',force})})

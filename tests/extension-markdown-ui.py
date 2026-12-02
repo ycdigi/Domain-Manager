@@ -118,6 +118,14 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  sheet=Image.new('RGB',(430*4,900));[sheet.paste(im,(i*430,0)) for i,im in enumerate(captures)];sheet.save('/tmp/domain-markdown-surfaces.png')
  assert requests==before,(before,requests)
  assert not errors,errors
+ # Unsupported Markdown versions stay intact and are never initialized over.
+ saved_tools=worker.evaluate("async()=>{const {toolDrafts}=await chrome.storage.local.get('toolDrafts');return toolDrafts}")
+ panel.goto('about:blank')
+ future={'version':99,'source':'future draft keep','rules':[],'view':'edit'}
+ worker.evaluate("value=>chrome.storage.local.set({toolDrafts:{'markdown:global':value}})",future)
+ panel.goto(base+'/sidepanel.html');navigate(panel,'MD');expect(panel.get_by_role('alert')).to_contain_text('本机草稿格式不受支持')
+ assert worker.evaluate("async()=>{const {toolDrafts}=await chrome.storage.local.get('toolDrafts');return toolDrafts['markdown:global']}")==future
+ panel.goto('about:blank');worker.evaluate("toolDrafts=>chrome.storage.local.set({toolDrafts})",saved_tools);panel.goto(base+'/sidepanel.html');navigate(panel,'MD')
  # Explicit logout clears the local tool draft; subsequent same-user login starts empty.
  panel.get_by_role('button',name='更多操作',exact=True).click();panel.once('dialog',lambda dialog:dialog.accept());panel.get_by_role('menuitem',name='退出',exact=True).click();expect(panel.get_by_label('密码',exact=True)).to_be_visible();stored=worker.evaluate("chrome.storage.local.get('toolDrafts')");assert not stored.get('toolDrafts')
  panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();navigate(panel,'MD');expect(source).to_have_value('')

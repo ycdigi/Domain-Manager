@@ -41,7 +41,7 @@ watch(()=>draft.kind,(kind,previous)=>{
 },{flush:'sync'})
 watch(draft,()=>{preview.value=null},{deep:true,flush:'sync'})
 const {loadDraft,flushDraft}=useToolDraft(`maintenance:${props.websiteId}`,()=>({version:2,active:{...draft},kinds:kindDrafts}),saved=>{
- changingKind=true;Object.assign(draft,saved.version===2?saved.active:saved);Object.assign(kindDrafts,saved.kinds||{});changingKind=false
+ changingKind=true;Object.assign(draft,saved.active);Object.assign(kindDrafts,saved.kinds||{});changingKind=false
 },error)
 defineExpose({flushDraft})
 

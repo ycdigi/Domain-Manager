@@ -62,10 +62,14 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  expect(panel.get_by_role('menuitem',name='退出',exact=True)).to_have_count(0)
  # Check every plugin surface at sidebar widths, with domain-only options and compact navigation.
  expect(panel.get_by_label('目标网站').locator('option[value="1"]')).to_have_text('example.test')
- # An old service may have filled the 24-hour cache with full domain objects.
- worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');sites.items=sites.items.map(site=>({...site,name:'Legacy private title',domains:site.domains.map(domain=>({domain,is_primary:1})),current_income:[{amount:123}]}));await chrome.storage.local.set({sites})}")
+ # An unsupported cache is rejected without implicit conversion; explicit refresh uses the current API.
+ original_sites=worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');return sites}")
+ worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');sites.items=sites.items.map(site=>({...site,domains:site.domains.map(domain=>({domain,is_primary:1}))}));await chrome.storage.local.set({sites})}")
+ unsupported_sites=worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');return sites}")
+ panel.reload();expect(panel.get_by_role('alert')).to_contain_text('网站域名格式无效')
+ assert worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');return sites}")==unsupported_sites
+ worker.evaluate("sites=>chrome.storage.local.set({sites})",original_sites)
  panel.reload();expect(panel.get_by_label('目标网站').locator('option[value="1"]')).to_have_text('example.test');panel.get_by_label('目标网站').select_option('1')
- assert worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');return sites.items.every(site=>typeof site.domains[0]==='string'&&!('name' in site)&&!('current_income' in site))}")
  assert panel.get_by_role('navigation',name='收集入口').bounding_box()['height']<=44
  assert not gsc_status_reads
  # Rules stay beside the site label; help must not move the capture controls or query the API.
@@ -204,7 +208,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  # Consume an offline-migrated copy through the real current components, without business writes.
  navigate(panel,'网站');panel.close()
  exported=worker.evaluate('chrome.storage.local.get(null)')
- exported['toolDrafts']={'income:1':dict(income_month='2026-11',source='Affiliate',currency='USD',amount='23',raw='migrated income'),'renewal:1':dict(id='1',raw='migrated renewal',expiry_date='2029-01-02'),'maintenance:1':dict(kind='github',url='https://github.com/acme/migrated')}
+ exported['toolDrafts']={'income:1':dict(income_month='2026-11',source='Affiliate',currency='USD',amount='23',raw='migrated income'),'renewal:1':dict(id='1',raw='migrated renewal',expiry_date='2029-01-02',domains={'2':dict(raw='other migrated renewal',expiry_date='2030-02-03')}),'maintenance:1':dict(kind='github',url='https://github.com/acme/migrated')}
  migration_input=pathlib.Path(tmp)/'migration-input.json';migration_output=pathlib.Path(tmp)/'migration-output.json';migration_input.write_text(json.dumps(exported));migration_input.chmod(0o600)
  subprocess.run(['node',str(ROOT/'scripts/migrate-extension-drafts.mjs'),'--input',str(migration_input),'--output',str(migration_output)],check=True,capture_output=True,text=True)
  worker.evaluate('snapshot=>chrome.storage.local.set(snapshot)',json.loads(migration_output.read_text()))
@@ -212,6 +216,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  before_migration_reads=len(requests)
  navigate(panel,'收入');income=panel.get_by_role('region',name='登记月收入',exact=True);expect(income.get_by_label('收入金额',exact=True)).to_have_value('23');expect(income.get_by_label('统计月份',exact=True)).to_have_value('2026-11')
  navigate(panel,'续费');renewal=panel.get_by_role('region',name='域名续费资料',exact=True);renewal.get_by_label('已有域名',exact=True).select_option('1');expect(renewal.get_by_label('续费页面内容',exact=True)).to_have_value('migrated renewal');expect(renewal.get_by_label('新的到期日',exact=True)).to_have_value('2029-01-02')
+ renewal.get_by_label('已有域名',exact=True).select_option('2');expect(renewal.get_by_label('续费页面内容',exact=True)).to_have_value('other migrated renewal');expect(renewal.get_by_label('新的到期日',exact=True)).to_have_value('2030-02-03')
  navigate(panel,'维护');expect(panel.get_by_label('新的维护地址',exact=True)).to_have_value('https://github.com/acme/migrated')
  assert len(requests)==before_migration_reads
  navigate(panel,'录入');expect(panel.get_by_label('页面总量',exact=True)).to_have_value('89')

@@ -1,5 +1,6 @@
 import {onBeforeUnmount,ref,watch,type Ref} from 'vue'
 import {rpc} from './rpc'
+import {requireDraftVersion} from './draft-format'
 
 // Keep the latest unsaved value after a storage failure; transitions explicitly flush it.
 export function createDraftWriter<T>(write:(value:T)=>Promise<unknown>,onError:(error:Error)=>void){
@@ -21,7 +22,7 @@ export function useToolDraft(key:string,source:()=>unknown,restore:(value:any)=>
  const loadDraft=()=>{
   if(ready.value)return Promise.resolve()
   if(loading)return loading
-  loading=(async()=>{const saved=await rpc({type:'TOOL_DRAFT',key,withOwner:true});if(!alive)return;owner=saved.owner;if(saved.value!=null)restore(saved.value);else if(saved.legacy)restore({legacy:saved.legacy});ready.value=true})().finally(()=>{loading=null})
+  loading=(async()=>{const saved=await rpc({type:'TOOL_DRAFT',key,withOwner:true});if(!alive)return;owner=saved.owner;if(saved.value!=null){const version=(source() as any)?.version;if(version!==undefined)requireDraftVersion(saved.value,version);restore(saved.value);}ready.value=true})().finally(()=>{loading=null})
   return loading
  }
  const flushDraft=async()=>{try{if(loading)await loading;if(!ready.value)await loadDraft();await writer.flush()}catch{throw new Error('本机草稿保存失败，请保留当前工具并重试')}}

@@ -19,25 +19,20 @@ test('stage options and successful stage edits stay cached without a website ref
  assert.equal((await bridge({type:'SITES'}))[0].stage,'下降')
  assert.equal(t.state.sites.items[1].stage,'验证');assert.equal(t.reads.length,1)
 })
-test('legacy full website cache becomes domain-only options without a server read',async()=>{
- const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),{matchWebsite}=await server.ssrLoadModule('/extension/src/model.ts'),t=transport()
- t.state.sites={origin:'https://example.test',saved_at:Date.now(),items:[{id:1,name:'Private website name',domains:[{domain:'alias.test',is_primary:0},{domain:'example.test',is_primary:1}],current_income:[{amount:123}]},{id:2,domains:['other.test']}]}
- const bridge=createBridge(t.browser,t.fetcher),items=await bridge({type:'SITES'})
- assert.deepEqual(items,[{id:1,domains:['example.test','alias.test']},{id:2,domains:['other.test']}])
- assert.equal(items.sort((a,b)=>(a.domains[0]||'').localeCompare(b.domains[0]||''))[0].id,1)
- assert.equal(matchWebsite(items,'https://alias.test/page'),1)
- assert.deepEqual(t.state.sites.items,items)
- assert.equal(t.reads.length,0)
-})
-test('website options normalize old API domain objects before caching and reject malformed domains',async()=>{
+test('website cache accepts current string domains and rejects old objects without rewriting storage',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
- let domains=[{domain:'example.test',is_primary:1}],reads=0
- const bridge=createBridge(t.browser,async()=>{reads++;return Response.json({data:[{id:1,name:'Legacy',domains}]})})
+ t.state.sites={origin:'https://example.test',saved_at:Date.now(),items:[{id:1,domains:[{domain:'example.test',is_primary:1}]}]}
+ const before=structuredClone(t.state.sites),bridge=createBridge(t.browser,t.fetcher)
+ await assert.rejects(bridge({type:'SITES'}),/域名.*格式/)
+ assert.deepEqual(t.state.sites,before);assert.equal(t.reads.length,0)
+})
+test('current website API format is required before caching; invalid responses preserve the last valid cache',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ let domains=['example.test'],reads=0
+ const bridge=createBridge(t.browser,async()=>{reads++;return Response.json({data:[{id:1,domains}]})})
  assert.deepEqual(await bridge({type:'SITES',force:true}),[{id:1,domains:['example.test']}])
- domains=[42]
- await assert.rejects(bridge({type:'SITES',force:true}),/网站.*格式|域名.*格式/)
- assert.deepEqual(t.state.sites.items,[{id:1,domains:['example.test']}])
- assert.equal(reads,2)
+ for(const invalid of [[{domain:'example.test',is_primary:1}],[42]]){domains=invalid;await assert.rejects(bridge({type:'SITES',force:true}),/域名.*格式/)}
+ assert.deepEqual(t.state.sites.items,[{id:1,domains:['example.test']}]);assert.equal(reads,3)
 })
 test('current site context is cached across sidebar reopen and refreshed only after its edits',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
@@ -306,12 +301,21 @@ test('a failed local draft write stays retryable and a newer edit wins in order'
  writer.update({text:'third'});release();await writer.flush();assert.deepEqual(stored,[{text:'first'},{text:'second'},{text:'third'}])
 })
 
-test('global tools expose legacy drafts for review without rewriting them',async()=>{
+test('global tools only read their exact current key; retired per-site drafts stay untouched',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
  t.state.toolDrafts={'renewal:1':{id:'7',raw:'A'},'renewal:2':{id:'8',raw:'B'},'income:1':{scope:'website',amount:'12'}}
- const legacy=await bridge({type:'TOOL_DRAFT',key:'renewal:global',withOwner:true})
- assert.deepEqual(legacy.legacy,{'renewal:1':{id:'7',raw:'A'},'renewal:2':{id:'8',raw:'B'}})
- assert.equal(t.state.toolDrafts['renewal:1'].raw,'A')
+ const before=structuredClone(t.state.toolDrafts)
+ assert.deepEqual(await bridge({type:'TOOL_DRAFT',key:'renewal:global',withOwner:true}),{value:null,owner:null})
+ assert.deepEqual(await bridge({type:'TOOL_DRAFT',key:'income:global',withOwner:true}),{value:null,owner:null})
+ assert.deepEqual(t.state.toolDrafts,before)
+})
+
+test('current draft validation rejects unsupported versions and unresolved copies without conversion',async()=>{
+ const {requireDraftVersion}=await server.ssrLoadModule('/extension/src/draft-format.ts')
+ for(const value of [{},{version:1},{version:3},{version:2,legacy:{old:{raw:'keep'}}},{version:2,unassignedGsc:{gsc:{}}}]){
+  const before=structuredClone(value);assert.throws(()=>requireDraftVersion(value,2),/草稿格式|待处理/);assert.deepEqual(value,before)
+ }
+ for(const value of [{version:2},{version:2,legacy:{}},{version:1}])assert.doesNotThrow(()=>requireDraftVersion(value,value.version))
 })
 
 test('a capture completing after the active page changed cannot return stale data',async()=>{
@@ -389,9 +393,9 @@ test('tool bindings match exact hosts and path boundaries without reading page c
 test('URL bindings reuse owner-scoped local storage and never query D1',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
  t.state.draftOwner='owner-a'
- await bridge({type:'TOOL_DRAFT',key:'bindings:global',value:{version:1,rules:[]},owner:'owner-a'})
- assert.deepEqual((await bridge({type:'TOOL_DRAFT',key:'bindings:global',withOwner:true})).value,{version:1,rules:[]})
- await assert.rejects(bridge({type:'TOOL_DRAFT',key:'bindings:global',value:{version:1,rules:[]},owner:'owner-b'}),/工作区已切换/)
+ await bridge({type:'TOOL_DRAFT',key:'bindings:global',value:{version:2,rules:[]},owner:'owner-a'})
+ assert.deepEqual((await bridge({type:'TOOL_DRAFT',key:'bindings:global',withOwner:true})).value,{version:2,rules:[]})
+ await assert.rejects(bridge({type:'TOOL_DRAFT',key:'bindings:global',value:{version:2,rules:[]},owner:'owner-b'}),/工作区已切换/)
  assert.equal(t.reads.length,0)
 })
 
