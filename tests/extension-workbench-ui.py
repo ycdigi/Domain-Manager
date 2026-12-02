@@ -51,7 +51,7 @@ class Handler(BaseHTTPRequestHandler):
   self.send_response(status);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps(dict(status=status,message='保存失败' if status==500 else '成功',data=data)).encode())
 http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_address[1])
 with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_playwright() as p:
- unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://other.test/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
+ unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension 4',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://other.test/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
  context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000})
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker');panel=context.new_page();panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
  panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();panel.get_by_label('目标网站').select_option('1')

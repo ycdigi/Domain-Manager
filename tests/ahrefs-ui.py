@@ -30,7 +30,7 @@ def card(domain,keywords=28,loaded=True,mode='subdomains',target=None):
  return '<section><h3><a href="'+link+'">'+domain+'</a></h3><a href="/site-explorer/organic-keywords?target='+domain+'">Organic keywords</a>'+values+'<div id="test-HealthScore">Health Score <a href="/site-audit/1/overview">60</a></div><svg><text>99999</text></svg></section>'
 def fixture(keywords=28):return '<html><body>'+card('www.example.test',keywords)+card('lazy.test',loaded=False)+card('path.test',target='path.test%2Fblog%2F')+card('wrong.test',mode='exact')+'</body></html>'
 with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
- unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
+ unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension 4',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
  context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000})
  context.route('https://app.ahrefs.com/**',lambda route:route.fulfill(content_type='text/html',body=fixture()))
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker');panel=context.new_page();panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')

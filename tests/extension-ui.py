@@ -38,7 +38,7 @@ class Handler(BaseHTTPRequestHandler):
 http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_address[1])
 with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sync_playwright() as p:
  # Test-only install grants access solely to the fixture server, never the production API.
- unpacked=pathlib.Path(profile)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked)
+ unpacked=pathlib.Path(profile)/'extension';shutil.copytree(ROOT/'dist-extension 4',unpacked)
  manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=['https://search.google.com/*',origin+'/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
  context=p.chromium.launch_persistent_context(str(pathlib.Path(profile)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000})
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')

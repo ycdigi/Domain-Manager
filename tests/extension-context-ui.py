@@ -55,7 +55,7 @@ def fixture(p,delay_init=False,saved_at=None,legacy_menu=False):
  gsc_saved_at=saved_at
  reads.clear();writes.clear();created.clear();unfavorited=False
  with tempfile.TemporaryDirectory(prefix='domain-context-test-') as tmp:
-  unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked)
+  unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension 4',unpacked)
   manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://search.google.com/*','https://app.ahrefs.com/*','https://example.test/*','https://second.test/*','https://www.perplexity.ai/*','https://www.google.com/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
   context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':900})
   if legacy_menu:context.add_init_script("delete HTMLButtonElement.prototype.commandForElement;delete HTMLElement.prototype.focusGroup;delete ToggleEvent.prototype.source;const supports=CSS.supports.bind(CSS);CSS.supports=(...args)=>args[0]==='position-area'?false:supports(...args)")

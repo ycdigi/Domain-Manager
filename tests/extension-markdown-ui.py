@@ -19,7 +19,7 @@ class Handler(BaseHTTPRequestHandler):
   self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'status':200,'data':data}).encode())
 http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_address[1])
 with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_playwright() as p:
- unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
+ unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension 4',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
  assert 'clipboardWrite' in manifest['optional_permissions'] and 'clipboardWrite' not in manifest['permissions']
  context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000},accept_downloads=True)
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
@@ -31,6 +31,8 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  expect(source).to_be_enabled();expect(panel.get_by_label('目标网站')).to_have_count(0)
  # The editor must leave output actions visible in a shorter sidebar.
  panel.set_viewport_size({'width':320,'height':600})
+ # ResizeObserver fits labels after viewport changes; measure only the resulting layout.
+ expect(panel.get_by_role('toolbar',name='快捷工具')).to_have_class(re.compile('icons-only'))
  assert tool.locator('.md-output-buttons').bounding_box()['y']+tool.locator('.md-output-buttons').bounding_box()['height']<=600
  logout=panel.get_by_role('contentinfo').get_by_role('button',name='更多操作',exact=True)
  last=panel.get_by_role('button',name='识别 Ahrefs',exact=True).bounding_box();assert 7.9<=logout.bounding_box()['x']-last['x']-last['width']<=8.1,logout.bounding_box()
