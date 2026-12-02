@@ -4,7 +4,146 @@
 
 网站账号与真实资源分开；网站收入与 AdSense 账号收入分开；公开页面数量、GSC、Ahrefs 与 Site 数量不互相推算。普通备份排除凭据、favicon、Runner 和租约，完整恢复须另外保存 SQL。
 
-历史升级、破坏性旧字段归档与恢复见 [2026-11-21 发布记录](cleanup-release.md)；当前分批计划见 [审查计划](audit/batches.md)，固定基线 ER 图见 [本地结构审查](audit/database.md)。
+当前分批计划与回滚协议见 [审查计划](audit/batches.md)。下方关系图来自本地 schema 的 31 条外键，字段字典与迁移测试共同维护；历史升级记录位于 `remove/docs/`，不能作为现行升级命令。
+
+## 数据关系图
+
+
+以下是 schema 外键图，不包含仅在应用层校验的引用，也不将业务展示关系推断为外键。
+
+```mermaid
+erDiagram
+    adsense_accounts {
+        INTEGER id PK
+    }
+    adsense_income {
+        INTEGER id PK
+    }
+    domain_favicons {
+        INTEGER domain_id PK
+    }
+    domain_seo_snapshots {
+        INTEGER id PK
+    }
+    domains {
+        INTEGER id PK
+    }
+    gsc_accounts {
+        INTEGER id PK
+    }
+    monitor_runner {
+        INTEGER id PK
+    }
+    prompt_categories {
+        INTEGER id PK
+    }
+    prompts {
+        INTEGER id PK
+    }
+    provider_accounts {
+        INTEGER id PK
+    }
+    provider_credentials {
+        INTEGER id PK
+    }
+    provider_resources {
+        INTEGER id PK
+    }
+    website_accounts {
+        INTEGER id PK
+    }
+    website_ai_note_versions {
+        INTEGER id PK
+    }
+    website_ai_notes {
+        INTEGER id PK
+    }
+    website_batch_members {
+        INTEGER id PK
+    }
+    website_batch_reviews {
+        INTEGER id PK
+    }
+    website_batches {
+        INTEGER id PK
+    }
+    website_click_snapshots {
+        INTEGER id PK
+    }
+    website_effort {
+        INTEGER id PK
+    }
+    website_gsc_accounts {
+        INTEGER website_id PK
+    }
+    website_income {
+        INTEGER id PK
+    }
+    website_monitor_checks {
+        INTEGER id PK
+    }
+    website_monitor_incidents {
+        INTEGER id PK
+    }
+    website_monitors {
+        INTEGER website_id PK
+    }
+    website_operations {
+        INTEGER id PK
+    }
+    website_resources {
+        INTEGER id PK
+    }
+    website_search_snapshots {
+        INTEGER id PK
+    }
+    website_tasks {
+        INTEGER id PK
+    }
+    website_top_page_snapshots {
+        INTEGER website_id PK
+        TEXT recorded_date PK
+    }
+    website_work_records {
+        INTEGER id PK
+    }
+    websites {
+        INTEGER id PK
+    }
+    adsense_accounts ||--o{ adsense_income : "adsense_account_id"
+    domains ||--o| domain_favicons : "domain_id"
+    domains ||--o{ domain_seo_snapshots : "domain_id"
+    websites o|--o{ domains : "website_id"
+    prompt_categories o|--o{ prompts : "category_id"
+    provider_accounts ||--o{ provider_credentials : "account_id"
+    provider_accounts o|--o{ provider_resources : "account_id"
+    provider_accounts ||--o{ website_accounts : "account_id"
+    websites ||--o{ website_accounts : "website_id"
+    website_ai_notes ||--o{ website_ai_note_versions : "note_id"
+    websites ||--o{ website_ai_notes : "website_id"
+    websites ||--o{ website_batch_members : "website_id"
+    website_batches ||--o{ website_batch_members : "batch_id"
+    website_batches ||--o{ website_batch_reviews : "batch_id"
+    website_tasks ||--o{ website_click_snapshots : "task_id"
+    websites ||--o{ website_effort : "website_id"
+    gsc_accounts ||--o{ website_gsc_accounts : "account_id"
+    websites ||--o| website_gsc_accounts : "website_id"
+    websites ||--o{ website_income : "website_id"
+    websites ||--o{ website_monitor_checks : "website_id"
+    websites ||--o{ website_monitor_incidents : "website_id"
+    websites ||--o| website_monitors : "website_id"
+    websites ||--o{ website_operations : "website_id"
+    provider_resources ||--o{ website_resources : "resource_id"
+    websites ||--o{ website_resources : "website_id"
+    websites ||--o{ website_search_snapshots : "website_id"
+    website_tasks o|--o| website_tasks : "review_of_task_id"
+    websites ||--o{ website_tasks : "website_id"
+    websites ||--o{ website_top_page_snapshots : "website_id"
+    websites ||--o{ website_work_records : "website_id"
+    adsense_accounts o|--o{ websites : "adsense_account_id"
+```
+
+非空外键的关联行要求一个存在的父记录；可空外键允许没有关联，父记录可以没有子记录。单列 INTEGER PRIMARY KEY 具有非空标识语义，即使 SQLite 的 `table_info.notnull` 显示 0 也不能画成可缺父记录。`website_gsc_accounts.website_id` 是主键，故每站至多一个 GSC 账号；account_id 不唯一，故一个账号可关联多站。`website_tasks.review_of_task_id` 可空且唯一，因此一个任务至多对应一个复查任务。复合唯一索引、业务限制和部分索引仍以 schema 定义为准。无外键的 `monitor_runner` 等表也单独列出。
 
 ## 字段字典
 

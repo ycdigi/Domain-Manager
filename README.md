@@ -10,10 +10,9 @@
 
 - [完整网站结构](docs/website-structure.md)
 - [数据库结构与字段](docs/database-structure.md)
-- [体验修正与删除证据](docs/experience-cleanup.md)
-- [升级、归档和回滚](docs/cleanup-release.md)
 - [网站监控](docs/website-monitoring.md)
-- [提示词库与 Cloudflare 发布](docs/prompt-library-release.md)
+- [插件安装与使用](docs/chrome-extension.md)
+- [Top 10 与 GSC 数据](docs/top-pages.md)
 - [AI 手动同步提示词](AI-SYNC-PROMPT.md)
 - [现行设计规范](DESIGN.md)
 - [全项目审查：分类、拓扑、差异与分批计划](docs/audit/README.md)
@@ -36,13 +35,13 @@ node --test tests/*.test.mjs
 
 Pages 项目为 domain-manager，构建 npm run build，产物 dist。D1 绑定名称 DB。登录需要 USER、PASS，AI 手动回写使用 API_TOKEN，凭据加密使用 CREDENTIAL_ENCRYPTION_KEY。这些值仅配置在服务端环境中。
 
-监控配置为 wrangler.monitor.jsonc，生产环境显式使用 --env production。新库使用 schema.sql；已有库不得重跑初始 schema，须按实际缺失版本逐项预检、备份并在本地副本演练，再执行相应增量迁移。仓库现行结构包含 v1.37，不能仅执行 v1.25／v1.26 后就部署当前应用。迁移与回滚历史见 [清理发布记录](docs/cleanup-release.md)，当前结构见 [数据库说明](docs/database-structure.md)。本地审查不代表生产已升级。
+监控配置为 wrangler.monitor.jsonc，生产环境显式使用 --env production。新库使用 schema.sql；已有库不得重跑初始 schema，须按实际缺失版本逐项预检、备份并在本地副本演练，再执行相应增量迁移。仓库现行结构包含 v1.37，不能仅执行 v1.25／v1.26 后就部署当前应用。迁移与回滚协议见 [分批计划](docs/audit/batches.md)，当前结构见 [数据库说明](docs/database-structure.md)。本地审查不代表生产已升级。
 
 ## 数据入口
 
 GET /api/backups 导出 format_version=1 的网站管理数据；POST /api/backups 导入，同一路径 dry_run=1 只预校验。数据管理页提供 JSON 备份与多表 Excel。普通备份不含完整 Token、加密凭据、图标缓存、监控租约和巡检器运行状态。完整数据库备份另行保护保存。
 
-旧数组备份和旧字段不再被运行接口接受；升级前完成一次转换与核验。历史 SQL、测试夹具、ADR 和 docs/archive 保留历史证据。
+旧数组备份和旧字段不再被运行接口接受；升级前完成一次转换与核验。历史 SQL、测试夹具、ADR 和 `remove/docs/` 保留历史证据。
 
 批量网站设置与批次历史的行为见 [批量网站设置](docs/specs/website-bulk-settings.md)。网站管理、阶段、维护入口和采集历史使用不同增量版本，按数据库实际结构核对迁移；不要把历史发布记录当作当前环境升级命令。
 

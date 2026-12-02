@@ -130,5 +130,975 @@
     ],
     "content_changes": "None; byte-identical archive.",
     "rollback": "Restore original path and this batch references together using Git and this ledger."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/adsense-filter-release.md",
+    "destination": "remove/docs/adsense-filter-release.md",
+    "sha256_before": "b053d721d45b0054561c86e0d1f8e6b0304b00fc679bfbcd12352d2db902467a",
+    "sha256_after": "b5bd9f6fc4898b9e061bfd6ed9d205c84f6b91dcf66e8411124e8f3999a4a342",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/bulk-settings-release.md",
+    "destination": "remove/docs/bulk-settings-release.md",
+    "sha256_before": "522a971aa98b19abd8e866fc7f2ebf7dcc3416917c48f81554ef1d9df58d57dc",
+    "sha256_after": "e7f3ebf733e44f2a31b5436b2661c5bc8c34979b10a3e02b2093739fe0271ed9",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/chrome-extension-ux-review.md",
+    "destination": "remove/docs/chrome-extension-ux-review.md",
+    "sha256_before": "69a95d633b550250d728815d398ca360e61ee586e86791cf6b8a9f6f007b4f2f",
+    "sha256_after": "345ff1a61d4ba896ef7708ed93fb6d6e3cc47b5004960e05b54301b25fbd6fd8",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/cleanup-release.md",
+    "destination": "remove/docs/cleanup-release.md",
+    "sha256_before": "a12b45d3ea37f7285db93ea7f821435558fc732115e1d3230d7a4cabe53504e9",
+    "sha256_after": "15ae7b78e2e40826d86abb95bed2e69656d18899856bb4364bd3889a873fa974",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "README.en.md",
+      "README.md",
+      "docs/database-structure.md",
+      "remove/docs/audit/inventory.md",
+      "remove/docs/portfolio-implementation.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/compact-workspace-review.md",
+    "destination": "remove/docs/compact-workspace-review.md",
+    "sha256_before": "5ef80c6242f9d1830748cb0b1e807c4d336fa27baf0cd9347322b330eaae5c1c",
+    "sha256_after": "5ec8811b65026907879029e47e477ad73ea99818946db4073ded68c5475f043b",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md",
+      "remove/docs/platform-audit.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/copy-account-release.md",
+    "destination": "remove/docs/copy-account-release.md",
+    "sha256_before": "a910cde1de7f20fca7185d95ea0696bc169769e8e7afea093dc5d9194ec154e5",
+    "sha256_after": "ac62f7dfb8adfe8aa0b2ba2297a0694a984912debf12f8c7d52d99f9eaa5084b",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/experience-cleanup.md",
+    "destination": "remove/docs/experience-cleanup.md",
+    "sha256_before": "f44733aa08f287bf1885f236a073aba9a10da2327b54927efb0885094f9a4f9c",
+    "sha256_after": "f37ca0300f8acef321ac5f9c52aee49f2bef51921e2fb7bd24a183b4346f0adc",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "README.md",
+      "remove/docs/audit/inventory.md",
+      "remove/docs/portfolio-implementation.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/maintenance-entry-release.md",
+    "destination": "remove/docs/maintenance-entry-release.md",
+    "sha256_before": "306593df5b1261f100f23705c5156dfdf9f9efed586652ddfc4f1972ff9eaceb",
+    "sha256_after": "0e69377353097b311842fa05f99d819f0598356ebbe999c7255bea4af6f7c626",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/platform-audit.md",
+    "destination": "remove/docs/platform-audit.md",
+    "sha256_before": "d8abdaab0edda7ae112961a71f276393fbc3e0e84f3e9c0abc1aed7e1a62740c",
+    "sha256_after": "8412f6ca3a2839f5bad92f5765c5dcd86be5069beecc169f865b8296a0f0def8",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/portfolio-implementation.md",
+    "destination": "remove/docs/portfolio-implementation.md",
+    "sha256_before": "8bee0cb1410f17eb012105152c3040162f28a6df2a46a9d8f9d444d03ee954ae",
+    "sha256_after": "3a2c5ff23d9c487c1c8553816aa4abf21a2ced08fcef34a245f7c6c21505e005",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/prompt-library-release.md",
+    "destination": "remove/docs/prompt-library-release.md",
+    "sha256_before": "212a87d3c0a8e9aaa053486ae337a77912131181f643a8b30faec8971db3a04c",
+    "sha256_after": "c642b19f474e2c035f3dbb5d7c78a0013585b3f4051eb5bcd56bbcded6715235",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "README.md",
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/website-management-release.md",
+    "destination": "remove/docs/website-management-release.md",
+    "sha256_before": "08d140f786d15e55dd8178327402e5885232e897cecc3af1738bc5bac2aceae0",
+    "sha256_after": "e54be1c71552e33d82ddbd33ede282f82f43bbdbc6164ad58e7fcd3f2d0545ef",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/website-stages-release.md",
+    "destination": "remove/docs/website-stages-release.md",
+    "sha256_before": "3e230ee64f1ebd8806990829bcb6efb9a90ca80d658d98793a654743d015114e",
+    "sha256_after": "b2981ff80b5f14de0594daf550b63cbc7888c47e00248e1d3d14fa1fe4fbb6d8",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/plans/private-extension-batches.md",
+    "destination": "remove/docs/plans/private-extension-batches.md",
+    "sha256_before": "26784dfb8f811e8c3a9a811cc2e651435bad8cb3937be7377c39b9a6208434a0",
+    "sha256_after": "222b881c7dd13208b72cf84dbe33bbe6a0a32888146b03a13bd12a41ffa6e2c5",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/plans/icon-actions.md",
+    "destination": "remove/docs/plans/icon-actions.md",
+    "sha256_before": "96cbe0925ff7408ad54622dd9c9df8e436db40cb07b889c5cad967f8df6bf000",
+    "sha256_after": "eb8bd5ebaa2bcfa92fc2b4a1c84d7cd2985f1edf6d248d01576f871a9662d276",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/plans/private-extension-ui-polish.md",
+    "destination": "remove/docs/plans/private-extension-ui-polish.md",
+    "sha256_before": "31de0ec7479be89ed3496009e20e8947d4d88bd250c822da60c913e8ec0d8b77",
+    "sha256_after": "a5e63815d347f824a7ba27f8d7d5a3c1fe2b58f8d1a862e103d8112af0a40d04",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/plans/private-extension-markdown.md",
+    "destination": "remove/docs/plans/private-extension-markdown.md",
+    "sha256_before": "163910860b9be3ea143b80830c17e333a410342102424c096e60c0644cf8538b",
+    "sha256_after": "f031053ff2e34291d2f26769187fc814fd6af5f4ce0f3f1e75dcec372f4dfa41",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/archive/2026-11-21-STYLE-CLEANUP.md",
+    "destination": "remove/docs/archive/2026-11-21-STYLE-CLEANUP.md",
+    "sha256_before": "09e86fd4d01f91a31e1482872ce8de4bbffb8570945b7e2f15b34d6176d2dd2d",
+    "sha256_after": "7b3fa96c64c1dcbd2d545ded8db107fc7dda5f6aced58e658aef70b9c0a49425",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/archive/2026-11-21-website-monitoring.md",
+    "destination": "remove/docs/archive/2026-11-21-website-monitoring.md",
+    "sha256_before": "205b86f5df8fab9f3d492ab756d20d5c1e1d89196a3734642bb90946b26b17dc",
+    "sha256_after": "9459d8ca0ad95fc80a42b9ad1fb48ca0702775250120657e455f3af051bc3676",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/archive/2026-11-21-README.md",
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/archive/2026-11-21-README.md",
+    "destination": "remove/docs/archive/2026-11-21-README.md",
+    "sha256_before": "5dfc2952ebf223643e818385429572543262a865f36e9d1ea5203e40b5ac433f",
+    "sha256_after": "b49104a71708e0380612eb39dd2d3b50cfd3d0edd8530bec7c5fe599ed256f9a",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/archive/2026-11-21-README.en.md",
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/archive/2026-11-21-portfolio-implementation.md",
+    "destination": "remove/docs/archive/2026-11-21-portfolio-implementation.md",
+    "sha256_before": "f224845ffa3aaa97db54b5d277f690f1b0b5c0e5f75773189e325f60371c62d8",
+    "sha256_after": "0eb014c36c0c387a477d5a429336c2cfaa32a10986e89d6510777e2414b8a904",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/archive/2026-11-21-website-structure.md",
+    "destination": "remove/docs/archive/2026-11-21-website-structure.md",
+    "sha256_before": "5c36eef80824275e4f8caf08e70af1bfcc98ea6969359033277378f4d66c2935",
+    "sha256_after": "8c2b63205ee1f0b2661f5c3286d53ef5f22aa5782a0f10113c946b930ea4f9f4",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/archive/2026-11-21-README.md",
+      "remove/docs/archive/2026-11-21-portfolio-implementation.md",
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/archive/2026-11-21-DESIGN.md",
+    "destination": "remove/docs/archive/2026-11-21-DESIGN.md",
+    "sha256_before": "81437a82759875391ba0b154c47d0fe62965b47707742073088503ed83e1dc28",
+    "sha256_after": "25661cecdeca96974f78fac339927024158e206eb3cf686a4c98b14515c7f977",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/archive/2026-11-21-README.en.md",
+    "destination": "remove/docs/archive/2026-11-21-README.en.md",
+    "sha256_before": "456b1364c066b8e4f337e9c4da6b9632f7530481c8990fd00603c708e332a9f5",
+    "sha256_after": "65a508184677710a5d8ad25d64177dc85b62f05ea0ddaec6615cf7573f3f1148",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/archive/2026-11-21-README.md",
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/archive/2026-11-21-database-structure.md",
+    "destination": "remove/docs/archive/2026-11-21-database-structure.md",
+    "sha256_before": "fb373dec04f2d9a70df9356417904a96c262955d14ddc4069c322fb948547d00",
+    "sha256_after": "92b757e852f4984fc3697ec2cc1f6e934a7a45244d9559b865d04783f1257bb5",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/archive/2026-11-21-README.md",
+      "remove/docs/archive/2026-11-21-portfolio-implementation.md",
+      "remove/docs/archive/2026-11-21-website-structure.md",
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/scope.json",
+    "destination": "remove/docs/audit/scope.json",
+    "sha256_before": "9874e9de7075838cf869a6d15994328aff6fe903826f6ac27d487c713e83fab6",
+    "sha256_after": "9874e9de7075838cf869a6d15994328aff6fe903826f6ac27d487c713e83fab6",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/inventory.md",
+    "destination": "remove/docs/audit/inventory.md",
+    "sha256_before": "a5548068f5a17e8e0dc02abcab679238ab0a7e850e27158a505de1f9917bc096",
+    "sha256_after": "1e29e7c105c03d245de00ea4df0a59438728833eed7b625c7e1cdfebde78ae9a",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "docs/audit/README.md",
+      "remove/docs/audit/database.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/migration-v1.37.md",
+    "destination": "remove/docs/audit/migration-v1.37.md",
+    "sha256_before": "8de40983c5d1bbf7b01404631c21a8ebe01e4a8113df00354b65b9505d816257",
+    "sha256_after": "6abfe9cef0735e5d8688fecba2cbd108446f7b1be89538c962181bd5c19b768c",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "docs/audit/execution.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/verification.md",
+    "destination": "remove/docs/audit/verification.md",
+    "sha256_before": "e27741503aefec8bdfbf6c30906025416dccfdbd9fce08895854e30b7e6ecbc4",
+    "sha256_after": "bd0d80babcf4efe7dcdc000e734e15b2becf23023d48b2770519a0b09ab263c0",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "docs/audit/README.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/compatibility.md",
+    "destination": "remove/docs/audit/compatibility.md",
+    "sha256_before": "fceadc0dce24c568b10184fda770144312bb848d474486e3d61c8618a1c46f79",
+    "sha256_after": "ea11929a6885ac64fd0b6a004996f60d2c7dbbfd3e0469c222216418c3387aee",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "docs/audit/README.md",
+      "remove/docs/audit/database.md",
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/draft-migration.md",
+    "destination": "remove/docs/audit/draft-migration.md",
+    "sha256_before": "c9d008a3b4b569e765f78a073016e8d567f002c89c59b9dc2abb37a74626b4db",
+    "sha256_after": "4e570bf34bc35b77d8635beec39a8e400781bdc81bf58e8a3e565e83a991f5e8",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "docs/audit/execution.md",
+      "extension/README.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/review.md",
+    "destination": "remove/docs/audit/review.md",
+    "sha256_before": "e9f65efdd3c0f2b2727e3ce5fe64fd1847c6b7d0b7db4f40652c3b71ee6a418c",
+    "sha256_after": "00a4f7c335a2adf5783c4ee1360c9c6afc7b9cdd3c3149d8f60c200e77b0ebd9",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "docs/audit/README.md",
+      "remove/docs/audit/compatibility.md",
+      "remove/docs/audit/verification.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/github-migration.md",
+    "destination": "remove/docs/audit/github-migration.md",
+    "sha256_before": "e31ec2db28f0d80fc543c8183b3c404b3d078c1ca15455e6735e6e85873d4d93",
+    "sha256_after": "8936703181d3fa1c8bbeecbe8f6efac96af8fdc4b2c034e2dd7fb5595c988e3c",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "docs/audit/execution.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/directories.md",
+    "destination": "remove/docs/audit/directories.md",
+    "sha256_before": "9cbf836c1815f1ececfeebe14d8487c1dbb85d3d95119605e0073d3a83e2b96c",
+    "sha256_after": "730650beceae5b8ac540f0c62af26d2dbf01da2a39f0fbe6a3f03b9c551590be",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "docs/audit/README.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/inventory.csv",
+    "destination": "remove/docs/audit/inventory.csv",
+    "sha256_before": "4053192c8245a602cf36c233e4562fb5ca8073c2a70bb9a5b5a8b681269b42d2",
+    "sha256_after": "4053192c8245a602cf36c233e4562fb5ca8073c2a70bb9a5b5a8b681269b42d2",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/database.md",
+    "destination": "remove/docs/audit/database.md",
+    "sha256_before": "aad88fbc711242ab2dce56b082b4479a0c74844fba3a0ea15c3161ebe3525269",
+    "sha256_after": "ab6a6772a8d707ecdeda6bcf0e8bae17d3e5a53e83fd6e49af9ee8783da73789",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "docs/audit/README.md",
+      "docs/audit/architecture.md",
+      "docs/database-structure.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-11-latest-website.json",
+    "destination": "remove/docs/audit/evidence/batch-11-latest-website.json",
+    "sha256_before": "b27bbec2d2abff9b39457246a1c7f8f5a39757e64f976a884856c7f81ab3ff38",
+    "sha256_after": "b27bbec2d2abff9b39457246a1c7f8f5a39757e64f976a884856c7f81ab3ff38",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-6a-renewal-browser.json",
+    "destination": "remove/docs/audit/evidence/batch-6a-renewal-browser.json",
+    "sha256_before": "7b3df8988d4ae1fb9f41a7e77f44a6f15422ba5f81eeaf39bafc5b8cbb8aca57",
+    "sha256_after": "7b3df8988d4ae1fb9f41a7e77f44a6f15422ba5f81eeaf39bafc5b8cbb8aca57",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-6b-9b-latest-browser-initial.json",
+    "destination": "remove/docs/audit/evidence/batch-6b-9b-latest-browser-initial.json",
+    "sha256_before": "eaff7728917ce3cec8e7698905c340ecb12291c422db09d8b34b389411ef532a",
+    "sha256_after": "eaff7728917ce3cec8e7698905c340ecb12291c422db09d8b34b389411ef532a",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-6b-9b-latest-browser.json",
+    "destination": "remove/docs/audit/evidence/batch-6b-9b-latest-browser.json",
+    "sha256_before": "f3f8f88187a528231ae2f277c18d3b599a10a5086edf097648d4e2a1b887e4ba",
+    "sha256_after": "f3f8f88187a528231ae2f277c18d3b599a10a5086edf097648d4e2a1b887e4ba",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-9a.json",
+    "destination": "remove/docs/audit/evidence/batch-9a.json",
+    "sha256_before": "8c7469b43a953fc8d15b5eea7ac1b47e0cd4173d26bedbf41502ac887a2ad7d4",
+    "sha256_after": "8c7469b43a953fc8d15b5eea7ac1b47e0cd4173d26bedbf41502ac887a2ad7d4",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/local-current-build.json",
+    "destination": "remove/docs/audit/evidence/local-current-build.json",
+    "sha256_before": "7a27d61a97327e580021418f01f3da16692cdc810f354883c86a178670668445",
+    "sha256_after": "7a27d61a97327e580021418f01f3da16692cdc810f354883c86a178670668445",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/directories.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-6a-renewal.json",
+    "destination": "remove/docs/audit/evidence/batch-6a-renewal.json",
+    "sha256_before": "00ab6b4d0f266e3ac47ade9b6dab4639293bebd19935eb3344b734f48ba51119",
+    "sha256_after": "00ab6b4d0f266e3ac47ade9b6dab4639293bebd19935eb3344b734f48ba51119",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-7.json",
+    "destination": "remove/docs/audit/evidence/batch-7.json",
+    "sha256_before": "37244800b860710a554d6e8dcfb84d11b878d1a23bce60d7164d5a6ac1a5053d",
+    "sha256_after": "37244800b860710a554d6e8dcfb84d11b878d1a23bce60d7164d5a6ac1a5053d",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/extension-built.png",
+    "destination": "remove/docs/audit/evidence/extension-built.png",
+    "sha256_before": "9856de810e1014d4681bcecfaf8a8d4bf00551af247b43be6badb734a6f469de",
+    "sha256_after": "9856de810e1014d4681bcecfaf8a8d4bf00551af247b43be6badb734a6f469de",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/review.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/local-build-archives.json",
+    "destination": "remove/docs/audit/evidence/local-build-archives.json",
+    "sha256_before": "353a05ce2a2fd719301eb1233e07ce2e55aa4a71723fffbee97e4125587c9f35",
+    "sha256_after": "353a05ce2a2fd719301eb1233e07ce2e55aa4a71723fffbee97e4125587c9f35",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/directories.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-11-latest-final.json",
+    "destination": "remove/docs/audit/evidence/batch-11-latest-final.json",
+    "sha256_before": "e2ba7fd88f8efbd053b87b21924583ae4996bc330020f0976fb0d6cd41f0c79c",
+    "sha256_after": "e2ba7fd88f8efbd053b87b21924583ae4996bc330020f0976fb0d6cd41f0c79c",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-4-browser.json",
+    "destination": "remove/docs/audit/evidence/batch-4-browser.json",
+    "sha256_before": "7cae3a17edb81f03eb6886002db98cd2b078dd10f80fca070a1a8275f9bbedd8",
+    "sha256_after": "7cae3a17edb81f03eb6886002db98cd2b078dd10f80fca070a1a8275f9bbedd8",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-6b-9b-latest.json",
+    "destination": "remove/docs/audit/evidence/batch-6b-9b-latest.json",
+    "sha256_before": "b53c7e756a6c115a7fd66a2c46012cbbdbc21cc1e3f07fd2996a971d307dddf0",
+    "sha256_after": "b53c7e756a6c115a7fd66a2c46012cbbdbc21cc1e3f07fd2996a971d307dddf0",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/profile-1-draft-copy.json",
+    "destination": "remove/docs/audit/evidence/profile-1-draft-copy.json",
+    "sha256_before": "2fe698e0d99295fb5bd1ffae68426eff6797e90ad4f1169511ff9cfd15964ca3",
+    "sha256_after": "2fe698e0d99295fb5bd1ffae68426eff6797e90ad4f1169511ff9cfd15964ca3",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-10-pages.json",
+    "destination": "remove/docs/audit/evidence/batch-10-pages.json",
+    "sha256_before": "c006196bb20c61ed642ad44aa1fe5fe4de5aa24a320ef3820f913e2731ec2893",
+    "sha256_after": "c006196bb20c61ed642ad44aa1fe5fe4de5aa24a320ef3820f913e2731ec2893",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/crosscheck.json",
+    "destination": "remove/docs/audit/evidence/crosscheck.json",
+    "sha256_before": "f52e4b3e906392f170a46cfec82f111e5c9b8a5965db1cae2cb161486a5086b0",
+    "sha256_after": "f52e4b3e906392f170a46cfec82f111e5c9b8a5965db1cae2cb161486a5086b0",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-3-initial.json",
+    "destination": "remove/docs/audit/evidence/batch-3-initial.json",
+    "sha256_before": "121a782cf03ebd92eba0e5e5d8ebf55ee1fb3c1c30c8a3f76e6b48a449ca09db",
+    "sha256_after": "121a782cf03ebd92eba0e5e5d8ebf55ee1fb3c1c30c8a3f76e6b48a449ca09db",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-9a-browser.json",
+    "destination": "remove/docs/audit/evidence/batch-9a-browser.json",
+    "sha256_before": "e8ecdb1425d5d6810479ab963a8be9ffc35445507c5020e1e243305a6744dc99",
+    "sha256_after": "e8ecdb1425d5d6810479ab963a8be9ffc35445507c5020e1e243305a6744dc99",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-11-latest-pages.json",
+    "destination": "remove/docs/audit/evidence/batch-11-latest-pages.json",
+    "sha256_before": "8bc53710d01aa5321dae84daa4f3f8ab27f5eec627962bbcad30cfaa91a616b4",
+    "sha256_after": "8bc53710d01aa5321dae84daa4f3f8ab27f5eec627962bbcad30cfaa91a616b4",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-8-latest.json",
+    "destination": "remove/docs/audit/evidence/batch-8-latest.json",
+    "sha256_before": "94d5b280f0369db2e2a9a36413ab435470c9fb3bdb9a335337bdf119d7e46892",
+    "sha256_after": "94d5b280f0369db2e2a9a36413ab435470c9fb3bdb9a335337bdf119d7e46892",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-1.json",
+    "destination": "remove/docs/audit/evidence/batch-1.json",
+    "sha256_before": "12babd536506171b3353f64d6ee4c0b3feee6173f23f61695ee754f980e44cd7",
+    "sha256_after": "12babd536506171b3353f64d6ee4c0b3feee6173f23f61695ee754f980e44cd7",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/checks.json",
+    "destination": "remove/docs/audit/evidence/checks.json",
+    "sha256_before": "36ab259b80edd935fbcfbcd764e4cef3ab7ee4ff76c5ebf52944fc2ef3db78ea",
+    "sha256_after": "36ab259b80edd935fbcfbcd764e4cef3ab7ee4ff76c5ebf52944fc2ef3db78ea",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/website-built.png",
+    "destination": "remove/docs/audit/evidence/website-built.png",
+    "sha256_before": "70b3dcf96959c30dbfaa0531b4053921da136699f89165cb203aafd42c388d62",
+    "sha256_after": "70b3dcf96959c30dbfaa0531b4053921da136699f89165cb203aafd42c388d62",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/review.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-11.json",
+    "destination": "remove/docs/audit/evidence/batch-11.json",
+    "sha256_before": "856223c886b75f7932c7ae82cf6f1ccbfad895ec5d67447f760dc6a666f34091",
+    "sha256_after": "856223c886b75f7932c7ae82cf6f1ccbfad895ec5d67447f760dc6a666f34091",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-6a.json",
+    "destination": "remove/docs/audit/evidence/batch-6a.json",
+    "sha256_before": "11d327ff024ea6fa10da37c93057968424d4dcc3021adbc26d4698d8c0cd64c5",
+    "sha256_after": "11d327ff024ea6fa10da37c93057968424d4dcc3021adbc26d4698d8c0cd64c5",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-9a-browser-initial.json",
+    "destination": "remove/docs/audit/evidence/batch-9a-browser-initial.json",
+    "sha256_before": "15f49525efd6b6b89dc6b58055014e024035121623291296f0e2fa8d0791532f",
+    "sha256_after": "15f49525efd6b6b89dc6b58055014e024035121623291296f0e2fa8d0791532f",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-2.json",
+    "destination": "remove/docs/audit/evidence/batch-2.json",
+    "sha256_before": "afeb9d528778bd87589381a27012a70e94d223cd6975c4ce8e615addc2898eb9",
+    "sha256_after": "afeb9d528778bd87589381a27012a70e94d223cd6975c4ce8e615addc2898eb9",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-3.json",
+    "destination": "remove/docs/audit/evidence/batch-3.json",
+    "sha256_before": "9cf7bdebfa34c73fe112e38ecd6e9c7a5c85af775d1b9601245c5cbe53f13ea5",
+    "sha256_after": "9cf7bdebfa34c73fe112e38ecd6e9c7a5c85af775d1b9601245c5cbe53f13ea5",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-10.json",
+    "destination": "remove/docs/audit/evidence/batch-10.json",
+    "sha256_before": "cb7036031aac60cd3f5b34b9b8545bba6ca6da5ea76de9adb60e18fa54fc2659",
+    "sha256_after": "cb7036031aac60cd3f5b34b9b8545bba6ca6da5ea76de9adb60e18fa54fc2659",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-11-latest-browser.json",
+    "destination": "remove/docs/audit/evidence/batch-11-latest-browser.json",
+    "sha256_before": "c9c98ff2f4986e2cc49bff8b7756b12b743fa0f0b4d4e1f4ab98bfeb0baa097d",
+    "sha256_after": "c9c98ff2f4986e2cc49bff8b7756b12b743fa0f0b4d4e1f4ab98bfeb0baa097d",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-4.json",
+    "destination": "remove/docs/audit/evidence/batch-4.json",
+    "sha256_before": "5a46f785af79cf97f8f291f5707941b1affc9450e7a78cc9acbaf3b27f8f72d5",
+    "sha256_after": "5a46f785af79cf97f8f291f5707941b1affc9450e7a78cc9acbaf3b27f8f72d5",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/current-crosscheck.json",
+    "destination": "remove/docs/audit/evidence/current-crosscheck.json",
+    "sha256_before": "ec8e6d9b0012b93bc4cd5300a6dbf0efe64d10358c35b162c453ad255bdd9e80",
+    "sha256_after": "ec8e6d9b0012b93bc4cd5300a6dbf0efe64d10358c35b162c453ad255bdd9e80",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/website-built-current-mobile.png",
+    "destination": "remove/docs/audit/evidence/website-built-current-mobile.png",
+    "sha256_before": "1f37058d32035d4b1a2c63ede237db2b4d9e81e09f74706047f1916ba75cf64e",
+    "sha256_after": "1f37058d32035d4b1a2c63ede237db2b4d9e81e09f74706047f1916ba75cf64e",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/review.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-5.json",
+    "destination": "remove/docs/audit/evidence/batch-5.json",
+    "sha256_before": "7c171f6fa2049e7d5ca82f4f4fabd5f9ce145950f8212869c0ef397b095d3c47",
+    "sha256_after": "7c171f6fa2049e7d5ca82f4f4fabd5f9ce145950f8212869c0ef397b095d3c47",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-8-latest-browser.json",
+    "destination": "remove/docs/audit/evidence/batch-8-latest-browser.json",
+    "sha256_before": "d80b1ef918c15351e46a5b250acfe8e0c6f50c178ebf2965f3c2bd244e6f1fa2",
+    "sha256_after": "d80b1ef918c15351e46a5b250acfe8e0c6f50c178ebf2965f3c2bd244e6f1fa2",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-6a-browser.json",
+    "destination": "remove/docs/audit/evidence/batch-6a-browser.json",
+    "sha256_before": "47159c5e3736a04936d2d3bb518fdb2f62322d3614c577057625815cc278808a",
+    "sha256_after": "47159c5e3736a04936d2d3bb518fdb2f62322d3614c577057625815cc278808a",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-11-latest.json",
+    "destination": "remove/docs/audit/evidence/batch-11-latest.json",
+    "sha256_before": "fbd05d8eed62e7c622e493a9a2a96c51883ecc345213cab9f882b33ee8805aa5",
+    "sha256_after": "fbd05d8eed62e7c622e493a9a2a96c51883ecc345213cab9f882b33ee8805aa5",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/audit/evidence/batch-11-final.json",
+    "destination": "remove/docs/audit/evidence/batch-11-final.json",
+    "sha256_before": "4ecca38b8931a119975ff18eedde66423611957bacaec2b9dd16379f4b8a5007",
+    "sha256_after": "4ecca38b8931a119975ff18eedde66423611957bacaec2b9dd16379f4b8a5007",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "scripts/rehearse-cleanup.py",
+    "destination": "remove/scripts/rehearse-cleanup.py",
+    "sha256_before": "50a85fda4078780d2b490a403716e7008bb9dc97c4e41307e0db3ac661fff776",
+    "sha256_after": "50a85fda4078780d2b490a403716e7008bb9dc97c4e41307e0db3ac661fff776",
+    "reason": "仅供旧版本一次性演练；无构建或测试调用，现行结构回归由 tests/structure-migration.test.mjs 等维护",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "scripts/rehearse-website-management.py",
+    "destination": "remove/scripts/rehearse-website-management.py",
+    "sha256_before": "0769a62075c83738ae10e95a506a8d024385c65d99f82ce21e66405a5879685e",
+    "sha256_after": "0769a62075c83738ae10e95a506a8d024385c65d99f82ce21e66405a5879685e",
+    "reason": "仅供旧版本一次性演练；无构建或测试调用，现行结构回归由 tests/structure-migration.test.mjs 等维护",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "scripts/rehearse-prompt-library.py",
+    "destination": "remove/scripts/rehearse-prompt-library.py",
+    "sha256_before": "e94d9cae48b59e7ee3068ab5f39b6b266ced64ecaa7a55095c1b440a9881c6d3",
+    "sha256_after": "e94d9cae48b59e7ee3068ab5f39b6b266ced64ecaa7a55095c1b440a9881c6d3",
+    "reason": "仅供旧版本一次性演练；无构建或测试调用，现行结构回归由 tests/structure-migration.test.mjs 等维护",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "cleanup-2",
+    "source": "docs/qa/2026-11-27-workspace-layout.md",
+    "destination": "remove/docs/qa/2026-11-27-workspace-layout.md",
+    "sha256_before": "93235516902209e0d1758adc46d2e8ac383191f150b4627aed42cbe73f29a5dc",
+    "sha256_after": "ba6be92461daa3175ae7ed99dc6e35d09901d9177aa5dfbd29681247169e0211",
+    "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
+    "reference_changes": [
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
   }
 ]

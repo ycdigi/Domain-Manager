@@ -5,7 +5,8 @@ const root = process.cwd()
 const failures = []
 const markdown = []
 const walk = directory => {
-  if (!fs.existsSync(directory)) return
+  // Private ignored visual artifacts are historical local data, outside maintained Markdown.
+  if (path.resolve(directory) === path.resolve('remove/.hallmark') || !fs.existsSync(directory)) return
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const file = path.join(directory, entry.name)
     if (entry.isDirectory()) walk(file)
@@ -13,6 +14,7 @@ const walk = directory => {
   }
 }
 walk('docs'); walk('remove')
+markdown.push('extension/README.md')
 for (const name of fs.readdirSync(root)) if (name.endsWith('.md')) markdown.push(name)
 for (const file of markdown) {
   const body = fs.readFileSync(file, 'utf8')

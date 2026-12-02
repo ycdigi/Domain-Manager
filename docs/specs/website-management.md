@@ -30,19 +30,13 @@
 
 2026-11-21 的生产结构检查发现 `websites.new_site_override` 缺失。该字段已存在于应用和初始化结构中，缺失会导致现有备份失败。执行前使用 `PRAGMA table_info(websites)` 核对；仅缺失时补执行现有 `schema-migration-v1.16.0.sql`，默认空值，不修改网站数据。已具备该列的数据库不得重复运行此旧迁移。
 
-本地演练：
-
-```sh
-python3 scripts/rehearse-website-management.py --input backups/完整导出.sql --output backups/新的演练目录
-```
-
-脚本对比所有原表原字段值、核对初始化结构、完整性与外键，并向另一空数据库恢复原 SQL。发布前导出生产完整 SQL 并演练，再执行已核对的缺失字段修复及增量迁移，推送代码并发布相同提交的 Pages。此增量迁移不删除原结构，旧 Pages 与监控 Worker 可继续读取。
+当前已有库按实际缺失版本逐项升级，完整 SQL 副本演练与回滚协议见 [分批计划](../audit/batches.md)。旧的一次性 v1.27 演练脚本与发布记录已移入 `remove/`，不用于证明当前 v1.37 结构已完成升级。
 
 ## 验证
 
 - `node --test --test-concurrency=1 tests/*.test.mjs`；构建、清理检查与监控类型检查。
 - `tests/website-management-ui.py`：夹具交互、失败重试、刷新后撤销、账号和响应式布局。
-- `tests/website-management-local-ui.py`：隔离本地 Pages＋生产 D1 副本，实际登记／撤销／详情历史／GSC 归属／JSON 恢复与 Excel 文件内容。
+- `tests/website-management-local-ui.py`：隔离本地 Pages＋合成 D1；真实 SQL 副本尚未提供，真实数据迁移未验证，实际登记／撤销／详情历史／GSC 归属／JSON 恢复与 Excel 文件内容。
 - 生产验证限数据库结构、记录保留、未登录接口鉴权和发布提交；没有可用生产登录凭据时如实记录登录后交互验收边界。
 
-实际发布结果见 `docs/website-management-release.md`。
+实际发布结果见 [历史发布记录](../../remove/docs/website-management-release.md)。
