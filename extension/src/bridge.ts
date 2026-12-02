@@ -136,9 +136,10 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   if(message.type==='GSC_RESOURCES'||message.type==='SWITCH_GSC_RESOURCE'){
    const [tab]=await activeTab(message)
    if(!tab?.id||!/^https:\/\/search\.google\.com\/search-console\/performance\/search-analytics(?:[?#]|$)/.test(tab.url||''))throw new Error('请打开 GSC 效果报告')
-   const result=await browser.scripting.executeScript({target:{tabId:tab.id},func:readGscResources})
+   const result=await browser.scripting.executeScript({target:{tabId:tab.id},func:readGscResources,args:[Boolean(message.force)]})
    await verifyPage(message,tab)
    const resources=result[0]?.result
+   if(resources?.error)throw new Error(resources.error)
    if(!resources?.properties)throw new Error('未识别到 GSC 资源列表')
    if(message.type==='GSC_RESOURCES')return resources
    if(!resources.properties.includes(message.property))throw new Error('该资源不在当前 GSC 账号列表中')

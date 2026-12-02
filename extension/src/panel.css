@@ -242,8 +242,9 @@ a .action-icon {width:13px;height:13px;margin:0 0 0 3px;vertical-align:-2px;}
 /* GSC report: one compact metric row and one save action beside the date range. */
 .gsc-summary {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
 .gsc-summary>div {display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 4px;min-width:0;text-align:center;}
-.gsc-summary dt {font-size:var(--text-meta);line-height:20px;}
-.gsc-summary dd {order:-1;margin:0;max-width:100%;font-size:28px;line-height:32px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.gsc-summary dt {font-size:var(--text-meta);line-height:20px;white-space:nowrap;}
+.gsc-summary dd {order:-1;display:flex;align-items:center;justify-content:center;margin:0;width:100%;height:36px;min-height:36px;font-size:28px;line-height:36px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.gsc-summary dd>span {display:block;flex:none;transform:scale(var(--metric-scale,1));transform-origin:center;}
 .gsc-save {width:auto;min-width:72px;flex:none;margin:0;padding:0 12px;min-height:32px;}
 .gsc-candidates ul {list-style:none;margin:8px 0;padding:0;max-height:240px;overflow:auto;}
 .gsc-candidates li {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;border-block-end:1px solid var(--line);}

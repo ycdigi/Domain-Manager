@@ -16,10 +16,10 @@
    <SiteContext ref="activeTool" v-if="ui.tab==='context'" :key="websiteId" :website-id="Number(websiteId)||0" :origin="origin" @quick="openQuickSafely" @gsc="changeTab('gsc')" @busy="childBusy=$event" />
    <section v-else-if="ui.tab==='gsc'" aria-label="GSC 采集"><details v-if="ui.unassignedGsc"><summary>旧 GSC 草稿待核对</summary><p class="hint">{{ ui.unassignedGsc.gsc?.gsc.property || ui.unassignedGsc.dailyDraft?.gsc.property || ui.unassignedGsc.manual.property || '未注明资源' }}</p><button type="button" :disabled="busy" @click="restoreUnassignedGsc"><ActionIcon name="download" />载入后核对</button></details>
     <p v-if="gscLoading" class="hint" role="status">正在检查本站更新时间…</p><ErrorNotice v-model="gscStatusError"><IconButton icon="refresh" label="重试检查" @click="loadGscStatus(true)" :disabled="busy" /></ErrorNotice><p v-if="nextUpdate" class="gsc-availability">{{ eligible?'可更新':'下次可更新：'+formatTime(nextUpdate) }}</p>
-    <section v-if="!eligible&&gscCandidates.length" class="gsc-candidates" aria-label="待更新 GSC 网站"><div class="field-heading"><h3>待更新 <span class="field-meta">{{ gscCandidates.length }}</span></h3></div><ul><li v-for="candidate in gscCandidates" :key="candidate.id"><span>{{ candidate.domain }}<small v-if="!candidate.known" class="field-meta">待核对</small></span><button type="button" :aria-label="'切换到 '+candidate.domain" :disabled="busy" @click="switchGscResource(candidate.property)"><ActionIcon name="current" />切换</button></li></ul></section>
+    <section v-if="collector?.kind==='gsc'" class="gsc-candidates" aria-label="待更新 GSC 网站"><div class="field-heading"><h3>待更新 <span v-if="gscResourcesLoaded" class="field-meta">{{ gscCandidates.length }}</span></h3><IconButton icon="refresh" label="刷新当前账号 GSC 网站" :disabled="busy" @click="loadGscResources(true)" /></div><p v-if="gscResourcesLoading" class="hint" role="status">正在读取当前账号网站…</p><p v-else-if="gscResourcesError" class="hint" role="status">{{ gscResourcesError }}</p><p v-else-if="gscResourcesLoaded&&!gscCandidates.length" class="hint">当前账号暂无其他待更新网站</p><ul v-if="gscCandidates.length"><li v-for="candidate in gscCandidates" :key="candidate.id"><span>{{ candidate.domain }}<small v-if="!candidate.known" class="field-meta">待核对</small></span><button type="button" :aria-label="'切换到 '+candidate.domain" :disabled="busy" @click="switchGscResource(candidate.property)"><ActionIcon name="current" />切换</button></li></ul></section>
     <div v-if="gscPreview" class="preview">
      <div class="gsc-preview-heading"><div class="field-title"><h2>检查后保存</h2><span class="field-meta" :title="gscPreview.period_start+' 至 '+gscPreview.period_end">{{ gscShortDate(gscPreview.period_start) }} 至 {{ gscShortDate(gscPreview.period_end) }}</span></div><button type="button" class="primary gsc-save" aria-label="保存 GSC 记录" :disabled="busy||!canSaveGsc" :title="canSaveGsc?'保存当前 GSC 记录':'等待网页与整站日数据识别完整'" @click="saveGsc"><ActionIcon name="save" />保存</button></div>
-     <dl class="summary-grid gsc-summary"><div v-for="metric in summaryFields" :key="metric.key"><dt>{{ metric.label }}</dt><dd>{{ gscPreview.summary[metric.key] ?? '—' }}{{ metric.key==='ctr'&&gscPreview.summary.ctr!=null?'%':'' }}</dd></div></dl>
+     <GscMetrics :summary="gscPreview.summary" />
      <div v-if="ui.gsc" class="scroll" tabindex="0" role="region" aria-label="GSC 网页预览"><table><thead><tr><th>URL</th><th>展示</th><th>点击</th></tr></thead><tbody><tr v-for="(row,index) in ui.gsc.pages" :key="index"><td class="url"><div class="gsc-url"><a :href="row.url" :title="row.url" target="_blank" rel="noopener noreferrer">{{ gscUrlPath(row.url) }}</a><IconButton :icon="copiedUrl===row.url?'save':'copy'" :label="'复制 URL：'+row.url" @click="copyGscUrl(row.url)" /></div></td><td>{{ row.impressions ?? '—' }}</td><td>{{ row.clicks ?? '—' }}</td></tr></tbody></table></div>
     </div><InlineNotice v-model="notice" />
     <details class="manual"><summary>粘贴补齐</summary><label for="gsc-raw">网页榜单（URL、展示、点击）</label><textarea id="gsc-raw" v-model="ui.manual.raw" rows="5" placeholder="URL 展示 点击" />
@@ -58,6 +58,7 @@
 <script setup lang="ts">
 import { gscShortDate, gscUrlPath, pendingGscSites } from './gsc-view'
 import { useVisibleRefresh } from '../../src/composables/useVisibleRefresh'
+import GscMetrics from './components/GscMetrics.vue'
 import SiteSearchCollector from './SiteSearchCollector.vue'
 import {siteSearchTarget} from '../../shared/site-search'
 import QuickBar from './components/QuickBar.vue'
@@ -365,17 +366,20 @@ const shortcut=(key:string)=>{
   }
  })
 }
-const gscProperties=ref<string[]>([])
+const gscProperties=ref<string[]>([]),gscResourcesLoading=ref(false),gscResourcesLoaded=ref(false),gscResourcesError=ref('')
 const gscCandidates=computed(()=>pendingGscSites(gscProperties.value,sites.value,Number(websiteId.value),gscClock.value))
 let resourcePage=''
-watch(()=>[ui.tab,pageIdentity.value,collector.value?.account,busy.value,bindingsOpen.value],async()=>{
+const resourceIdentity=()=>pageIdentity.value+'|'+(collector.value?.account||'')+'|'+Boolean(collector.value?.resourcesReady)
+const loadGscResources=async(force=false)=>{
  if(!ready||!authenticated.value||ui.tab!=='gsc'||busy.value||bindingsOpen.value||collector.value?.kind!=='gsc')return
- const key=pageIdentity.value+'|'+(collector.value.account||'')
- if(resourcePage===key)return
- resourcePage=key;gscProperties.value=[];rootBusy.value=true
- try{const result=await rpc({type:'GSC_RESOURCES'});if(key===pageIdentity.value+'|'+(collector.value?.account||''))gscProperties.value=result.properties}
- catch{/* Report capture remains usable when the resource picker is unavailable. */}finally{rootBusy.value=false}
-},{flush:'post'})
+ const key=resourceIdentity()
+ if(!force&&resourcePage===key)return
+ resourcePage=key;gscResourcesLoading.value=true;gscResourcesLoaded.value=false;gscResourcesError.value='';gscProperties.value=[];rootBusy.value=true
+ try{const result=await rpc({type:'GSC_RESOURCES',force});if(key!==resourceIdentity())return;gscProperties.value=result.properties;gscResourcesLoaded.value=Boolean(result.complete);if(!result.complete)gscResourcesError.value='账号资源列表尚未读全，请点击刷新重试'}
+ catch(cause){if(key===resourceIdentity())gscResourcesError.value='账号网站读取失败：'+(cause as Error).message}
+ finally{gscResourcesLoading.value=false;rootBusy.value=false}
+}
+watch(()=>[ui.tab,pageIdentity.value,collector.value?.account,collector.value?.resourcesReady,busy.value,bindingsOpen.value],()=>{void loadGscResources()},{flush:'post'})
 const switchGscResource=(property:string)=>run(async()=>{await flushDrafts();await rpc({type:'SWITCH_GSC_RESOURCE',property});ui.manualPage='';const id=matchWebsite(sites.value,property);if(id)setWebsite(String(id))})
 let ready=false
 watch(ui,()=>{if(ready&&authenticated.value)uiWriter.update({draft:ui,owner:draftOwner})},{deep:true,flush:'sync'})

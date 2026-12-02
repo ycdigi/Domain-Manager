@@ -4,7 +4,7 @@ import { readGscPage } from './gsc-reader'
 import { readAhrefsPage } from './ahrefs-reader'
 import { collectorRevision } from './collector-revision'
 declare const chrome:any
-export type CollectorState={url:string;kind:'gsc'|'ahrefs'|'site-search';ready:boolean;mode?:'pages'|'daily';reason:string;revision?:string;preparable?:boolean;account?:string;pairReady?:boolean}
+export type CollectorState={url:string;kind:'gsc'|'ahrefs'|'site-search';ready:boolean;mode?:'pages'|'daily';reason:string;revision?:string;preparable?:boolean;account?:string;pairReady?:boolean;resourcesReady?:boolean}
 // Runs in Chrome's isolated world. Only availability metadata leaves the page.
 const host=globalThis as typeof globalThis&{__dmCollector?:{stop:()=>void}}
 host.__dmCollector?.stop()
@@ -22,7 +22,8 @@ host.__dmCollector?.stop()
    const account=[...document.querySelectorAll('[aria-label]')].find(el=>/^(Google 账号|Google Account):?[：\s]/i.test(el.getAttribute('aria-label')||''))?.getAttribute('aria-label')||''
    const labels=[...document.querySelectorAll<HTMLElement>('[role="tab"]')].filter(el=>el.getClientRects().length>0).map(el=>(el.innerText||el.textContent||'').trim())
    const pairReady=labels.some(label=>/^(网页|Pages)$/i.test(label))&&labels.some(label=>/^(天|日期|Dates?)$/i.test(label))
-   state={pairReady,...(account?{account}:{}),url:location.href,kind:'gsc',mode:daily?'daily':'pages',ready,preparable,revision:ready?collectorRevision('gsc',result):preparable?(daily?'prepare-daily':'prepare-pages'):'',reason:result.error||(ready?(daily?'读取整站每日数据':'读取网页 Top 10'):'未找到已加载数据')}
+   const resourcesReady=[...document.querySelectorAll('[role="combobox"][aria-controls]')].some(el=>el.getClientRects().length>0&&el.getAttribute('aria-label')===new URL(location.href).searchParams.get('resource_id'))
+   state={pairReady,resourcesReady,...(account?{account}:{}),url:location.href,kind:'gsc',mode:daily?'daily':'pages',ready,preparable,revision:ready?collectorRevision('gsc',result):preparable?(daily?'prepare-daily':'prepare-pages'):'',reason:result.error||(ready?(daily?'读取整站每日数据':'读取网页 Top 10'):'未找到已加载数据')}
   }else if(siteSearchTarget(location.href)){
    const result=readSiteSearch(),ready='estimated_count' in result
    state={url:location.href,kind:'site-search',ready,revision:ready?String(result.domain)+':'+result.estimated_count:'',reason:result.error||'读取 Site 数量'}

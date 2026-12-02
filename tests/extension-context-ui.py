@@ -591,8 +591,8 @@ def gsc_pending_resources(p):
   page.evaluate("""()=>{
    const input=document.createElement('input');input.setAttribute('role','combobox');input.setAttribute('aria-controls','fixture-properties');input.setAttribute('aria-label','https://example.test/');input.setAttribute('aria-expanded','false');input.readOnly=true;
    const list=document.createElement('div');list.id='fixture-properties';list.style.display='none';list.innerHTML=['https://example.test/','https://second.test/','https://foreign.test/'].map(value=>'<div role="option" data-resourceid="'+value+'" aria-setsize="3">'+value+'</div>').join('');
-   input.onclick=()=>{list.style.display='block';input.setAttribute('aria-expanded','true')};input.onkeydown=e=>{if(e.key==='Escape'){list.style.display='none';input.setAttribute('aria-expanded','false')}};
-   const account=document.createElement('button');account.setAttribute('aria-label','Google Account: Fixture (fixture@example.test)');document.body.append(input,list,account)
+   const trigger=document.createElement('div');trigger.setAttribute('role','button');trigger.setAttribute('aria-haspopup','menu');trigger.append(input);trigger.onclick=e=>{if(e.target===trigger){list.style.display='block';input.setAttribute('aria-expanded','true')}};input.onkeydown=e=>{if(e.key==='Escape'){list.style.display='none';input.setAttribute('aria-expanded','false')}};
+   const account=document.createElement('button');account.setAttribute('aria-label','Google Account: Fixture (fixture@example.test)');document.body.append(trigger,list,account)
   }""")
   switch=panel.get_by_role('button',name='切换到 second.test',exact=True);expect(switch).to_be_visible()
   expect(panel.get_by_role('button',name='切换到 foreign.test',exact=True)).to_have_count(0)
@@ -600,6 +600,52 @@ def gsc_pending_resources(p):
   switch.evaluate('el=>el.click()');expect(page).to_have_url(re.compile('resource_id=https%3A%2F%2Fsecond.test%2F'))
   expect(picker(panel)).to_have_value('2');assert not writes
 
+def gsc_resource_retry(p):
+ from datetime import datetime,timezone
+ with fixture(p,saved_at=datetime.now(timezone.utc).isoformat()) as (context,worker,panel,page):
+  visit(page)
+  region=panel.get_by_role('region',name='待更新 GSC 网站',exact=True)
+  expect(region.get_by_text(re.compile('读取失败'))).to_be_visible()
+  before=list(reads)
+  page.evaluate("""()=>{
+   const trigger=document.createElement('div');trigger.setAttribute('role','button');trigger.setAttribute('aria-haspopup','menu');
+   const input=document.createElement('input');input.setAttribute('role','combobox');input.setAttribute('aria-controls','fixture-retry');input.setAttribute('aria-label','https://example.test/');input.setAttribute('aria-expanded','false');trigger.append(input);
+   const list=document.createElement('div');list.id='fixture-retry';list.style.display='none';
+   trigger.onclick=e=>{if(e.target===trigger){list.style.display='block';input.setAttribute('aria-expanded','true')}};input.onkeydown=e=>{if(e.key==='Escape'){list.style.display='none';input.setAttribute('aria-expanded','false')}};
+   document.body.append(trigger,list)
+  }""")
+  expect(region.get_by_text(re.compile('资源列表未加载'))).to_be_visible(timeout=8000)
+  page.evaluate("""()=>{const list=document.getElementById('fixture-retry');for(const value of ['https://example.test/','https://second.test/']){const row=document.createElement('div');row.setAttribute('role','option');row.setAttribute('data-resourceid',value);row.setAttribute('aria-setsize','2');row.textContent=value;list.append(row)}}""")
+  refresh=region.get_by_role('button',name='刷新当前账号 GSC 网站',exact=True)
+  expect(refresh).to_be_enabled()
+  refresh.evaluate('el=>el.click()')
+  expect(region.get_by_role('button',name='切换到 second.test',exact=True)).to_be_visible()
+  assert page.locator('[aria-controls=fixture-retry]').get_attribute('aria-expanded')=='false'
+  assert reads==before and not writes
+
+cases['gsc-resource-retry']=gsc_resource_retry
+def gsc_large_metrics(p):
+ with fixture(p) as (context,worker,panel,page):
+  html=gsc_fixture().replace('title="3">3','title="361">361').replace('title="30">30','title="25524">25524').replace('title="10%">10%','title="1.4%">1.4%').replace('title="5">5','title="30.7">30.7')
+  context.route('https://search.google.com/**',lambda route:route.fulfill(content_type='text/html',body=html))
+  visit(page);expect(panel.locator('.gsc-summary dd')).to_have_text(['361','25.5K','1.4%','30.7'])
+  expect(panel.locator('.gsc-summary dd').nth(1)).to_have_attribute('title','25524')
+  for width in [320,390,421,430,640]:
+   panel.set_viewport_size(dict(width=width,height=900))
+   panel.wait_for_function("""()=>[...document.querySelectorAll('.gsc-summary dd')].every(el=>{const range=document.createRange();range.selectNodeContents(el);const rect=range.getBoundingClientRect();return rect.height<=36&&rect.width<=el.clientWidth+1})""")
+   labels=[el.bounding_box() for el in panel.locator('.gsc-summary dt').all()];assert max(x['y'] for x in labels)-min(x['y'] for x in labels)<1,labels
+   assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+  for value,formatted in [('9999','9999'),('10000','10K'),('559000','559K'),('999950','1M'),('1250000','1.3M'),('123456789','123.5M')]:
+   page.locator('button').filter(has_text='Total impressions').locator('span').evaluate('(el,value)=>{el.textContent=value;el.title=value}',value)
+   expect(panel.locator('.gsc-summary dd').nth(1)).to_have_text(formatted)
+   expect(panel.locator('.gsc-summary dd').nth(1)).to_have_attribute('title',value)
+   panel.set_viewport_size(dict(width=320,height=900))
+   panel.wait_for_function("""()=>[...document.querySelectorAll('.gsc-summary dd')].every(el=>{const range=document.createRange();range.selectNodeContents(el);const rect=range.getBoundingClientRect();return rect.height<=36&&rect.width<=el.clientWidth+1})""")
+  page.locator('button').filter(has_text='Total impressions').locator('span').evaluate("el=>{el.textContent='25524';el.title='25524'}")
+  expect(panel.locator('.gsc-summary dd').nth(1)).to_have_text('25.5K')
+  panel.set_viewport_size(dict(width=430,height=900));panel.locator('.gsc-summary').screenshot(path='/tmp/domain-gsc-metrics-fixed.png')
+
+cases['gsc-large-metrics']=gsc_large_metrics
 cases['gsc-compact-autocomplete']=gsc_compact_autocomplete
 cases['gsc-pending-resources']=gsc_pending_resources
 failed=[]
