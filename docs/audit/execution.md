@@ -92,3 +92,7 @@ TOOL_DRAFT 只读取精确当前键，不聚合旧逐站收入／续费。local-
 最终门槛：batch-11-latest-final.json 的 395 Node、网站／插件构建、lint、Functions／Worker 类型、引用与 diff 均通过；batch-11-latest-browser.json 六组插件回归通过（含 49 个上下文与 Markdown 未知版本保持）；batch-11-latest-pages.json 两组隔离 Pages+D1 验收通过；batch-11-latest-website.json 对最终维护表单文字和复制／账号流程再验通过。472 基线对象、最后提交、31 条外键、图节点和引用的 21 项复核通过，Mermaid 视觉渲染仍未验证。最终构建已同步到本机加载目录并再次重新加载，权限未扩大。源码退出已完成；真实 D1 数据迁移、其他 Profile 数据和生产部署不据此宣称完成。
 
 分批源码提交：GitHub 显式配置为 6efbef4；插件当前格式与 0.4.21 为 59c9fe2。审查、图、目录、归档哈希与验收记录随后单独提交。当前台账记录生成时的 Git 状态，提交后不把生成时“修改未提交”解释为仍有未完成改动。
+
+## 目录收口 1：统一工作约定
+
+按用户确认的清理计划，将样式规则合并至 AGENTS.md，规定目录、备份、构建与退役资料的唯一入口。空 wrangler.vars.json、重复旧环境声明及 STYLE-CLEANUP.md 已逐项查引用后移至 remove 原路径，字节哈希一致。保留现有类型声明、数据备份与插件存储。本批网站／插件构建、lint、Functions／监控类型检查和 395 项 Node 测试通过。首次引用检查发现固定盘点 Markdown 的三个链接仍指向旧路径，已同步改为归档位置，重跑通过（85 篇 Markdown、9 个归档）；diff 检查通过。

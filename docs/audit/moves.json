@@ -91,5 +91,44 @@
     ],
     "content_changes": "None; byte-identical archive.",
     "rollback": "Restore batch 8 code and move archive back as a single rollback."
+  },
+  {
+    "batch": "cleanup-1",
+    "source": "STYLE-CLEANUP.md",
+    "destination": "remove/STYLE-CLEANUP.md",
+    "sha256_before": "b6213f4cefaecc2dfe94b0db36605c71b8ccd7eb76e481f9238d2c762708f941",
+    "sha256_after": "b6213f4cefaecc2dfe94b0db36605c71b8ccd7eb76e481f9238d2c762708f941",
+    "reason": "清理约定合并至 AGENTS.md；退出重复规范入口",
+    "reference_changes": [
+      "AGENTS.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and this batch references together using Git and this ledger."
+  },
+  {
+    "batch": "cleanup-1",
+    "source": "wrangler.vars.json",
+    "destination": "remove/wrangler.vars.json",
+    "sha256_before": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "sha256_after": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "reason": "空 JSON 配置，无构建、测试或运行引用",
+    "reference_changes": [
+      "AGENTS.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and this batch references together using Git and this ledger."
+  },
+  {
+    "batch": "cleanup-1",
+    "source": "src/env.d.ts",
+    "destination": "remove/src/env.d.ts",
+    "sha256_before": "16adbb9ca5c123051512a5d6349f7aa6ce33f9107db128f52becb4c61d59d7e1",
+    "sha256_after": "16adbb9ca5c123051512a5d6349f7aa6ce33f9107db128f52becb4c61d59d7e1",
+    "reason": "旧 USER/PASS/VITE_API_TOKEN 声明无使用；保留 src/vite-env.d.ts 和现有 Functions 声明",
+    "reference_changes": [
+      "AGENTS.md"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore original path and this batch references together using Git and this ledger."
   }
 ]

@@ -340,7 +340,7 @@
 | [src/composables/useUnsavedChanges.ts](../../src/composables/useUnsavedChanges.ts) | 在用 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `176c800` / 2026-11-21 | `src/components/GscAccountsDialog.vue:17` (字面路径)；`src/components/ImportPanel.vue:74` (字面路径)；`src/components/PromptEditorDialog.vue:37` (字面路径)；共 12 处，完整列表见 CSV | 保留；批次 — |
 | [src/composables/useVisibleRefresh.ts](../../src/composables/useVisibleRefresh.ts) | 在用 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `16f7fed` / 2026-12-02 | `extension/src/App.vue:60` (字面路径)；`extension/src/Income.vue:12` (字面路径)；`extension/src/Maintenance.vue:11` (字面路径)；共 18 处，完整列表见 CSV | 保留；批次 — |
 | [src/composables/websiteSession.ts](../../src/composables/websiteSession.ts) | 在用 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `d6902ba` / 2026-11-26 | `src/components/WebsiteDetailDrawer.vue:153` (字面路径)；`tests/website-session.test.mjs:9` (字面路径)；`tests/website-session.test.mjs:9` (路径提及)；共 17 处，完整列表见 CSV | 保留；批次 — |
-| [src/env.d.ts](../../src/env.d.ts) | 在用；编译用途 | 由 tsconfig include 或引用类型加载；不是普通运行时 import；TypeScript 类型包含 | `1904bcc` / 2025-06-10 | 无已解析引用；见用途依据 | 保留；批次 — |
+| [src/env.d.ts](../../remove/src/env.d.ts) | 在用；编译用途 | 由 tsconfig include 或引用类型加载；不是普通运行时 import；TypeScript 类型包含 | `1904bcc` / 2025-06-10 | 无已解析引用；见用途依据 | 保留；批次 — |
 | [src/layouts/WorkspaceLayout.vue](../../src/layouts/WorkspaceLayout.vue) | 在用 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `16f7fed` / 2026-12-02 | `src/router/index.ts:3` (字面路径) | 保留；批次 — |
 | [src/main.ts](../../src/main.ts) | 在用 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `a9c2e9a` / 2026-10-31 | `DESIGN.md:9` (路径提及)；`docs/archive/2026-11-21-DESIGN.md:47` (文档引用)；`docs/archive/2026-11-21-DESIGN.md:47` (路径提及)；共 9 处，完整列表见 CSV | 保留；批次 — |
 | [src/router/index.ts](../../src/router/index.ts) | 在用 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `f4bde44` / 2026-11-27 | `src/layouts/WorkspaceLayout.vue:28` (字面路径)；`src/main.ts:7` (字面路径)；`src/utils/request.ts:3` (字面路径) | 保留；批次 — |
@@ -497,7 +497,7 @@
 | [LICENSE](../../LICENSE) | 在用 | 编辑器／Git／许可用途；不要求运行代码引用；项目治理／开发环境 | `e113659` / 2025-06-11 | `docs/archive/2026-11-21-README.md:349` (文档引用) | 保留；批次 — |
 | [README.en.md](../../README.en.md) | 冲突；在用入口／部分条款过时 | 现行陈述与代码或后续 ADR 不一致；差异见 compatibility.md 的 D1—D6；领域／规范／历史文档，不作为运行代码 | `176c800` / 2026-11-21 | `docs/archive/2026-11-21-README.md:6` (文档引用) | 按代码修正文案并保留历史依据；批次 1 |
 | [README.md](../../README.md) | 冲突；在用入口／部分条款过时 | 现行陈述与代码或后续 ADR 不一致；差异见 compatibility.md 的 D1—D6；领域／规范／历史文档，不作为运行代码 | `f4bde44` / 2026-11-27 | `README.en.md:5` (文档引用)；`docs/archive/2026-11-21-DESIGN.md:9` (文档引用)；`docs/archive/2026-11-21-README.en.md:3` (文档引用)；共 4 处，完整列表见 CSV | 按代码修正文案并保留历史依据；批次 1 |
-| [STYLE-CLEANUP.md](../../STYLE-CLEANUP.md) | 在用 | 项目说明、领域术语或维护入口；存在引用或明确的项目约定用途；领域／规范／历史文档，不作为运行代码 | `176c800` / 2026-11-21 | 无已解析引用；见用途依据 | 保留；批次 — |
+| [STYLE-CLEANUP.md](../../remove/STYLE-CLEANUP.md) | 在用 | 项目说明、领域术语或维护入口；存在引用或明确的项目约定用途；领域／规范／历史文档，不作为运行代码 | `176c800` / 2026-11-21 | 无已解析引用；见用途依据 | 保留；批次 — |
 | [index.html](../../index.html) | 在用 | 构建、包管理、Pages 或 Manifest 约定入口；具体配置关系见 architecture.md；构建／运行配置 | `a9c2e9a` / 2026-10-31 | `scripts/lint-cleanup.mjs:50` (字面路径) | 保留；批次 — |
 | [package-lock.json](../../package-lock.json) | 在用 | 构建、包管理、Pages 或 Manifest 约定入口；具体配置关系见 architecture.md；构建／运行配置 | `4940fb2` / 2026-12-01 | 无已解析引用；见用途依据 | 保留；批次 — |
 | [package.json](../../package.json) | 在用 | 构建、包管理、Pages 或 Manifest 约定入口；具体配置关系见 architecture.md；构建／运行配置 | `16f7fed` / 2026-12-02 | `docs/archive/2026-11-21-STYLE-CLEANUP.md:52` (文档引用) | 保留；批次 — |
@@ -549,4 +549,4 @@
 | [vite.config.js](../../remove/vite.config.js) | 重复；配置副本／受跟踪生成物 | JS 与 TS 配置并行；Vite 当前实测加载 JS；composite 项目未设置独立输出位置；Vite 配置发现／TypeScript 输出 | `d34c030` / 2025-06-10 | 无已解析引用；见用途依据 | 先修构建再移入 remove/vite.config.js；批次 2 |
 | [vite.config.ts](../../vite.config.ts) | 在用 | 构建、包管理、Pages 或 Manifest 约定入口；具体配置关系见 architecture.md；构建／运行配置 | `d34c030` / 2025-06-10 | `tsconfig.node.json:10` (字面路径) | 保留；批次 — |
 | [wrangler.monitor.jsonc](../../wrangler.monitor.jsonc) | 在用 | 构建、包管理、Pages 或 Manifest 约定入口；具体配置关系见 architecture.md；构建／运行配置 | `f4bde44` / 2026-11-27 | `docs/archive/2026-11-21-website-monitoring.md:38` (文档引用)；`docs/prompt-library-release.md:17` (文档引用)；`scripts/backup-d1.mjs:13` (字面路径)；共 4 处，完整列表见 CSV | 保留；批次 — |
-| [wrangler.vars.json](../../wrangler.vars.json) | 不确定 | 内容为空对象；尚无明确消费者证据；不能凭空文件判为可删除；空配置候选 | `d34c030` / 2025-06-10 | 无已解析引用；见用途依据 | 待确认，禁止移动；批次 — |
+| [wrangler.vars.json](../../remove/wrangler.vars.json) | 不确定 | 内容为空对象；尚无明确消费者证据；不能凭空文件判为可删除；空配置候选 | `d34c030` / 2025-06-10 | 无已解析引用；见用途依据 | 待确认，禁止移动；批次 — |
