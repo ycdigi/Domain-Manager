@@ -1,6 +1,6 @@
 # 软件拓扑与逻辑树
 
-起始基线：`8ede47f`；现状图描述本地最新版 0.4.21 与配套网站源码，目标图描述发布后应保持的边界。图示不代表线上部署或真实 D1 数据迁移。
+起始基线：`8ede47f`；现状图描述插件 0.4.21 与配套网站源码。2026-12-03 后续完整升级已核验生产 D1 v1.38、Pages 与监控 Worker，实际版本与数据边界见 execution.md；目标图表示持续保持的职责边界。
 
 ## 现状拓扑
 
@@ -35,8 +35,8 @@ flowchart LR
   API -->|手动监控、域名在线检查、图标刷新| Sites
   API <--> JSON[JSON 导入／导出]
   API -->|GET backups 数据| Excel
-  SQL[本地 schema、38 个历史迁移及新增 v1.37] -. 本地演练 .-> Local[(隔离 SQLite／本地 D1)]
-  SQL -. 远程执行脚本存在，本轮未运行 .-> DB
+  SQL[本地 schema 与 40 份增量迁移] -. 本地与真实副本演练 .-> Local[(隔离 SQLite／本地 D1)]
+  SQL -. v1.37／v1.38 已授权原子升级 .-> DB
   Export[受保护的本机导出副本] --> Convert[离线预览与迁移工具]
   Convert --> Local
   Convert -. Profile 1 已取得受保护副本；离线工具不自行回写 .-> Draft
@@ -108,7 +108,7 @@ flowchart TB
   Backend --> A4[待处理队列与汇总仅查询 failure]
   Monitor --> M1[HTTP／标题检查与事件]
   Monitor --> M2[Cron、租约、保留期及 favicon 队列]
-  Backend --> A5[本地 D1 索引已收敛为 failure；生产未核验]
+  Backend --> A5[生产 D1：failure 索引与 AI 表当前约束已核验]
   Governance --> G1[唯一 TS 配置；输出进入忽略缓存]
   Governance --> G2[两入口共用技术栈识别器]
   Governance --> G3[现行文档对齐源码，历史计划明确适用状态]
@@ -153,7 +153,7 @@ flowchart TB
 | 运行／静态路径 | `public/_routes.json`、Pages 路由构建测试 | 只有 `/api/*` 进入 Functions；普通 SPA 路由由静态托管承接 |
 | 网站构建 | `package.json`、Vite 配置、TS config | `npm run build` → 类型检查与 Vite → dist；当前仅发现并加载 TS 配置 |
 | 插件构建 | `scripts/build-extension.mjs`、manifest | 独立 Vite 配置 `configFile:false`；侧栏／后台加两份注入 bundle → dist-extension 4；构建不等同安装 |
-| 监控 Worker | `wrangler.monitor.jsonc` 的 main 与 env | 生产 Cron 每分钟；preview 无 Cron 且 MONITOR_ENABLED=false；本轮未部署 |
+| 监控 Worker | `wrangler.monitor.jsonc` 的 main 与 env | 生产 Cron 每分钟；preview 无 Cron 且 MONITOR_ENABLED=false；生产已发布并确认后续成功巡检 |
 
 完整 D1 外键图及没有外键的表见 [数据库结构与完整外键图](../database-structure.md)。Excel 当前工作表列表不覆盖所有 JSON 备份表，两者都不能替代完整 SQL 恢复；本轮仅记录边界，不扩大导出功能。
 
@@ -166,12 +166,12 @@ flowchart TB
 | C1 构建副本 | Vite、TS config | 唯一 TS 配置；插件仅输出当前加载目录 | 重复配置已归档；生成物不留备份，按 AGENTS.md |
 | C2 文档冲突 | docs 五份指南、AGENTS、ADR | 当前行为以源码与本次验收为准 | 历史设计／发布／报告移至 remove；图表按实际交互修正 |
 | C3 技术栈识别 | scripts/enrich-domains.mjs、shared 识别器 | 共享同一识别规则 | 旧重复实现已退出，Node 回归维护边界 |
-| C4 监控状态 | work-queue、monitor、schema | failure 是 attention 查询与部分索引的统一条件 | 本地 v1.37 正反迁移核验；生产版本未验证 |
+| C4 监控状态 | work-queue、monitor、schema | failure 是 attention 查询与部分索引的统一条件 | 本地 v1.37 正反迁移与生产谓词已核验 |
 | C5 Token 备注迁移 | github-credentials、Resources、credentials API | 只通过显式 Token 字段写入加密凭据 | 正常加载／复制不迁移；旧接口归档，日志与备份继续脱敏 |
 | C6 推送回退 | 维护入口、网站账号关系 | 显式 github_push_url＋唯一直接 GitHub 账号 | 不从主要仓库推导；真实旧数据裁定须本地 SQL 副本 |
 | C7 旧草稿转换 | App、各工具、local-draft | 仅接受工具当前格式，未知格式拒绝且不覆盖 | 运行转换已退出；离线副本工具保留，未裁定数据不被吞掉 |
 | C8 插件通信 | protocol、rpc、bridge、background | 类型联合与运行时校验维护权限／会话边界 | 必要 MV3 后台保留；历史聚合退出，当前消息回归验证 |
 | C9 测试旧标签 | tests/extension_navigation.py 与六套浏览器测试 | 使用当前入口语义 | 无旧名称回退；隔离 MV3 验收通过才接受路径调整 |
-| C10 schema 一致性 | schema、39 份迁移、structure-migration 回归 | 新库与适用升级链比较完整定义与行为 | 本地合成验证；不把 JSON 备份当完整 SQL 或宣称线上迁移 |
+| C10 schema 一致性 | schema、40 份迁移、structure-migration 回归 | 新库、适用升级链与完整生产副本比较结构与行为 | v1.38 补齐 v1.15 AI 表遗漏；真实副本原行／序号与正反迁移通过，生产变更表摘要一致 |
 
-目录目标：五份指南、六份审计入口、`scripts/migrations/` 的 39 份原文 SQL、一个插件构建目录。历史源码与资料只有 `remove/<原相对路径>` 一个落点，已有私有备份原位保护。回滚通过 Git、移动台账及重新构建，不新建日期或编号副本。
+目录目标：五份指南、六份审计入口、`scripts/migrations/` 的 40 份 SQL（39 份原历史文件不改，新增 v1.38）、一个插件构建目录。历史源码与资料只有 `remove/<原相对路径>` 一个落点，已有私有备份原位保护。回滚通过 Git、移动台账、配套反向 SQL 及必要数据恢复，不新建构建副本。

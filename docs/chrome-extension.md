@@ -129,7 +129,7 @@ WordPress 自动数量读取只支持未筛选的文章列表 `/wp-admin/edit.ph
 
 GSC 保存的 `recorded_date` 由服务端按 Asia/Shanghai 生成，返回服务端的 `gsc_saved_at`。不到更新间隔返回 HTTP 429，`data.next_update_at` 为下一次可更新时间。CTR 使用百分数（2 表示 2%）。新增 GSC 保存必须携带 `daily`（最多 100 条，日期不可重复或越界）；历史记录 GET、备份及恢复兼容没有每日明细的旧数据。每日明细随一份快照保存为 JSON，不增加按天写入请求或数据库表。
 
-现行配套结构为 v1.37；按目标库实际缺失版本逐项预检和本地演练，不能只执行 Top 10 的 v1.32／v1.33 后直接连接当前应用。v1.33 的 ALTER TABLE 不可重复执行。迁移与完整恢复协议见 [分批计划](audit/batches.md)，结构见 [数据库说明](database-structure.md)。
+现行配套结构为 v1.38；按目标库实际缺失版本逐项预检和本地演练，不能只执行 Top 10 的 v1.32／v1.33 后直接连接当前应用。v1.33 的 ALTER TABLE 不可重复执行。迁移与完整恢复协议见 [分批计划](audit/batches.md)，结构见 [数据库说明](database-structure.md)。
 
 本次开发不自动执行远程迁移或发布。要连接线上服务，须先部署配套后端和前端。
 
