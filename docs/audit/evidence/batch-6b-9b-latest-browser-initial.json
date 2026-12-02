@@ -1,0 +1,20 @@
+{
+  "workspace": "/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-6b-9b-latest-8819y464",
+  "checks": [
+    {
+      "check": "extension-ui.py",
+      "exit_code": 0,
+      "seconds": 4.71
+    },
+    {
+      "check": "extension-workbench-ui.py",
+      "exit_code": 0,
+      "seconds": 11.2
+    },
+    {
+      "check": "extension-context-ui.py",
+      "exit_code": 1,
+      "seconds": 89.7
+    }
+  ]
+}

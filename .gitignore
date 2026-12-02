@@ -38,3 +38,8 @@ wrangler.toml
 
 # Local TypeScript output and build metadata
 /.cache/
+
+# Retired local build outputs; hash ledger is tracked separately
+/remove/dist*/
+/remove/dist-extension.zip
+/remove/build-revisions/

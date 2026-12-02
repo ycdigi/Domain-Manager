@@ -1,0 +1,7 @@
+{
+  "check": "website-maintenance-ui.py",
+  "workspace": "/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-8-latest-yx3biqx5",
+  "exit_code": 0,
+  "seconds": 5.0,
+  "output": "PASS: GitHub clipboard, WordPress login links, saved destinations, account Token input\n"
+}

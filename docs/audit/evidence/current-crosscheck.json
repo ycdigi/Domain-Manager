@@ -83,7 +83,7 @@
     {
       "check": "copy-post-contract",
       "passed": true,
-      "actual": "POST; multiple accounts rejected before migration"
+      "actual": "POST; explicit push address/direct account; no implicit migration or fallback"
     },
     {
       "check": "mermaid-fences-architecture.md",
@@ -118,8 +118,8 @@
     {
       "check": "archive-count",
       "passed": true,
-      "actual": 5
+      "actual": 6
     }
   ],
-  "limitations": "Local structure and Mermaid extraction only; no Mermaid renderer, remote D1 or real user profile"
+  "limitations": "Local structure and Mermaid extraction only; no Mermaid renderer or remote D1; real Chrome smoke recorded separately"
 }

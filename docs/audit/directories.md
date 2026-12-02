@@ -11,16 +11,20 @@
 | tests、tests/fixtures | 在用，保留 | Node 通配调用、具名 Python 验收、旧 schema 升级；未运行的浏览器脚本不声称通过 |
 | docs/adr、docs/archive、docs/plans、docs/requirements、docs/specs | 历史文件按台账保留 | 不以过时删除历史决策；适用状态／替代关系已标注，历史断链已修正 |
 | docs/audit | 在用，本轮审查与证据 | 当前执行记录、逐项复核、基线与当前台账、Mermaid 图、每批实际结果 |
-| remove | 过时／重复文件的归档，在用作回滚证据 | 五个原文件哈希不变，保留原相对路径；活跃源码、测试、脚本和构建配置引用检查 |
+| remove | 过时／重复文件的归档，在用作回滚证据 | 六个跟踪文件哈希不变；旧构建另有逐文件哈希，保留原相对路径；活跃源码、测试、脚本和构建配置引用检查 |
 | .vscode | 在用，保留 | 跟踪的编辑器项目配置，不要求业务代码 import |
 | .github | 不确定，原位保留 | 当前没有跟踪文件，不据空目录推断可删或恢复旧 Workflow |
-| dist、dist-extension | 在用作构建输出，原位保留 | Git 忽略；开发构建生成，不等于当前 Chrome 加载路径。本轮构建在隔离副本完成 |
-| dist-extension 4 | 在用，原位保留 | 用户明确提供加载来源；manifest 0.4.20，六个 Chrome Profile 安装元数据匹配该路径，未覆盖或移动 |
-| dist-extension 2、dist-extension 3 | 不确定，原位保留 | manifest 分别为 0.2.0／0.2.1；不能由较旧版本推断其他使用／恢复用途已退出 |
-| backups、.wrangler | 不确定，原位保留 | 受忽略的本机数据与运行状态；用户确认暂无可授权演练的完整 SQL 导出，未读取备份数据或执行迁移 |
+| dist、dist-extension | 在用，已生成当前构建 | 原输出移至 remove 原相对路径后重建；网站构建与 0.4.21 插件通过 |
+| dist-extension 4 | 在用，已更新至 0.4.21 | 原 0.4.20 全目录移至 remove/dist-extension 4；新输出与 dist-extension 逐文件一致；Chrome 重新加载显示 0.4.21 及同一加载来源 |
+| dist-extension 2、dist-extension 3、旧 ZIP | 过时，移至 remove 原相对路径 | 用户要求完整最新版后，0.2.0／0.2.1 与旧打包退出当前目录；逐文件哈希一致，保留恢复，新 ZIP 为 0.4.21 |
+| backups、.wrangler | 不确定，原位保留 | 受忽略的本机数据与运行状态；用户确认暂无可授权演练的完整 SQL 导出，未读取既有备份正文或执行数据库迁移；本轮新增受保护 Profile 1 草稿投影 |
 | node_modules | 在用，原位保留 | 现有依赖供构建／检查使用；未安装或升级依赖 |
 | .hallmark | 不确定，原位保留 | 被 Git 忽略；与本轮业务兼容收口没有明确引用或退出证据 |
 
-根目录归档：DASHBOARD-VERIFICATION.md、vite.config.js、vite.config.d.ts、tsconfig.tsbuildinfo、tsconfig.node.tsbuildinfo；逐项原／新位置及引用修正见 [moves.json](moves.json)。schema、38 个历史迁移、现行 vite.config.ts、根级规范及回归入口保留，另新增 v1.37 正向 SQL。没有直接删除目录或未知文件。
+根目录归档：DASHBOARD-VERIFICATION.md、vite.config.js、vite.config.d.ts、tsconfig.tsbuildinfo、tsconfig.node.tsbuildinfo；逐项原／新位置及引用修正见 [moves.json](moves.json)。schema、38 个历史迁移、现行 vite.config.ts、根级规范及回归入口保留，另新增 v1.37 正向 SQL。另将退役自动迁移接口移至 remove/functions/api/resources/credentials/migrate/index.ts。没有直接删除目录或未知文件。
 
-扩展安装核对只依据用户给出的 ID akoehjailgjfnmomnkmgbilahlbphkid 定位 Preferences／Secure Preferences 中的对应条目，未输出其他扩展或浏览器个人数据。Default、Profile 1、2、6、9、13 均配置 dist-extension 4，且各有 Local Extension Settings 目录；不说明它们全部当前启用。没有读取草稿、直接拷贝活跃 LevelDB、关闭浏览器或修改 Profile。[待补充:各 Profile 当前使用情况及一致性受保护导出副本]。因此 6b／9b 的退出仍未验证。
+扩展安装核对按用户给定 ID 定位，后续通过 Chrome 版本页确认当前 Profile 1。从扩展可信页读取限定草稿投影，不读取会话 Token、不直接拷贝活跃 LevelDB。实际 Chrome 已重新加载 0.4.21，同一加载来源，Service Worker 列出且无“无效”标记；实际侧栏当前网站和 GSC 预览恢复。其他 Profile 未进行数据回写，不再作为旧代码退出条件。
+
+本机旧构建归档见 [local-build-archives.json](evidence/local-build-archives.json)，6 个输出位置合计 87 个文件逐项哈希前后相同，生成物受 Git 忽略。当前构建及真实 Chrome 观察见 [local-current-build.json](evidence/local-current-build.json)。跟踪文件移动总数仍为六，不与本机生成物计数混用。
+
+最终维护提示修正后，首份网站预览的 42 文件另保留于 remove/build-revisions/0.4.21-first/dist；哈希及最终构建文件见 local-current-build.json。原始旧输出 87 文件的台账不变。最终插件构建已在此前确认的 Chrome 窗口再次重新加载；另一个未安装此扩展的 Profile 未安装或修改。

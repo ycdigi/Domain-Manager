@@ -1,6 +1,6 @@
 # 插件草稿本地迁移（批次 6a）
 
-用户确认 0.4.20、扩展 ID akoehjailgjfnmomnkmgbilahlbphkid、加载目录 dist-extension 4。仅按此 ID 只读核对 Chrome 安装元数据：Default、Profile 1、2、6、9、13 均配置该目录且存在扩展存储目录；这不证明六个 Profile 当前都在使用。未读取草稿、未打开 LevelDB 或修改实际 Profile，也未退出旧读取分支。[待补充:各 Profile 使用情况及一致性完整导出副本]。工具只在导出的 JSON 副本上运行，不写 Chrome storage、不调用网站或 D1。
+当前插件 0.4.21 仅支持各工具当前格式，不再隐式迁移。用户确认原加载目录 dist-extension 4，并经 Chrome 版本页核实 Profile 1。已从可信扩展页取得两次一致的草稿投影，原文件 SHA-256 b824f27bf95aaf31c69e1f0df809c6eb062fce602a70f2cd0d424f215359e708，存放于受忽略的 backups/plugin-profile-migration/Profile-1-2026-12-03，目录 0700、文件 0600；不含会话 Token。其他 Profile 未进行数据回写。按 [ADR 0021](../adr/0021-current-version-only.md)，这不再是源码退出的前置条件。工具只转换导出副本，不写 Chrome storage、不调用网站或 D1。
 
 输入为受控导出的 chrome.storage.local 完整对象，至少包含 draftOwner、connection.origin，以及需迁移的 draft/toolDrafts；GSC 还需要同源 sites.items。连接会话及草稿可能敏感，输入／输出只保存在受保护的本机目录，不提交 Git。正式导出／回写前须确认 Profile 和身份并备份；本轮未执行。不要从浏览器正在使用的 LevelDB 文件直接拷贝后修改。
 
@@ -17,4 +17,7 @@ GSC 复用网站唯一匹配规则，分别根据资源确定归属；缓存来�
 
 验收包括合成数据迁移前后完整性、冲突保留、重跑结果一致、CLI 原输入不变／新输出 0600，以及把迁移结果加载到真实构建插件，在收入、续费、维护界面读取字段；没有自动提交业务请求。实际 Profile 数据仍标记为未验证。
 
-回滚：离线副本转换不改变输入；使用原输入恢复受控测试环境。真实 Profile 回写须先关闭使用中的插件页面并固定版本，使用相应完整备份与配套版本恢复；不能用业务 JSON 备份代替 Chrome 本机数据。待 6b 用户逐项确认后才另行移走旧转换分支。
+回滚：离线副本转换不改变输入；使用原输入恢复受控测试环境。真实 Profile 回写须先关闭使用中的插件页面并固定版本，使用相应完整备份与配套版本恢复；不能用业务 JSON 备份代替 Chrome 本机数据。6b 已按最新版决定退出运行时旧转换；未知或冲突副本继续保留。
+
+
+实际 Profile 1 副本：根 version 2、Ahrefs／Markdown／Site 当前 v1、context 当前无版本；旧 renewal 为单份空输入及活动选择。离线新副本仅新增 renewal:global，保留活动选择、raw、expiry_date、嵌套 domains 与全部原键／值。相邻旧键不表示新版本会读取它们。遇到未处理 legacy／unassignedGsc 时当前运行拒绝恢复，不静默覆盖，须在副本明确裁定。

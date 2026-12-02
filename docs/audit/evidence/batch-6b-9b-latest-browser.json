@@ -1,0 +1,35 @@
+{
+  "workspace": "/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-6b-9b-latest-gen2uemu",
+  "checks": [
+    {
+      "check": "extension-ui.py",
+      "exit_code": 0,
+      "seconds": 5.46
+    },
+    {
+      "check": "extension-workbench-ui.py",
+      "exit_code": 0,
+      "seconds": 11.32
+    },
+    {
+      "check": "extension-context-ui.py",
+      "exit_code": 0,
+      "seconds": 84.6
+    },
+    {
+      "check": "extension-toolbar-ui.py",
+      "exit_code": 0,
+      "seconds": 7.48
+    },
+    {
+      "check": "extension-markdown-ui.py",
+      "exit_code": 0,
+      "seconds": 15.97
+    },
+    {
+      "check": "ahrefs-ui.py",
+      "exit_code": 0,
+      "seconds": 3.97
+    }
+  ]
+}

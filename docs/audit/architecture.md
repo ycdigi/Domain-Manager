@@ -1,6 +1,6 @@
 # 软件拓扑与逻辑树
 
-起始基线：`8ede47f`；现状图已按批次 1—10 的本地实现更新。图示不代表线上部署、真实数据迁移或用户草稿已验收。
+起始基线：`8ede47f`；现状图描述本地最新版 0.4.21 与配套网站源码，目标图描述发布后应保持的边界。图示不代表线上部署或真实 D1 数据迁移。
 
 ## 现状拓扑
 
@@ -10,7 +10,7 @@ flowchart LR
     Web[Vue 网站]
     Cache[会话缓存与写入队列]
     Panel[MV3 插件侧栏]
-    Draft[本机缓存与多版本草稿]
+    Draft[本机缓存与当前格式草稿]
     BG[后台 bridge：消息类型／校验／权限／会话／白名单]
     DOM[已授权页面 DOM：GSC／Ahrefs／Site／内容]
     MD[Markdown Worker 与导出]
@@ -27,7 +27,7 @@ flowchart LR
   BG <-->|允许的 API| API
   AI[人工触发 AI 工作流] <-->|API_TOKEN：ai/sync 与 Top 10| API
   API <--> DB[(D1)]
-  API --> GH[资源页／复制时 Token 迁移与仓库回退]
+  API -->|认证复制，只读| GH[显式推送地址／直接账号／加密默认 Token]
   GH <--> DB
   Cron[Cron] --> Worker[监控 Worker]
   Worker <--> DB
@@ -39,7 +39,7 @@ flowchart LR
   SQL -. 远程执行脚本存在，本轮未运行 .-> DB
   Export[受保护的本机导出副本] --> Convert[离线预览与迁移工具]
   Convert --> Local
-  Convert -. 真实副本未提供，未回写 .-> Draft
+  Convert -. Profile 1 已取得受保护副本；离线工具不自行回写 .-> Draft
   Docs[入口规范／ADR／计划／历史记录] -. 现行入口与历史适用状态 .-> API
 ```
 
@@ -101,10 +101,10 @@ flowchart TB
   Extension --> E1[GSC／Ahrefs／Site 页面采集与预览]
   Extension --> E2[本机草稿、网址绑定及 Markdown]
   Extension --> E3[后台权限与会话边界]
-  Extension --> E4[仍在正常加载中执行旧草稿转换]
+  Extension --> E4[仅接受当前格式；不支持的草稿保留并报错]
   Backend --> A1[认证、校验、集合读取与原子写入]
-  Backend --> A2[资源页／复制接口 Token 迁移]
-  Backend --> A3[主要仓库地址／账号回退]
+  Backend --> A2[账号显式 Token 写入与安全脱敏]
+  Backend --> A3[推送仅使用显式地址与直接账号]
   Backend --> A4[待处理队列与汇总仅查询 failure]
   Monitor --> M1[HTTP／标题检查与事件]
   Monitor --> M2[Cron、租约、保留期及 favicon 队列]
@@ -134,7 +134,7 @@ flowchart TB
   Services --> S3[Worker 仅调度有效状态与租约]
   Migration --> X1[受保护数据副本与迁移预览]
   Migration --> X2[冲突保留、人工裁定、结果核验]
-  Migration --> X3[核验后删除对应运行时兼容]
+  Migration --> X3[运行时旧转换已退出；离线副本供恢复]
   Evidence --> V1[唯一构建配置与共享技术栈识别]
   Evidence --> V2[现行文档与明确 ADR 替代关系]
   Evidence --> V3[逐文件引用台账与逐批回滚]

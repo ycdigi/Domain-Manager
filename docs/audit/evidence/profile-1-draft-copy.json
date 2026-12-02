@@ -1,0 +1,39 @@
+{
+  "profile": "Profile 1",
+  "extension_id": "akoehjailgjfnmomnkmgbilahlbphkid",
+  "date": "2026-12-03",
+  "original_sha256": "b824f27bf95aaf31c69e1f0df809c6eb062fce602a70f2cd0d424f215359e708",
+  "migrated_sha256": "df2368ae88a585a53b7ffb2b9fab0129c31181c0aa3a01f4ab1786b8212e02b9",
+  "projection_fields": [
+    "connection",
+    "draft",
+    "draftOwner",
+    "sites",
+    "toolDrafts"
+  ],
+  "session_token_exported": false,
+  "original_unchanged": true,
+  "all_original_tool_keys_and_values_retained": true,
+  "new_keys": [
+    "renewal:global"
+  ],
+  "root_version": 2,
+  "tool_counts": {
+    "ahrefs:global": 5,
+    "context:24": 8,
+    "context:26": 8,
+    "context:32": 8,
+    "context:54": 8,
+    "markdown:global": 5,
+    "renewal:37": 4,
+    "site-search:107": 3,
+    "site-search:128": 4,
+    "site-search:131": 3,
+    "site-search:136": 4
+  },
+  "private_directory_mode": "0o700",
+  "original_mode": "0o600",
+  "migrated_mode": "0o600",
+  "applied_to_live_storage": false,
+  "limitation": "Only this protected export is verified; runtime code ignores retired keys. Other Profiles and live D1 were not migrated."
+}

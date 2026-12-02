@@ -1,0 +1,87 @@
+{
+  "batch": "8-latest",
+  "temporary_workspace": "/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-8-latest-yx3biqx5",
+  "checks": [
+    {
+      "check": "maintenance",
+      "args": [
+        "node",
+        "scripts/check-maintenance.mjs"
+      ],
+      "exit_code": 0,
+      "seconds": 0.04
+    },
+    {
+      "check": "lint",
+      "args": [
+        "npm",
+        "run",
+        "lint:cleanup"
+      ],
+      "exit_code": 0,
+      "seconds": 0.13
+    },
+    {
+      "check": "build",
+      "args": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "exit_code": 0,
+      "seconds": 7.84
+    },
+    {
+      "check": "extension-build",
+      "args": [
+        "npm",
+        "run",
+        "build:extension"
+      ],
+      "exit_code": 0,
+      "seconds": 3.81
+    },
+    {
+      "check": "functions-types",
+      "args": [
+        "node_modules/.bin/tsc",
+        "--noEmit",
+        "-p",
+        "functions/tsconfig.json"
+      ],
+      "exit_code": 0,
+      "seconds": 0.62
+    },
+    {
+      "check": "monitor-types",
+      "args": [
+        "npm",
+        "run",
+        "typecheck:monitor"
+      ],
+      "exit_code": 0,
+      "seconds": 0.39
+    },
+    {
+      "check": "node-tests",
+      "args": [
+        "node",
+        "--test",
+        "tests/*.test.mjs"
+      ],
+      "exit_code": 0,
+      "seconds": 37.04,
+      "summary": "calendar-month cutoff clamps month-end and respects explicit classification overrides\n  ---\n  duration_ms: 40.259917\n  type: 'test'\n  ...\n1..393\n# tests 393\n# suites 0\n# pass 393\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 37001.555917\n"
+    },
+    {
+      "check": "diff",
+      "args": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0,
+      "seconds": 0.02
+    }
+  ]
+}

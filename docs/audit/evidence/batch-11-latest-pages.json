@@ -1,0 +1,19 @@
+{
+  "workspace": "/var/folders/q1/bg4v0j953pn28dcnzn1l4bqw0000gn/T/domain-manager-6b-9b-latest-gen2uemu",
+  "database": "isolated local Miniflare D1; current schema; synthetic data",
+  "service": "http://127.0.0.1:8796",
+  "checks": [
+    {
+      "check": "website-management-local-ui.py",
+      "exit_code": 0,
+      "seconds": 11.68,
+      "output": "Website management local Pages + D1 acceptance passed\n"
+    },
+    {
+      "check": "portfolio-local-ui.py",
+      "exit_code": 0,
+      "seconds": 10.63,
+      "output": "Local Pages + D1 API and browser acceptance passed\n"
+    }
+  ]
+}
