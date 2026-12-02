@@ -120,3 +120,13 @@ TOOL_DRAFT 只读取精确当前键，不聚合旧逐站收入／续费。local-
 回滚：Git 同批恢复 SQL 原路径及 package／测试／指南引用，不涉及数据库恢复。新增 scripts/migrations 是本轮唯一新增的现行目录，维护入口为已有 package 命令、schema 与本地迁移测试，不新建迁移报告目录。
 
 本批网站／插件构建、lint、Functions／监控类型、395 项 Node 测试、引用／归档哈希和 diff 检查通过；Node 包含本地结构一致性、升级、正反索引迁移、重跑及数据保留断言。另将全部 39 份 SQL 与上一提交原路径逐字节 SHA 比较通过，34 个既有 package 迁移命令的目标路径全部存在，未执行其中任何远程命令。
+
+## 目录收口最终核验
+
+根目录从 81 项／60 个文件减至 37 项／18 个文件；docs 根目录五篇产品指南，audit 六份维护文件；39 份原文迁移在 scripts/migrations，插件只有 dist-extension 4 的 15 个构建文件。87 个已退役跟踪文件由唯一 moves.json 记录；544 个实际跟踪文件更新至 current-inventory.csv。remove/README 仍为有效归档入口，不计作退役文件。现有私有备份、node_modules、.wrangler 与插件存储继续保护，没有新增日期／编号目录、构建备份、ZIP 或逐轮验收 JSON。
+
+最终构建页面验收：website-maintenance-ui.py 在本机 Vite preview 上通过，验证 GitHub 复制、WordPress 登录链接、明确维护地址及 Token 输入；website-management-local-ui.py 与 portfolio-local-ui.py 在新建的临时 Miniflare Pages＋隔离 D1 上通过，只装载本地 schema 与合成数据。服务器和日志位于系统临时目录，验收后停止，未连接线上数据库。六组 MV3、395 项 Node、两端构建、lint、Functions／监控类型与引用／归档哈希验证见本轮各批实际记录。
+
+本地 schema 为 32 张业务表，实际 31 条外键与现行数据库 Mermaid 图的 31 条边一致。Mermaid 已核对文本结构与边数，视觉渲染布局未验证。用户没有提供完整本地 SQL，真实数据迁移、冲突裁定、其他 Profile 数据回写及生产版本仍未验证；不据本地页面通过宣称线上发布。
+
+回滚按四个清理提交逆序处理，源码与文档由 Git／移动台账恢复；SQL 只恢复路径与引用，数据库未改动；插件按配套源码重新构建至原加载路径，不复制旧构建备份。
