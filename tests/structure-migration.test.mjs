@@ -8,6 +8,58 @@ const canonicalSql = source => (source.replace(/\bIF NOT EXISTS\b/gi, '').match(
  .filter(token => !token.startsWith('--') && !token.startsWith('/*'))
  .map(token => token.startsWith("'") ? token : token.replace(/^"|"$/g, '').toLowerCase()).join(' ').replace(/ ;$/, '')
 
+test('upgrading the real v1.15 AI table shape restores current constraints without changing rows or sequences', () => {
+ const store=database(),fresh=database()
+ try {
+  const current=fs.readFileSync(new URL('../schema.sql',import.meta.url),'utf8')
+  const oldMigration=fs.readFileSync(new URL('../scripts/migrations/schema-migration-v1.15.0.sql',import.meta.url),'utf8')
+  const tables=['website_ai_notes','website_ai_note_versions']
+  const oldDefinitions=tables.map(name=>oldMigration.match(new RegExp(`CREATE TABLE ${name} \\([\\s\\S]*?\\n\\);`))[0]).join('\n')
+  const currentBlock=current.slice(current.indexOf('CREATE TABLE IF NOT EXISTS website_ai_notes ('),current.indexOf('CREATE TABLE IF NOT EXISTS website_operations ('))
+  assert.ok(currentBlock.includes('idx_website_ai_notes_site'))
+  store.init(current.replace(currentBlock,oldDefinitions+'\n'));fresh.init()
+  store.sql("INSERT INTO websites(id,name) VALUES(1,'AI migration'); INSERT INTO website_ai_notes(id,website_id,kind,content,created_at,updated_at,archived_at) VALUES(7,1,'想法说明','Original',NULL,NULL,NULL); INSERT INTO website_ai_note_versions(id,note_id,kind,content,version_no,created_at) VALUES(9,7,'想法说明','Original',1,NULL); INSERT INTO website_ai_notes(id,website_id,kind,content) VALUES(100,1,'AI提示词','Deleted'); INSERT INTO website_ai_note_versions(id,note_id,kind,content,version_no) VALUES(200,7,'想法说明','Deleted',2); DELETE FROM website_ai_note_versions WHERE id=200; DELETE FROM website_ai_notes WHERE id=100;")
+  const legacyDefinitions=store.sql("SELECT name,sql FROM sqlite_schema WHERE name IN ('website_ai_notes','website_ai_note_versions') ORDER BY name").map(x=>({...x,sql:canonicalSql(x.sql)}))
+  const rows=()=>tables.map(name=>store.sql(`SELECT * FROM ${name} ORDER BY id`))
+  const originalRows=rows(),originalSequences=store.sql("SELECT name,seq FROM sqlite_sequence WHERE name IN ('website_ai_notes','website_ai_note_versions') ORDER BY name")
+  const upgrade=fs.readFileSync(new URL('../scripts/migrations/schema-migration-v1.38.0.sql',import.meta.url),'utf8')
+  store.script('PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;\n'+upgrade+'\nCOMMIT;')
+  for(const name of tables)assert.deepEqual(store.sql(`PRAGMA table_info(${name})`),fresh.sql(`PRAGMA table_info(${name})`))
+  assert.deepEqual(rows(),originalRows)
+  assert.deepEqual(store.sql("SELECT name,seq FROM sqlite_sequence WHERE name IN ('website_ai_notes','website_ai_note_versions') ORDER BY name"),originalSequences)
+  for(const name of tables)assert.deepEqual(store.sql(`SELECT name,sql FROM sqlite_schema WHERE tbl_name='${name}' AND sql IS NOT NULL ORDER BY name`).map(x=>({...x,sql:canonicalSql(x.sql)})),fresh.sql(`SELECT name,sql FROM sqlite_schema WHERE tbl_name='${name}' AND sql IS NOT NULL ORDER BY name`).map(x=>({...x,sql:canonicalSql(x.sql)})))
+  assert.deepEqual(store.sql('PRAGMA foreign_key_check'),[])
+  assert.deepEqual(store.sql('PRAGMA integrity_check'),[{integrity_check:'ok'}])
+  const rollback=fs.readFileSync(new URL('../scripts/rollback/schema-v1.38.0.sql',import.meta.url),'utf8')
+  for(const sql of [upgrade,rollback,upgrade]){
+   store.script('PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;\n'+sql+'\nCOMMIT;')
+   assert.deepEqual(rows(),originalRows)
+   assert.deepEqual(store.sql("SELECT name,seq FROM sqlite_sequence WHERE name IN ('website_ai_notes','website_ai_note_versions') ORDER BY name"),originalSequences)
+   assert.deepEqual(store.sql('PRAGMA foreign_key_check'),[])
+   if(sql===rollback)assert.deepEqual(store.sql("SELECT name,sql FROM sqlite_schema WHERE name IN ('website_ai_notes','website_ai_note_versions') ORDER BY name").map(x=>({...x,sql:canonicalSql(x.sql)})),legacyDefinitions)
+  }
+  store.sql("INSERT INTO website_ai_notes(website_id,kind,content) VALUES(1,'AI提示词','New'); INSERT INTO website_ai_note_versions(note_id,kind,content,version_no) VALUES(101,'AI提示词','New',1)")
+  assert.equal(store.sql("SELECT id FROM website_ai_notes WHERE content='New'")[0].id,101)
+  assert.equal(store.sql("SELECT id FROM website_ai_note_versions WHERE content='New'")[0].id,201)
+  assert.ok(store.sql('SELECT created_at,updated_at FROM website_ai_notes WHERE id=101')[0].created_at)
+  assert.ok(store.sql('SELECT created_at FROM website_ai_note_versions WHERE id=201')[0].created_at)
+  assert.throws(()=>store.sql("INSERT INTO website_ai_notes(website_id,kind,content) VALUES(1,'invalid','Rejected')"),/CHECK constraint failed/)
+ } finally {store.close();fresh.close()}
+})
+
+test('v1.38 preserves deleted-ID high-water marks when both AI tables are empty', () => {
+ const store=database();store.init()
+ try {
+  store.sql("INSERT INTO websites(id,name) VALUES(1,'Empty AI'); INSERT INTO website_ai_notes(id,website_id,kind,content) VALUES(100,1,'想法说明','Delete'); INSERT INTO website_ai_note_versions(id,note_id,kind,content,version_no) VALUES(200,100,'想法说明','Delete',1); DELETE FROM website_ai_note_versions; DELETE FROM website_ai_notes;")
+  const migration=fs.readFileSync(new URL('../scripts/migrations/schema-migration-v1.38.0.sql',import.meta.url),'utf8')
+  for(let attempt=0;attempt<2;attempt++)store.script('PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;\n'+migration+'\nCOMMIT;')
+  store.sql("INSERT INTO website_ai_notes(website_id,kind,content) VALUES(1,'想法说明','New'); INSERT INTO website_ai_note_versions(note_id,kind,content,version_no) VALUES(101,'想法说明','New',1)")
+  assert.equal(store.sql('SELECT id FROM website_ai_notes')[0].id,101)
+  assert.equal(store.sql('SELECT id FROM website_ai_note_versions')[0].id,201)
+  assert.deepEqual(store.sql('PRAGMA foreign_key_check'),[])
+ } finally {store.close()}
+})
+
 test('current failure query can use the monitor partial index without retired states', () => {
  const store = database(); store.init()
  try {

@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "db:migrate:v1.38.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.38.0.sql --yes",
     "dev": "vite",
     "cf:usage": "node scripts/check-cloudflare-budget.mjs",
     "db:migrate:v1.36.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.36.0.sql --yes",

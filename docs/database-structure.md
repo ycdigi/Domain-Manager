@@ -1,6 +1,6 @@
 # 当前数据库结构
 
-结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.37，32 张业务表、58 个索引（含 SQLite 自动索引）、6 个触发器。此处描述本地源码，不声明线上版本。
+结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.38，32 张业务表、58 个索引（含 SQLite 自动索引）、6 个触发器。此处描述本地源码，不声明线上版本。
 
 网站账号与真实资源分开；网站收入与 AdSense 账号收入分开；公开页面数量、GSC、Ahrefs 与 Site 数量不互相推算。普通备份排除凭据、favicon、Runner 和租约，完整恢复须另外保存 SQL。
 
@@ -631,3 +631,7 @@ erDiagram
 历史迁移保留原内容，不删除或改写。ALTER ADD／DROP 等版本不能假定可重复执行；先检查实际列和索引，再按确定路径在本地副本演练。v1.25／v1.26 会清理旧结构，必须保留完整 SQL 和旧值归档。后续新增迁移需先给出前向、回滚及配套应用版本方案。
 
 D1 绑定名为 DB；监控 Worker 配置包含 production 和 preview。Pages 的实际绑定不由本地 Worker 配置推定。任何远程执行须单独授权。
+
+## v1.38 历史 AI 表修正
+
+v1.15 原迁移创建的 website_ai_notes／website_ai_note_versions 缺少当前 kind CHECK、三个 CURRENT_TIMESTAMP 默认值及两条索引。v1.38 通过同一次原子导入重建两表，保留所有原值（含 NULL）、主键、版本关联与 AUTOINCREMENT 高水位，再创建与 schema 相同的索引。已有内容不回填时间，不改写无效类型；预检发现无效类型时停止。回滚 SQL 位于 scripts/rollback/schema-v1.38.0.sql，恢复本次升级前的旧表契约；完整恢复还须受保护 SQL 或 Time Travel。前向、逆向、重跑须与配套应用一起验证，不能逐条拆成独立请求。

@@ -35,7 +35,7 @@ node --test tests/*.test.mjs
 
 Pages 项目为 domain-manager，构建 npm run build，产物 dist。D1 绑定名称 DB。登录需要 USER、PASS，AI 手动回写使用 API_TOKEN，凭据加密使用 CREDENTIAL_ENCRYPTION_KEY。这些值仅配置在服务端环境中。
 
-监控配置为 wrangler.monitor.jsonc，生产环境显式使用 --env production。新库使用 schema.sql；已有库不得重跑初始 schema，须按实际缺失版本逐项预检、备份并在本地副本演练，再执行相应增量迁移。仓库现行结构包含 v1.37，不能仅执行 v1.25／v1.26 后就部署当前应用。迁移与回滚协议见 [分批计划](docs/audit/batches.md)，当前结构见 [数据库说明](docs/database-structure.md)。本地审查不代表生产已升级。
+监控配置为 wrangler.monitor.jsonc，生产环境显式使用 --env production。新库使用 schema.sql；已有库不得重跑初始 schema，须按实际缺失版本逐项预检、备份并在本地副本演练，再执行相应增量迁移。仓库现行结构包含 v1.38，不能仅执行 v1.25／v1.26 后就部署当前应用。迁移与回滚协议见 [分批计划](docs/audit/batches.md)，当前结构见 [数据库说明](docs/database-structure.md)。本地审查不代表生产已升级。
 
 ## 数据入口
 
