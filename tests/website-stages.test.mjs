@@ -53,7 +53,7 @@ test('v1.30 changes the stage constraint while preserving every existing row, re
  const tables=store.sql("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map(r=>r.name)
  const before=Object.fromEntries(tables.map(t=>[t,store.sql('SELECT * FROM '+t)]))
  const triggers=store.sql("SELECT name,sql FROM sqlite_schema WHERE type='trigger' ORDER BY name")
- store.script(fs.readFileSync(new URL('../schema-migration-v1.30.0.sql',import.meta.url),'utf8'))
+ store.script(fs.readFileSync(new URL('../scripts/migrations/schema-migration-v1.30.0.sql',import.meta.url),'utf8'))
  for(const table of tables)assert.deepEqual(store.sql('SELECT * FROM '+table),before[table],table)
  assert.deepEqual(store.sql("SELECT name,sql FROM sqlite_schema WHERE type='trigger' ORDER BY name"),triggers)
  assert.deepEqual(store.sql('PRAGMA foreign_key_check'),[])

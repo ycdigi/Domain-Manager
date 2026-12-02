@@ -112,3 +112,11 @@ TOOL_DRAFT 只读取精确当前键，不聚合旧逐站收入／续费。local-
 构建脚本直接输出 `dist-extension 4`，六份现有 MV3 测试读取同一位置，插件指南同步安装路径。按用户明确允许直接清除生成物的选择，清除旧 `dist-extension`、ZIP 和 remove 内的历史构建／ZIP，共 145 个可再生成文件、18377774 字节；不归档、不复制当前构建、不操作插件存储。当前加载路径、manifest 0.4.21、ID／权限契约保持。
 
 网站／插件构建、lint、Functions／监控类型、395 项 Node、引用和 diff 检查通过；15 个构建文件、0.4.21 和完整 manifest 与源一致。六组 MV3 中五组首次通过，Markdown 组的 resize 后立即测量与 ResizeObserver 更新存在竞态，单独复现时通过；按原快捷栏测试等待 icons-only 布局状态，保留原 8px 精确间距断言后重跑通过。上下文组 49 个场景通过。实际 Chrome 同一 ID／加载路径已重新加载，0.4.21、Worker 与侧栏可用，原登录和网站选择保留；未触发真实业务保存。
+
+## 目录收口 4：迁移 SQL 归位
+
+39 份根目录 schema-migration SQL 移至 scripts/migrations，文件名、顺序和内容不变，逐文件 SHA-256 前后全部一致。根 schema.sql 保留；package 的既有命令名不变，仅修正 --file 路径；静态 URL、根路径和动态版本拼接测试均同步。历史 Markdown 修复可点击链接，冻结 CSV／JSON 与退役脚本内容保持原样。此批只移动文件，不运行 npm 远程迁移命令。
+
+回滚：Git 同批恢复 SQL 原路径及 package／测试／指南引用，不涉及数据库恢复。新增 scripts/migrations 是本轮唯一新增的现行目录，维护入口为已有 package 命令、schema 与本地迁移测试，不新建迁移报告目录。
+
+本批网站／插件构建、lint、Functions／监控类型、395 项 Node 测试、引用／归档哈希和 diff 检查通过；Node 包含本地结构一致性、升级、正反索引迁移、重跑及数据保留断言。另将全部 39 份 SQL 与上一提交原路径逐字节 SHA 比较通过，34 个既有 package 迁移命令的目标路径全部存在，未执行其中任何远程命令。

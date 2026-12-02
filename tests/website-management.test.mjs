@@ -88,7 +88,7 @@ test('backup round trip keeps clicks, undo tombstones and GSC associations, with
 test('v1.27 migration is additive and repeatable on a populated production-shaped schema',()=>{
  const old=execFileSync('git',['show','HEAD:schema.sql'],{encoding:'utf8'});store.init(old)
  store.sql("INSERT INTO websites(name) VALUES('Preserved'); INSERT INTO website_operations(website_id,operation_date,operation_kind) VALUES(1,'2026-11-21','SEO');")
- const sql=readFileSync(new URL('../schema-migration-v1.27.0.sql',import.meta.url),'utf8');store.script(sql);store.script(sql)
+ const sql=readFileSync(new URL('../scripts/migrations/schema-migration-v1.27.0.sql',import.meta.url),'utf8');store.script(sql);store.script(sql)
  assert.equal(store.sql('SELECT name FROM websites')[0].name,'Preserved');assert.equal(store.sql('SELECT COUNT(*) n FROM website_operations')[0].n,1);assert.equal(store.sql('SELECT COUNT(*) n FROM website_work_records')[0].n,0);assert.deepEqual(store.sql('PRAGMA foreign_key_check'),[])
 })
 

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { database } from './helpers/database.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const migration = fs.readFileSync(path.join(root, 'schema-migration-v1.15.0.sql'), 'utf8')
+const migration = fs.readFileSync(path.join(root, 'scripts/migrations/schema-migration-v1.15.0.sql'), 'utf8')
 const legacySchema = fs.readFileSync(path.join(root, 'tests/fixtures/schema-v1.14.sql'), 'utf8')
 
 test('v1.15 migration creates one pending-review website per legacy domain and moves its records', () => {

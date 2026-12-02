@@ -1,6 +1,6 @@
 # 当前数据库结构
 
-结构来源：[schema.sql](../schema.sql) 与根目录增量迁移。当前为 v1.37，32 张业务表、58 个索引（含 SQLite 自动索引）、6 个触发器。此处描述本地源码，不声明线上版本。
+结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.37，32 张业务表、58 个索引（含 SQLite 自动索引）、6 个触发器。此处描述本地源码，不声明线上版本。
 
 网站账号与真实资源分开；网站收入与 AdSense 账号收入分开；公开页面数量、GSC、Ahrefs 与 Site 数量不互相推算。普通备份排除凭据、favicon、Runner 和租约，完整恢复须另外保存 SQL。
 

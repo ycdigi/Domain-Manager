@@ -488,13 +488,13 @@
     "source": "docs/audit/inventory.md",
     "destination": "remove/docs/audit/inventory.md",
     "sha256_before": "a5548068f5a17e8e0dc02abcab679238ab0a7e850e27158a505de1f9917bc096",
-    "sha256_after": "1e29e7c105c03d245de00ea4df0a59438728833eed7b625c7e1cdfebde78ae9a",
+    "sha256_after": "1cf9076ccd01c0c9f3455d4d0f1d8cb128857a6f45899edd71e2bc27aef08cc6",
     "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
     "reference_changes": [
       "docs/audit/README.md",
       "remove/docs/audit/database.md"
     ],
-    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved. SQL relocation: relative Markdown links now point to scripts/migrations; historical inline paths remain unchanged.",
     "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
   },
   {

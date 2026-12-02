@@ -28,7 +28,7 @@
 
 `v1.27.0` 仅新增三张表和索引，可重复执行。新数据库使用完整 `schema.sql`，已有数据库不得重新初始化。
 
-2026-11-21 的生产结构检查发现 `websites.new_site_override` 缺失。该字段已存在于应用和初始化结构中，缺失会导致现有备份失败。执行前使用 `PRAGMA table_info(websites)` 核对；仅缺失时补执行现有 `schema-migration-v1.16.0.sql`，默认空值，不修改网站数据。已具备该列的数据库不得重复运行此旧迁移。
+2026-11-21 的生产结构检查发现 `websites.new_site_override` 缺失。该字段已存在于应用和初始化结构中，缺失会导致现有备份失败。执行前使用 `PRAGMA table_info(websites)` 核对；仅缺失时补执行现有 `scripts/migrations/schema-migration-v1.16.0.sql`，默认空值，不修改网站数据。已具备该列的数据库不得重复运行此旧迁移。
 
 当前已有库按实际缺失版本逐项升级，完整 SQL 副本演练与回滚协议见 [分批计划](../audit/batches.md)。旧的一次性 v1.27 演练脚本与发布记录已移入 `remove/`，不用于证明当前 v1.37 结构已完成升级。
 

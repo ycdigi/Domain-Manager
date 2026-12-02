@@ -59,7 +59,7 @@ test('only changes add history; stale/duplicate captures skip, zero and reversal
  const response=await endpoint.onRequestGet(context());assert.equal((await response.json()).data.length,5)
 })
 test('Site history migration is repeatable and JSON backups roundtrip without duplicated rows',async()=>{
- store.script(fs.readFileSync('schema-migration-v1.35.0.sql','utf8'));store.script(fs.readFileSync('schema-migration-v1.35.0.sql','utf8'))
+ store.script(fs.readFileSync('scripts/migrations/schema-migration-v1.35.0.sql','utf8'));store.script(fs.readFileSync('scripts/migrations/schema-migration-v1.35.0.sql','utf8'))
  await save(snapshot())
  store.sql("DELETE FROM websites WHERE id=2")
  const {exportBackup,restoreBackup}=await server.ssrLoadModule('/functions/domain/backup-restore.ts')

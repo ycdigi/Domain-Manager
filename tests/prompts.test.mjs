@@ -112,7 +112,7 @@ test('invalid prompt backup is rejected before any data is written',async()=>{
 })
 test('v1.31 migration can be reapplied without altering existing prompts or foreign keys',async()=>{
  const row=await create()
- const migration=fs.readFileSync(new URL('../schema-migration-v1.31.0.sql',import.meta.url),'utf8')
+ const migration=fs.readFileSync(new URL('../scripts/migrations/schema-migration-v1.31.0.sql',import.meta.url),'utf8')
  store.script(migration);store.script(migration)
  assert.equal((await call(detail.onRequestGet,ctx(undefined,'GET',String(row.id)))).content,row.content)
  assert.deepEqual(store.sql('PRAGMA foreign_key_check'),[])

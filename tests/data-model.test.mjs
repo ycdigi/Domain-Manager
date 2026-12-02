@@ -22,13 +22,13 @@ test('fresh schema is repeatable and owns operating data at website level', () =
 })
 
 test('v1.21 removes external-link tables while preserving portfolio data', () => {
-  const migrationPath = path.join(root, 'schema-migration-v1.21.0.sql')
+  const migrationPath = path.join(root, 'scripts/migrations/schema-migration-v1.21.0.sql')
   assert.equal(fs.existsSync(migrationPath), true, 'the removal migration must exist')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'remove-link-data-')); const file = path.join(dir, 'db.sqlite')
   try {
     run(file, `PRAGMA foreign_keys=ON;\n${schema}`)
     for (const version of ['1.17.0', '1.18.0', '1.19.0', '1.19.1', '1.20.0']) {
-      run(file, `PRAGMA foreign_keys=ON;\n${fs.readFileSync(path.join(root, `schema-migration-v${version}.sql`), 'utf8')}`)
+      run(file, `PRAGMA foreign_keys=ON;\n${fs.readFileSync(path.join(root, `scripts/migrations/schema-migration-v${version}.sql`), 'utf8')}`)
     }
     run(file, `
       INSERT INTO websites(name) VALUES ('Keep this website');
@@ -89,7 +89,7 @@ test('cleanup audit and workspace routes point at the portfolio implementation',
 })
 
 test('v1.23 adds operating scenarios and website batch history to an existing portfolio', () => {
-  const migrationPath = path.join(root, 'schema-migration-v1.23.0.sql')
+  const migrationPath = path.join(root, 'scripts/migrations/schema-migration-v1.23.0.sql')
   const legacySchema = fs.readFileSync(path.join(root, 'tests/fixtures/schema-v1.23.0.sql'), 'utf8').replace('    operating_scenario TEXT,\n    scenario_note TEXT,\n    page_count INTEGER CHECK (page_count IS NULL OR page_count >= 0),\n', '').split('\n\nCREATE TABLE IF NOT EXISTS website_batches')[0]
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'portfolio-batches-migration-')); const file = path.join(dir, 'db.sqlite')
   try {

@@ -28,7 +28,7 @@ test('native D1 accepts the Ahrefs batch SQL and preserves its conditional inser
  const db=await runtime.getD1Database('DB')
  await db.prepare('CREATE TABLE domains(id INTEGER PRIMARY KEY,domain TEXT)').run()
  await db.prepare("INSERT INTO domains VALUES(1,'EXAMPLE.test.')").run()
- for(const statement of readFileSync('schema-migration-v1.34.0.sql','utf8').replace(/--[^\n]*/g,'').split(';').filter(s=>s.trim()))await db.prepare(statement).run()
+ for(const statement of readFileSync('scripts/migrations/schema-migration-v1.34.0.sql','utf8').replace(/--[^\n]*/g,'').split(';').filter(s=>s.trim()))await db.prepare(statement).run()
  const login=await runtime.dispatchFetch('https://example.test/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test',password:'secret'})})
  const {data}=await login.json();assert.ok(data.token)
  const body={items:[{domain_id:1,domain:'example.test',captured_at:new Date().toISOString(),metrics:{dr:1,referring_domains:10,organic_traffic:15,organic_keywords:2,health_score:null,crawl_status:null}}]}
