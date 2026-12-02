@@ -138,6 +138,8 @@ test('copy uses account defaults and refuses missing credentials', async () => {
     ctx({ account_id: 1, label: 'main', token: 'test-secret', is_default: true }, 'POST'),
     201
   )
+  await call(copy.onRequestPost, ctx({}, 'POST'), 400)
+  store.sql("UPDATE websites SET github_push_url='https://github.com/org/repo' WHERE id=1; INSERT INTO website_accounts(website_id,account_id) VALUES(1,1)")
   const result = await call(copy.onRequestPost, ctx({}, 'POST'))
   assert.equal(
     result.text,

@@ -76,5 +76,20 @@
     ],
     "content_changes": "None; byte-identical archive.",
     "rollback": "Restore tsconfig and ignore changes from batch 2, then move archive to original path; restore all together."
+  },
+  {
+    "batch": "8",
+    "source": "functions/api/resources/credentials/migrate/index.ts",
+    "destination": "remove/functions/api/resources/credentials/migrate/index.ts",
+    "sha256_before": "4892c97094cf8c05ff7de21dac29dc14b990d449bd0b86b00f6cd8c54f0f3869",
+    "sha256_after": "4892c97094cf8c05ff7de21dac29dc14b990d449bd0b86b00f6cd8c54f0f3869",
+    "reason": "Latest-only decision: remove implicit runtime Token migration endpoint; retain explicit offline tooling.",
+    "reference_changes": [
+      "src/views/Resources.vue",
+      "functions/domain/github-credentials.ts",
+      "tests/api-routes.test.mjs"
+    ],
+    "content_changes": "None; byte-identical archive.",
+    "rollback": "Restore batch 8 code and move archive back as a single rollback."
   }
 ]

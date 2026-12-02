@@ -3,7 +3,6 @@
   <WorkspaceHeading title="部署与账号" subtitle="Cloudflare、VPS、虚拟主机与 GitHub"><UiIconButton icon="refresh" label="刷新" :disabled="loading || saving" @click="refresh" /><el-button type="primary" @click="openAccountForm">新增账号</el-button><el-button v-if="activeTab === 'vps'" @click="openResourceForm">新增 VPS</el-button></WorkspaceHeading>
   <el-tabs :model-value="activeTab" @update:model-value="changeProvider"><el-tab-pane v-for="provider in providers" :key="provider.value" :name="provider.value" :label="provider.label" /></el-tabs>
   <div v-if="loadError || contextError" class="page-error" role="alert">{{ loadError || contextError }}<UiIconButton icon="refresh" label="重试" v-if="loadError" @click="load(true)" /><UiIconButton icon="back" label="返回当前服务商" v-else @click="router.push({ name: 'Resources', query: { provider: activeTab } })" /></div>
-  <div v-if="tokenMigrationError" class="page-error" role="alert">{{ tokenMigrationError }}<UiIconButton icon="refresh" label="重试 Token 迁移" @click="load(true)" /></div>
   <section v-if="editor" class="page-panel resource-editor">
    <div class="panel-heading"><div><h2>{{ editorTitle }}</h2><p class="page-muted">保存后用于资源归属、网站关联和数量统计。</p></div><span class="editor-context-badge">{{ selectedAccount?.name || providerLabel(activeTab) }}</span></div>
    <el-form v-if="editor === 'account'" label-position="top" class="page-form resource-account-form" @submit.prevent="saveAccount">
@@ -108,17 +107,11 @@ let revealVersion = 0; let disposed = false
 const clearRevealed = () => { revealVersion++; revealedToken.value = ''; revealedLabel.value = '' }
 const clearSecrets = () => { accountForm.value.token = '';  clearRevealed(); credentialForm.value = { label: '', token: '', expires_at: '', is_default:false }; credentials.value = [] }
 const cancelEditor = async () => { if (saving.value || !(await canDiscard())) return; editor.value = ''; baseline.value = ''; accountForm.value.token = ''; credentialForm.value.token = '' }
-let version = 0; let credentialVersion = 0; let migrationChecked = false; let credentialAccount: number | undefined
+let version = 0; let credentialVersion = 0; let credentialAccount: number | undefined
 const loadCredentials = async () => { const current = ++credentialVersion; credentials.value = []; credentialError.value = ''; if (selectedAccount.value?.provider !== 'github') return; try { const data = await api.get<ProviderCredential[]>(`/api/resources/credentials?account_id=${selectedAccount.value.id}`); if (current === credentialVersion) credentials.value = data } catch (e) { if (current === credentialVersion) credentialError.value = e instanceof Error ? e.message : '凭据读取失败' } }
-const tokenMigrationError = ref('')
 const load = async (force = false) => {
  const current = ++version; loading.value = true; loadError.value = ''
  try {
-  if (activeTab.value === 'github' && (!migrationChecked || force)) {
-   tokenMigrationError.value = ''
-   try { const migration = await api.post<{migrated:number;conflicts:Array<{name:string}>}>('/api/resources/credentials/migrate', {}); migrationChecked = true; if (migration.migrated) invalidateData('/api/resources/accounts'); if (migration.conflicts?.length) tokenMigrationError.value = `旧备注 Token 与默认 Token 不同，已保留默认值，请在账号编辑中填写要使用的 Token：${migration.conflicts.map(item=>item.name).join('、')}` }
-   catch(e) { tokenMigrationError.value = e instanceof Error ? e.message : '旧 Token 迁移失败' }
-  }
   const data = await Promise.all([cachedGet<ProviderAccount[]>('/api/resources/accounts', force), cachedGet<ProviderResource[]>('/api/resources', force), cachedGet<typeof websites.value>('/api/websites', force), cachedGet<Link[]>('/api/resources/links', force), cachedGet<AccountLink[]>('/api/resources/account-links', force)]); if (current !== version) return; [accounts.value, resources.value, websites.value, links.value, accountLinks.value] = data; if (force || credentialAccount !== selectedAccount.value?.id) { credentialAccount = selectedAccount.value?.id; await loadCredentials() } }
  catch (e) { if (current === version) loadError.value = e instanceof Error ? e.message : '资源数据加载失败' }
  finally { if (current === version) loading.value = false }

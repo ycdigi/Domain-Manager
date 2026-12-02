@@ -18,6 +18,10 @@ test('compiled Pages router distinguishes known authenticated endpoints from mis
   const response=await runtime.dispatchFetch('https://example.test'+path,{method,headers:{Authorization:'Bearer invalid-route-probe'}})
   assert.equal(response.status,404,path);assert.match(response.headers.get('Content-Type'),/json/);assert.equal(response.headers.get('Cache-Control'),'no-store');await response.json()
  }
+ const login=await runtime.dispatchFetch('https://example.test/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test',password:'secret'})})
+ const {data}=await login.json()
+ const retired=await runtime.dispatchFetch('https://example.test/api/resources/credentials/migrate',{method:'POST',headers:{Authorization:'Bearer '+data.token}})
+ assert.equal(retired.status,404);assert.equal(retired.headers.get('Cache-Control'),'no-store')
  const html=await runtime.dispatchFetch('https://example.test/home');assert.match(await html.text(),/<!doctype html>/)
 })
 test('native D1 accepts the Ahrefs batch SQL and preserves its conditional insert',async()=>{

@@ -38,27 +38,33 @@ test('direct website account plus push address copies the exact requested format
  const data=await call(copy,'onRequestPost',{})
  assert.equal(data.text,`地址：https://github.com/org/repo.git\nToken：${token}\nEmail：selected@example.test\n最后将整站所有的修正Github推送,包含但不限于当前对话;`)
 })
-test('selected account overrides repository owner, with existing repository address as fallback',async()=>{
+test('copy requires an explicit push address and direct account, never falling back to repository metadata',async()=>{
  await defaultToken(1);await defaultToken(2,'ghp_'+'owner'.repeat(10))
  store.sql("INSERT INTO provider_resources(id,provider,account_id,name,resource_url) VALUES(1,'github',2,'Repo','https://github.com/org/repo'); INSERT INTO website_resources(website_id,resource_id,role,is_primary) VALUES(1,1,'代码仓库',1)")
- const data=await call(copy,'onRequestPost',{});assert.ok(data.text.includes('Email：selected@example.test'));assert.ok(data.text.includes('Token：'+token));assert.ok(data.text.startsWith('地址：https://github.com/org/repo.git\n'))
+ await call(copy,'onRequestPost',{},400)
+ store.sql("UPDATE websites SET github_push_url='https://github.com/explicit/target' WHERE id=1; DELETE FROM website_accounts WHERE website_id=1")
+ await call(copy,'onRequestPost',{},400)
+ store.sql('INSERT INTO website_accounts(website_id,account_id) VALUES(1,1)')
+ const data=await call(copy,'onRequestPost',{});assert.ok(data.text.includes('Email：selected@example.test'));assert.ok(data.text.startsWith('地址：https://github.com/explicit/target.git\n'))
 })
-test('legacy memo Token migrates on copy, is cleared, and never appears in normal listings or backup',async()=>{
+test('copy never migrates memo credentials; listings and backup still redact secrets',async()=>{
  store.sql('UPDATE provider_accounts SET memo=? WHERE id=1',[token])
- const listed=await call(accounts,'onRequestGet');assert.ok(!JSON.stringify(listed).includes(token))
+ const listed=await call(accounts,'onRequestGet');assert.ok(!JSON.stringify(listed).includes(token));assert.ok(!JSON.stringify(listed).includes('legacy_token_pending'))
  const {exportBackup}=await server.ssrLoadModule('/functions/domain/backup-restore.ts');assert.ok(!JSON.stringify(await exportBackup(store.db)).includes(token))
- await call('/functions/api/websites/[id].ts','onRequestPatch',{github_push_url:'https://github.com/org/repo'},200)
- const copied=await call(copy,'onRequestPost',{});assert.ok(copied.text.includes(token))
- assert.equal(store.sql('SELECT memo FROM provider_accounts WHERE id=1')[0].memo,'')
- assert.equal(store.sql('SELECT count(*) n FROM provider_credentials WHERE account_id=1')[0].n,1)
- await call(copy,'onRequestPost',{});assert.equal(store.sql('SELECT count(*) n FROM provider_credentials WHERE account_id=1')[0].n,1)
+ store.sql("UPDATE websites SET github_push_url='https://github.com/org/repo' WHERE id=1")
+ const before=store.sql('SELECT * FROM provider_accounts WHERE id=1')[0]
+ await call(copy,'onRequestPost',{},400)
+ assert.deepEqual(store.sql('SELECT * FROM provider_accounts WHERE id=1')[0],before)
+ assert.equal(store.sql('SELECT count(*) n FROM provider_credentials')[0].n,0)
+ await defaultToken(1,'ghp_'+'explicit'.repeat(8))
+ const copied=await call(copy,'onRequestPost',{});assert.ok(!copied.text.includes(token))
+ assert.deepEqual(store.sql('SELECT * FROM provider_accounts WHERE id=1')[0],before)
 })
-test('legacy migration preserves a conflicting default and reports the conflict without exposing tokens',async()=>{
- await defaultToken(1);const other='ghp_'+'other'.repeat(10);store.sql('UPDATE provider_accounts SET memo=? WHERE id=1',[other])
- const data=await call('/functions/api/resources/credentials/migrate/index.ts','onRequestPost',{})
- assert.equal(data.conflicts.length,1);assert.equal(data.conflicts[0].account_id,1);assert.ok(!JSON.stringify(data).includes(other))
- assert.equal(store.sql('SELECT memo FROM provider_accounts WHERE id=1')[0].memo,other)
- const {decryptCredential}=await server.ssrLoadModule('/functions/utils/credentials.ts');assert.equal(await decryptCredential(store.sql('SELECT ciphertext FROM provider_credentials WHERE account_id=1')[0].ciphertext,key),token)
+test('memo cannot create or replace a credential; Token must be supplied explicitly',async()=>{
+ await call(accounts,'onRequestPost',{provider:'github',name:'reject memo',memo:token},400)
+ await call(editAccount,'onRequestPut',{name:'selected',memo:token},400)
+ assert.equal(store.sql('SELECT count(*) n FROM provider_credentials')[0].n,0)
+ assert.equal(store.sql('SELECT count(*) n FROM provider_accounts')[0].n,2)
 })
 test('missing encryption key leaves the account and credential unchanged',async()=>{
  await call(editAccount,'onRequestPut',{name:'Changed',token},400,'1',{CREDENTIAL_ENCRYPTION_KEY:''})
@@ -87,24 +93,12 @@ test('WordPress maintenance uses custom login or /safelogin, with GitHub taking 
  const wp={platform:'WordPress',domains:[{domain:'wp.test',is_primary:1}]}
  assert.deepEqual(websiteMaintenance(wp),{kind:'login',label:'登录后台',url:'https://wp.test/safelogin'})
  assert.equal(websiteMaintenance({...wp,wp_login_url:'https://admin.test/custom'}).url,'https://admin.test/custom')
- assert.equal(websiteMaintenance({...wp,provider_accounts:[{id:1,provider:'github'}]}).kind,'github')
- assert.equal(websiteMaintenance({...wp,repository:{id:1}}).kind,'github')
+ assert.equal(websiteMaintenance({...wp,provider_accounts:[{id:1,provider:'github'}],direct_account_ids:[1]}).kind,'github')
+ assert.equal(websiteMaintenance({...wp,repository:{id:1}}).kind,'login')
+ assert.equal(websiteMaintenance({...wp,provider_accounts:[{id:1,provider:'github'}]}).kind,'login')
  assert.equal(websiteMaintenance({...wp,platform:'Astro'}).kind,'configure')
 })
 
-test('concurrent legacy migration never overwrites a different default inserted during migration',async()=>{
- store.sql('UPDATE provider_accounts SET memo=? WHERE id=1',[token])
- const competing='ghp_'+'competing'.repeat(8)
- const {encryptCredential,decryptCredential}=await server.ssrLoadModule('/functions/utils/credentials.ts')
- const ciphertext=await encryptCredential(competing,key)
- const {migrateGithubTokens}=await server.ssrLoadModule('/functions/domain/github-credentials.ts')
- let injected=false
- const db={...store.db,batch:async statements=>{if(!injected){injected=true;store.sql("INSERT INTO provider_credentials(account_id,label,ciphertext,token_last4,is_default) VALUES(1,'Concurrent',?,?,1)",[ciphertext,competing.slice(-4)])}return store.db.batch(statements)}}
- const result=await migrateGithubTokens(db,key,1)
- assert.equal(result.migrated,0);assert.equal(result.conflicts.length,1)
- assert.equal(store.sql('SELECT memo FROM provider_accounts WHERE id=1')[0].memo,token)
- assert.equal(await decryptCredential(store.sql('SELECT ciphertext FROM provider_credentials WHERE account_id=1')[0].ciphertext,key),competing)
-})
 test('credential write failure rolls back account edits',async()=>{
  store.script("CREATE TRIGGER reject_credential BEFORE INSERT ON provider_credentials BEGIN SELECT RAISE(ABORT,'injected'); END;")
  await call(editAccount,'onRequestPut',{name:'Changed',token},409,'1')
@@ -118,21 +112,21 @@ test('copy rejects ambiguous direct GitHub accounts instead of choosing one sile
  await call('/functions/api/websites/[id].ts','onRequestPatch',{github_push_url:'https://github.com/org/repo'},200)
  await call(copy,'onRequestPost',{},400)
 })
-test('editing a normal note preserves an unmigrated legacy Token',async()=>{
+test('normal note edits never implicitly consume or overwrite a stored secret',async()=>{
  store.sql('UPDATE provider_accounts SET memo=? WHERE id=1',[token])
- await call(editAccount,'onRequestPut',{name:'selected',login_email:'selected@example.test',memo:'new normal note',token:''})
+ await call(editAccount,'onRequestPut',{name:'selected',memo:'new normal note',token:''},409)
+ assert.equal(store.sql('SELECT memo FROM provider_accounts WHERE id=1')[0].memo,token)
+ assert.equal(store.sql('SELECT count(*) n FROM provider_credentials')[0].n,0)
+ await call(editAccount,'onRequestPut',{name:'selected',memo:'new normal note',token})
  const saved=store.sql('SELECT ciphertext FROM provider_credentials WHERE account_id=1')[0]
- assert.ok(saved,'legacy credential must survive a note edit')
  const {decryptCredential}=await server.ssrLoadModule('/functions/utils/credentials.ts')
  assert.equal(await decryptCredential(saved.ciphertext,key),token)
  assert.equal(store.sql('SELECT memo FROM provider_accounts WHERE id=1')[0].memo,'new normal note')
 })
-test('editing notes after legacy migration preserves an existing Token expiry and disabled state',async()=>{
+test('editing notes preserves the default Token expiry and disabled state',async()=>{
  await defaultToken(1)
  store.sql("UPDATE provider_credentials SET status='停用',expires_at='2020-01-01'")
- store.sql('UPDATE provider_accounts SET memo=? WHERE id=1',[token])
  const before=store.sql('SELECT * FROM provider_credentials')[0]
  await call(editAccount,'onRequestPut',{name:'selected',memo:'note',token:''})
  assert.deepEqual(store.sql('SELECT * FROM provider_credentials')[0],before)
- assert.equal(store.sql('SELECT memo FROM provider_accounts WHERE id=1')[0].memo,'note')
 })

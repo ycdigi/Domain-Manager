@@ -21,7 +21,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
             GROUP BY a.id
             ORDER BY a.provider, a.name COLLATE NOCASE
         `).all<ProviderAccount>()
-        return json((result.results || []).map(account => account.provider === 'github' && legacyGithubToken(account.memo) ? { ...account, memo: '', legacy_token_pending: true } : account))
+        return json((result.results || []).map(account => account.provider === 'github' && legacyGithubToken(account.memo) ? { ...account, memo: '' } : account))
     } catch (error) { return json(null, 500, error instanceof Error ? error.message : '获取资源账号失败') }
 }
 
@@ -32,14 +32,14 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         if (!providers.includes(data.provider as ProviderType) || !data.name?.trim() || data.name.length > 120 || (data.status && !['正常', '停用', '未知'].includes(data.status)) || (data.login_email && data.login_email.length > 254)) return json(null, 400, '服务商、账号名称、邮箱或状态无效')
         if (data.provider_name != null && (typeof data.provider_name !== 'string' || data.provider_name.length > 120) || data.github_username != null && data.github_username !== '' && (typeof data.github_username !== 'string' || !/^[a-zA-Z0-9-]{1,39}$/.test(data.github_username))) return json(null, 400, '服务商名称或 GitHub 用户名无效')
         if (data.token != null && (typeof data.token !== 'string' || data.token.length > 8192 || data.token.trim() && data.provider !== 'github')) return json(null,400,'Token 仅支持 GitHub 账号，且不能超过 8192 个字符')
-        const legacy = data.provider === 'github' ? legacyGithubToken(data.memo) : null
-        const token = data.token?.trim() || legacy
+        if (data.provider === 'github' && legacyGithubToken(data.memo)) return json(null,400,'请在 Token 输入框填写凭据，备注不能保存 Token')
+        const token = data.token?.trim()
         let ciphertext: string | null = null
         try { if (token) ciphertext = await encryptCredential(token,context.env.CREDENTIAL_ENCRYPTION_KEY) } catch { return json(null,400,'请先配置有效的凭据加密密钥，账号未保存') }
         const statement = context.env.DB.prepare(`
             INSERT INTO provider_accounts (provider, name, login_email, status, memo, provider_name, github_username)
             VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *
-        `).bind(data.provider, data.name.trim(), data.login_email || null, data.status || '正常', legacy ? '' : data.memo || '', data.provider_name || ({github:'GitHub',cloudflare:'Cloudflare'} as Record<string,string>)[data.provider!] || null, data.github_username || null)
+        `).bind(data.provider, data.name.trim(), data.login_email || null, data.status || '正常', data.memo || '', data.provider_name || ({github:'GitHub',cloudflare:'Cloudflare'} as Record<string,string>)[data.provider!] || null, data.github_username || null)
         const writes = [statement]
         if (token && ciphertext) writes.push(context.env.DB.prepare("INSERT INTO provider_credentials(account_id,label,ciphertext,token_last4,is_default,status) VALUES(last_insert_rowid(),'默认 Token',?,?,1,'有效')").bind(ciphertext,token.slice(-4)))
         const result = await context.env.DB.batch(writes)

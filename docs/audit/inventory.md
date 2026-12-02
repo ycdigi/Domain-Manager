@@ -10,7 +10,7 @@
 - 过时：规范或计划已被替代，历史证据可以继续原位保留。
 - 重复：存在配置副本或生成物；移动须等相关批次验证。
 - 冲突：当前陈述与代码或后续决策不一致；见 [差异清单](compatibility.md)。
-- 不确定：证据不足，不移动、不删除；见 [待确认清单](README.md#待确认清单)。
+- 不确定：证据不足，不移动、不删除；见 [待确认清单](README.md#当前决定与未验证数据)。
 
 引用来自字面路径、Vue 样式、CSS 引入、Markdown 链接、Python 辅助导入及路径提及。路径提及只证明出现过，不证明已执行；动态拼接、框架路由、编译 include 和测试通配另列用途依据。没有引用不是删除依据。CSV 不包含文件正文或凭据。
 
@@ -192,7 +192,7 @@
 | [functions/api/resources/accounts/index.ts](../../functions/api/resources/accounts/index.ts) | 在用；在用＋GitHub 迁移／安全边界 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `d3af99a` / 2026-11-26 | `tests/resource-bindings.test.mjs:9` (字面路径)；`tests/resource-bindings.test.mjs:9` (路径提及)；`tests/website-maintenance.test.mjs:19` (字面路径)；共 4 处，完整列表见 CSV | 先显式迁移，再退出读取副作用和仓库回退；保留敏感数据防泄露检查；批次 7 / 8 |
 | [functions/api/resources/credentials/[id]/index.ts](../../functions/api/resources/credentials/[id]/index.ts) | 在用 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `ab1cd88` / 2026-11-21 | 无已解析引用；见用途依据 | 保留；批次 — |
 | [functions/api/resources/credentials/index.ts](../../functions/api/resources/credentials/index.ts) | 在用 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `ab1cd88` / 2026-11-21 | `tests/portfolio-structure.test.mjs:135` (字面路径)；`tests/portfolio-structure.test.mjs:135` (路径提及) | 保留；批次 — |
-| [functions/api/resources/credentials/migrate/index.ts](../../functions/api/resources/credentials/migrate/index.ts) | 在用；在用＋GitHub 迁移／安全边界 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `d3af99a` / 2026-11-26 | `tests/website-maintenance.test.mjs:58` (字面路径)；`tests/website-maintenance.test.mjs:58` (路径提及) | 先显式迁移，再退出读取副作用和仓库回退；保留敏感数据防泄露检查；批次 7 / 8 |
+| [functions/api/resources/credentials/migrate/index.ts](../../remove/functions/api/resources/credentials/migrate/index.ts) | 在用；在用＋GitHub 迁移／安全边界 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `d3af99a` / 2026-11-26 | `tests/website-maintenance.test.mjs:58` (字面路径)；`tests/website-maintenance.test.mjs:58` (路径提及) | 先显式迁移，再退出读取副作用和仓库回退；保留敏感数据防泄露检查；批次 7 / 8 |
 | [functions/api/resources/index.ts](../../functions/api/resources/index.ts) | 在用 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `08306b0` / 2026-11-22 | `tests/resource-bindings.test.mjs:8` (字面路径)；`tests/resource-bindings.test.mjs:8` (路径提及) | 保留；批次 — |
 | [functions/api/resources/links/index.ts](../../functions/api/resources/links/index.ts) | 在用 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `d6902ba` / 2026-11-26 | `tests/portfolio-structure.test.mjs:13` (字面路径)；`tests/portfolio-structure.test.mjs:13` (路径提及)；`tests/resource-bindings.test.mjs:7` (字面路径)；共 4 处，完整列表见 CSV | 保留；批次 — |
 | [functions/api/resources/resources/[id]/index.ts](../../functions/api/resources/resources/[id]/index.ts) | 在用 | 从应用、文件路由、Worker 或 npm 脚本入口沿本地字面路径可达；引用不等于线上已执行；运行／工具入口可达 | `08306b0` / 2026-11-22 | `tests/resource-bindings.test.mjs:94` (字面路径)；`tests/resource-bindings.test.mjs:94` (路径提及) | 保留；批次 — |

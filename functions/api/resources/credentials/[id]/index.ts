@@ -7,6 +7,7 @@ const json = (data: unknown, status = 200, message = '成功') => Response.json(
 
 export const onRequestPost: PagesFunction<Env> = async context => {
     const authError = await checkAuth(context); if (authError) return authError
+    if (!/^[1-9]\d*$/.test(String(context.params.id))) return json(null,404,'凭据不存在')
     try {
         const record = await context.env.DB.prepare('SELECT c.id, c.ciphertext FROM provider_credentials c JOIN provider_accounts a ON a.id = c.account_id WHERE c.id = ? AND a.provider = \'github\'').bind(context.params.id).first<{ ciphertext: string; id: number }>()
         if (!record) return json(null, 404, '凭据不存在')
@@ -17,6 +18,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
 
 export const onRequestPut: PagesFunction<Env> = async context => {
     const authError = await checkAuth(context); if (authError) return authError
+    if (!/^[1-9]\d*$/.test(String(context.params.id))) return json(null,404,'凭据不存在')
     try {
         const data = await context.request.json() as { label?: string; token?: string; expires_at?: string | null; status?: string; is_default?: boolean }
         if (!data.label?.trim() || data.label.length > 100 || (data.token !== undefined && data.token.length > 8192)) return json(null, 400, '凭据名称或 Token 格式无效')
@@ -41,6 +43,7 @@ export const onRequestPut: PagesFunction<Env> = async context => {
 
 export const onRequestDelete: PagesFunction<Env> = async context => {
     const authError = await checkAuth(context); if (authError) return authError
+    if (!/^[1-9]\d*$/.test(String(context.params.id))) return json(null,404,'凭据不存在')
     try {
         await context.env.DB.prepare('DELETE FROM provider_credentials WHERE id = ?').bind(context.params.id).run()
         return json(null, 200, '凭据已删除')

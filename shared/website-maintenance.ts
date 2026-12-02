@@ -15,12 +15,12 @@ type MaintenanceSite = {
     platform: string
     github_push_url?: string | null
     wp_login_url?: string | null
-    repository?: { id: number } | null
-    provider_accounts?: Array<{ provider: string }>
+    provider_accounts?: Array<{ id: number; provider: string }>
+    direct_account_ids?: number[]
     domains: Array<{ domain: string; is_primary?: number }>
 }
 export const websiteMaintenance = (site: MaintenanceSite) => {
-    if (site.github_push_url || site.repository || site.provider_accounts?.some(account => account.provider === 'github'))
+    if (site.github_push_url || site.provider_accounts?.some(account => account.provider === 'github' && site.direct_account_ids?.includes(account.id)))
         return { kind: 'github', label: '复制 GitHub 推送资料' } as const
     if (site.platform === 'WordPress') {
         const domain = site.domains.find(item => item.is_primary)?.domain
