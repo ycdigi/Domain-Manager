@@ -17,7 +17,7 @@ export type BridgeRequest = Context & (
  | ({ type: 'PROMPT_LIBRARY'; localOnly?: boolean } & Refresh)
  | { type: 'TOOL_DRAFT'; key: string; value?: unknown; owner?: string | null; withOwner?: boolean }
  | { type: 'PANEL_SETTINGS'; value?: PanelSettings }
- | { type:'KEYWORD_AUTOMATION';action:'status'|'start'|'pause'|'resume';websiteId?:number;report?:{source_url:string;report_date:string} }
+ | { type:'KEYWORD_AUTOMATION';action:'status'|'start'|'pause'|'resume'|'submit';websiteId?:number;report?:{source_url:string;report_date:string};collectionId?:string }
  | { type: 'DRAFT'; draft: unknown; owner?: string | null }
  | { type: 'PENDING_CAPTURE'; capture: { id: string; mode: string; text: string; url: string; title: string } | null }
  | { type: 'CONSUME_CAPTURE'; id: string }
@@ -37,7 +37,7 @@ export function readBridgeRequest(value: unknown): BridgeRequest {
  if (['TOOL_DRAFT','DRAFT'].includes(value.type) && value.owner !== undefined && value.owner !== null && typeof value.owner !== 'string') throw new Error('工作区标识无效')
  const strings = (...keys: string[]) => keys.every(key => typeof value[key] === 'string')
  switch (value.type) {
-  case 'KEYWORD_AUTOMATION': if(!['status','start','pause','resume'].includes(value.action)||value.action==='start'&&(!Number.isSafeInteger(value.websiteId)||value.websiteId<1)||value.report!==undefined&&(!object(value.report)||typeof value.report.source_url!=='string'||typeof value.report.report_date!=='string'))throw new Error('自动采集参数无效');break
+  case 'KEYWORD_AUTOMATION': if(!['status','start','pause','resume','submit'].includes(value.action)||value.action==='start'&&(!Number.isSafeInteger(value.websiteId)||value.websiteId<1)||['pause','resume','submit'].includes(value.action)&&(typeof value.collectionId!=='string'||!value.collectionId)||value.report!==undefined&&(!object(value.report)||typeof value.report.source_url!=='string'||typeof value.report.report_date!=='string'))throw new Error('自动采集参数无效');break
   case 'PANEL_SETTINGS': if ('value' in value) validatePanelSettings(value.value); break
   case 'LOGIN': if (!strings('origin','username','password')) throw new Error('登录参数无效'); break
   case 'API': if (!strings('path') || value.method !== undefined && typeof value.method !== 'string') throw new Error('不支持的接口参数'); break

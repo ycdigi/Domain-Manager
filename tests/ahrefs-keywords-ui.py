@@ -17,7 +17,7 @@ class Handler(BaseHTTPRequestHandler):
   reads.append((self.command,self.path));status=200;message='成功'
   if self.path=='/api/websites?view=extension':data=[dict(id=1,domains=['example.test']),dict(id=2,domains=['other.test'])]
   elif self.path=='/api/websites/1/ahrefs-keywords':
-   writes.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))));data=dict(id=1,created=True,saved_at='2026-12-03 08:00:00',keyword_count=2,page_count=1)
+   writes.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))));data=dict(id=1,created=True,saved_at='2026-12-03 08:00:00',keyword_count=2,page_count=1,report_id=1)
    if state['fail']:status=500;message='fixture save failed'
    else:
     state['saved'].append(writes[-1]);data['page_count']=len({item['source_url'] for item in state['saved']});data['keyword_count']=len({(row['country'],row['keyword']) for item in state['saved'] for row in item['rows']})
@@ -45,9 +45,9 @@ with tempfile.TemporaryDirectory(prefix='domain-keywords-') as tmp,sync_playwrig
  expect(panel.get_by_label('录入内容')).to_have_value('ahrefs-keywords')
  scope=panel.get_by_role('region',name='Ahrefs 关键词',exact=True)
  expect(scope.get_by_role('button',name='读取当前关键词表格',exact=True)).to_be_enabled();scope.get_by_role('button',name='读取当前关键词表格',exact=True).evaluate('el=>el.click()')
- expect(scope.get_by_role('button',name='确认网站并开始自动采集',exact=True)).to_be_enabled();assert not writes
+ expect(scope.get_by_role('button',name='开始采集',exact=True)).to_be_enabled();assert not writes
  scope.get_by_role('button',name='读取当前关键词表格',exact=True).evaluate('el=>el.click()')
- expect(scope.get_by_role('button',name='确认网站并开始自动采集',exact=True)).to_be_enabled();expect(scope.get_by_label('关键词所属网站',exact=True)).to_have_value('1');assert not writes
+ expect(scope.get_by_role('button',name='开始采集',exact=True)).to_be_enabled();expect(scope.get_by_label('关键词所属网站',exact=True)).to_have_value('1');assert not writes
  panel.evaluate("()=>{window.keywordPermissionRequest=chrome.permissions.request.bind(chrome.permissions);chrome.permissions.request=async()=>false}");scope.get_by_role('button',name='读取当前关键词表格',exact=True).evaluate('el=>el.click()');expect(scope.get_by_role('alert')).to_contain_text('未允许读取 Ahrefs');expect(scope.get_by_role('table')).to_contain_text('boat lien search');assert not writes
  panel.evaluate('()=>{chrome.permissions.request=window.keywordPermissionRequest}');scope.get_by_role('button',name='读取当前关键词表格',exact=True).evaluate('el=>el.click()');expect(scope.get_by_role('alert')).to_have_count(0)
  assert not any('ahrefs-keywords' in path for method,path in reads)
@@ -71,30 +71,49 @@ with tempfile.TemporaryDirectory(prefix='domain-keywords-') as tmp,sync_playwrig
  first_row=fixture().split('<tbody>')[1].split('</tr>')[0]+'</tr>';long_fixture=fixture().split('<tbody>')[0].replace('4 keywords','100 keywords')+'<tbody>'+''.join(first_row.replace('boat lien search','preview keyword '+str(index)) for index in range(100))+'</tbody></table>'
  page.goto(URL.replace('limit=2','limit=100'));page.locator('body').evaluate('(body,html)=>body.innerHTML=html',long_fixture);page.bring_to_front();scope.get_by_role('button',name='读取当前关键词表格',exact=True).evaluate('el=>el.click()');expect(scope.locator('tbody tr')).to_have_count(100);assert not writes
  for width,height in [(320,600),(320,1000),(430,600),(430,1000),(640,1000)]:
-  panel.set_viewport_size(dict(width=width,height=height));button_box=scope.get_by_role('button',name='确认网站并开始自动采集',exact=True).bounding_box();footer_box=panel.get_by_role('contentinfo').bounding_box();table_region=scope.get_by_role('region',name='关键词采集预览',exact=True);table_box=table_region.bounding_box()
+  panel.set_viewport_size(dict(width=width,height=height));button_box=scope.get_by_role('button',name='开始采集',exact=True).bounding_box();footer_box=panel.get_by_role('contentinfo').bounding_box();table_region=scope.get_by_role('region',name='关键词采集预览',exact=True);table_box=table_region.bounding_box()
   assert 0<=footer_box['y']-button_box['y']-button_box['height']<=20,(height,button_box,footer_box)
   assert 0<=button_box['y']-table_box['y']-table_box['height']<=16,(height,button_box,table_box)
   assert panel.locator('main').evaluate('el=>el.scrollHeight<=el.clientHeight+1'),(width,height)
-  table_region.evaluate('el=>el.scrollTop=el.scrollHeight');assert table_region.evaluate('el=>el.scrollTop>0');assert scope.get_by_role('button',name='确认网站并开始自动采集',exact=True).bounding_box()==button_box
+  table_region.evaluate('el=>el.scrollTop=el.scrollHeight');assert table_region.evaluate('el=>el.scrollTop>0');assert scope.get_by_role('button',name='开始采集',exact=True).bounding_box()==button_box
   assert abs(scope.locator('thead th').first.bounding_box()['y']-table_box['y'])<=2
   table_region.evaluate('el=>el.scrollTop=0')
  panel.set_viewport_size(dict(width=430,height=1000));panel.screenshot(path='/tmp/domain-keywords-compact.png',full_page=True)
  page.goto(URL);page.bring_to_front();scope.get_by_role('button',name='读取当前关键词表格',exact=True).evaluate('el=>el.click()');expect(scope.locator('tbody tr')).to_have_count(2);assert not writes
- scope.get_by_label('关键词所属网站',exact=True).select_option('2');expect(scope.get_by_role('button',name='确认网站并开始自动采集',exact=True)).to_be_disabled()
- scope.get_by_label('关键词所属网站',exact=True).select_option('1');state['fail']=True;page.bring_to_front();scope.get_by_role('button',name='确认网站并开始自动采集',exact=True).evaluate('el=>el.click()');expect(scope.get_by_role('alert')).to_contain_text('fixture save failed');expect(scope.get_by_role('table')).to_contain_text('boat lien search')
- state['fail']=False;scope.get_by_role('button',name='继续采集',exact=True).evaluate('el=>el.click()');expect(scope.get_by_role('button',name='暂停采集',exact=True)).to_be_visible();assert len(writes)==2
+ scope.get_by_label('关键词所属网站',exact=True).select_option('2');expect(scope.get_by_role('button',name='开始采集',exact=True)).to_be_disabled()
+ scope.get_by_label('关键词所属网站',exact=True).select_option('1');page.bring_to_front();scope.get_by_role('button',name='开始采集',exact=True).evaluate('el=>el.click()')
+ expect(scope.get_by_role('button',name='确认提交',exact=True)).to_be_enabled();expect(scope.get_by_role('button',name='暂停采集',exact=True)).to_be_visible();expect(scope.get_by_role('status').first).to_contain_text('本机采集中');assert not writes
+ expect(scope.get_by_label('关键词所属网站',exact=True)).to_be_disabled();expect(scope.get_by_role('button',name='读取当前关键词表格',exact=True)).to_be_disabled()
+ scope.get_by_role('button',name='暂停采集',exact=True).evaluate('el=>el.click()');expect(scope.get_by_role('button',name='继续采集',exact=True)).to_be_enabled();expect(scope.get_by_role('button',name='确认提交',exact=True)).to_be_enabled();expect(scope.get_by_role('button',name='开始采集',exact=True)).to_have_count(0);assert not writes
+ scope.get_by_role('button',name='继续采集',exact=True).evaluate('el=>el.click()');expect(scope.get_by_role('button',name='暂停采集',exact=True)).to_be_enabled();assert not writes
+ for width in [320,430,640]:
+  panel.set_viewport_size(dict(width=width,height=1000));buttons=scope.locator('.keyword-actions button');boxes=buttons.evaluate_all('nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom}})');assert len(boxes)==2 and max(box['top'] for box in boxes)<min(box['bottom'] for box in boxes)
+  assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ panel.set_viewport_size(dict(width=430,height=1000))
  pause_box=scope.get_by_role('button',name='暂停采集',exact=True).bounding_box();assert 0<=panel.get_by_role('contentinfo').bounding_box()['y']-pause_box['y']-pause_box['height']<=20
- assert writes[0]['rows']==result['rows'];panel.reload();navigate(panel,'录入');panel.get_by_label('录入内容').select_option('ahrefs-keywords');expect(scope.get_by_role('table')).to_contain_text('boat lien search');expect(scope.get_by_role('button',name='暂停采集',exact=True)).to_be_visible()
- def wait_saved(count):
+ panel.reload();navigate(panel,'录入');panel.get_by_label('录入内容').select_option('ahrefs-keywords');expect(scope.get_by_role('table')).to_contain_text('boat lien search');expect(scope.get_by_role('button',name='确认提交',exact=True)).to_be_visible();assert not writes
+ def status():return worker.evaluate("()=>chrome.storage.local.get(['keywordCollections']).then(value=>Object.values(value.keywordCollections||{})[0])")
+ def wait_pages(count):
   deadline=time.monotonic()+10
-  while len(state['saved'])<count and time.monotonic()<deadline:time.sleep(.05)
-  assert len(state['saved'])==count,(len(state['saved']),count)
+  while time.monotonic()<deadline:
+   value=status()
+   if len(value['pages'])==count:return value
+   time.sleep(.05)
+  raise AssertionError(status())
  panel.close();page.bring_to_front()
- page.evaluate("url=>{history.pushState({},'',url);document.body.classList.add('pagination-changing')}",URL.replace('offset=0','offset=2'));page.wait_for_timeout(500);assert len(state['saved'])==1
- page.locator('tbody').evaluate("(element,html)=>{element.innerHTML=new DOMParser().parseFromString(html,'text/html').querySelector('tbody').innerHTML}",fixture().replace('boat lien search','second page search'));wait_saved(2)
- page.evaluate("()=>document.body.classList.add('cosmetic')");page.wait_for_timeout(500);assert len(state['saved'])==2
- page.goto(URL);wait_saved(2);page.wait_for_timeout(500);assert len(state['saved'])==2
- page.goto(URL+'&keywordRules=changed');page.wait_for_timeout(500);assert len(state['saved'])==2
- panel=context.new_page();panel.goto(base+'/sidepanel.html');navigate(panel,'录入');panel.get_by_label('录入内容').select_option('ahrefs-keywords');expect(panel.get_by_role('region',name='Ahrefs 关键词',exact=True).get_by_text('报告范围已变化，请重新确认开始',exact=True)).to_be_visible()
+ page.evaluate("url=>{history.pushState({},'',url);document.body.classList.add('pagination-changing')}",URL.replace('offset=0','offset=2'));page.wait_for_timeout(500);assert len(status()['pages'])==1 and not writes
+ page.locator('tbody').evaluate("(element,html)=>{element.innerHTML=new DOMParser().parseFromString(html,'text/html').querySelector('tbody').innerHTML}",fixture().replace('boat lien search','second page search'));wait_pages(2);assert not writes
+ page.evaluate("()=>document.body.classList.add('cosmetic')");page.wait_for_timeout(500);assert len(status()['pages'])==2 and not writes
+ page.goto(URL);page.wait_for_timeout(500);assert len(status()['pages'])==2 and not writes
+ page.goto(URL+'&keywordRules=changed');page.wait_for_timeout(500);assert status()['status']=='paused' and not writes
+ panel=context.new_page();panel.goto(base+'/sidepanel.html');navigate(panel,'录入');panel.get_by_label('录入内容').select_option('ahrefs-keywords');scope=panel.get_by_role('region',name='Ahrefs 关键词',exact=True)
+ expect(scope.get_by_role('button',name='确认提交',exact=True)).to_be_enabled();expect(scope.get_by_text('报告范围已变化，本机采集已保留，可确认提交',exact=True)).to_be_visible()
+ expect(scope.get_by_role('status').first).to_contain_text('4 词 · 2 页');expect(scope.get_by_role('button',name='开始采集',exact=True)).to_have_count(0)
+ state['fail']=True;scope.get_by_role('button',name='确认提交',exact=True).evaluate('el=>el.click()');expect(scope.get_by_role('alert')).to_contain_text('fixture save failed');assert len(writes)==1 and not state['saved']
+ expect(scope.get_by_role('button',name='确认提交',exact=True)).to_be_enabled();expect(scope.get_by_role('table')).to_contain_text('second page search');assert len(status()['pages'])==2
+ state['fail']=False;scope.get_by_role('button',name='确认提交',exact=True).evaluate('el=>el.click()');expect(scope.get_by_role('status').first).to_contain_text('已提交');expect(scope.get_by_role('button',name='确认提交',exact=True)).to_have_count(0);expect(scope.get_by_role('button',name='开始新采集',exact=True)).to_be_visible()
+ assert len(writes)==3 and len(state['saved'])==2 and writes[0]['rows']==result['rows'];panel.screenshot(path='/tmp/domain-keywords-submitted.png',full_page=True)
+ page.goto(URL);page.wait_for_timeout(500);assert len(writes)==3
+ panel.reload();navigate(panel,'录入');panel.get_by_label('录入内容').select_option('ahrefs-keywords');expect(scope.get_by_role('status').first).to_contain_text('已提交');expect(scope.get_by_role('button',name='确认提交',exact=True)).to_have_count(0)
  assert not errors,errors
- context.close();http.shutdown();print('Keyword MV3 passed: parsing, website guard, explicit start, outbox retry, sidepanel reload/close, automatic pagination, stale table rejection, repeat/cosmetic deduplication, report isolation and narrow layout')
+ context.close();http.shutdown();print('Keyword MV3 passed: local-only collection, 100-row layout, panel closure pagination, deduplication, report isolation, explicit final submission, failed retry, persistent completion and no post-completion writes')
