@@ -21,7 +21,7 @@ class Handler(BaseHTTPRequestHandler):
   elif path.startswith('/api/domain-seo'):data=[{'domain_id':7,'domain':'example.test','latest':None}]
   elif path.startswith('/api/prompts?'):data={'items':[],'total':0,'page':1,'page_size':20}
   elif path.endswith('extension-context?view=gsc'):data={'gsc_saved_at':None}
-  else:data={'website':{'id':1,'name':'Example'},'domains':[],'tasks':[]}
+  else:data={'website':{'id':1,'name':'Example','ownership':'未分类','gsc_connected':'未知','adsense_connected':'未知'},'domains':[],'tasks':[],'gsc':None}
   self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'status':200,'data':data}).encode())
 http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_port)
 gsc_url='https://search.google.com/search-console/performance/search-analytics?resource_id=https%3A%2F%2Fexample.test%2F&num_of_months=3&breakdown='

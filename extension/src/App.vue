@@ -11,10 +11,16 @@
   <template v-else>
    <ToolSwitcher :current="ui.tab" :busy="busy" @change="changeTab" />
    <aside v-if="pending" class="pending-capture" aria-label="待载入内容"><span class="capture-label">待载入</span><span class="capture-title" :title="pending.title || pending.url || '选中文本'">{{ pending.title || pending.url || '选中文本' }}</span><div class="capture-actions"><IconButton icon="download" label="载入收集内容" @click="loadCapture" :disabled="busy" /><IconButton icon="close" label="移除待载入内容" @click="dismissCapture" :disabled="busy" /></div></aside>
-   <section v-if="usesWebsite" class="site-picker"><div class="field-heading"><div class="field-title"><label for="website">{{ ui.tab==='quick'&&ui.quick.kind==='domain'?'关联网站（可选）':'目标网站' }}</label><span v-if="ui.tab==='gsc'" class="field-meta">GSC · 近 3 个月</span></div><HelpTip v-if="ui.tab==='gsc'" label="GSC 采集规则">Web · 无筛选 · 点击降序。网页 Top 10 与「日期 / 天」整站日数据可按任意顺序读取（每日表每页 100 行）。保存间隔超过 20 天。</HelpTip></div><div class="inline" :class="{'gsc-site-controls':ui.tab==='gsc'}"><IconButton v-if="ui.tab==='gsc'" icon="read" label="读取当前 GSC 页面" description="智能读取网页 Top 10 或整站每日数据" @click="captureGsc" :disabled="busy||!eligible" /><select id="website" :title="selectedSite?.domains[0]" :value="websiteId" @change="selectWebsite" :disabled="busy"><option value="">请选择网站</option><option v-for="site in sites" :key="site.id" :value="String(site.id)">{{ site.domains[0] || '无域名' }}</option></select><select v-if="ui.tab==='gsc'&&websiteId" id="website-stage" v-model="stageValue" class="site-stage" aria-label="阶段" title="网站阶段" :disabled="busy"><option v-if="!selectedSite?.stage" value="" disabled>阶段</option><option v-for="stage in websiteStages" :key="stage">{{ stage }}</option></select><IconButton v-if="ui.tab==='gsc'&&stageChanged" icon="save" label="保存阶段" @click="saveStage" :disabled="busy" /><IconButton icon="refresh" label="刷新网站列表" @click="loadSites(true)" :disabled="busy" /></div><p v-if="!sites.length" class="hint">暂无网站</p></section>
-   <div v-if="usesWebsite&&pageStatus" class="page-status"><span>{{ pageStatus }}</span><IconButton v-if="currentSiteId&&String(currentSiteId)!==websiteId" icon="current" label="使用当前网站" @click="useCurrentSite" :disabled="busy" /></div>
+   <section v-if="usesWebsite" class="site-picker" aria-label="目标网站选择">
+    <button v-if="currentSiteId&&String(currentSiteId)!==websiteId" type="button" class="site-state warning" :title="pageStatus+'；点击使用当前网站'" :aria-label="pageStatus+'；使用当前网站'" :disabled="busy" @click="useCurrentSite">!</button>
+    <span v-else class="site-state" :class="pageStatus?'warning':'matched'" role="img" :title="pageStatus||'已匹配当前网站'" :aria-label="pageStatus||'已匹配当前网站'">{{ pageStatus?'!':'✓' }}</span>
+    <label for="website">{{ ui.tab==='quick'&&ui.quick.kind==='domain'?'关联网站':'目标网站' }}</label>
+    <select id="website" :title="selectedSite?.domains[0]" :value="websiteId" @change="selectWebsite" :disabled="busy"><option value="">{{ sites.length?'请选择网站':'暂无网站' }}</option><option v-for="site in sites" :key="site.id" :value="String(site.id)">{{ site.domains[0] || '无域名' }}</option></select>
+    <IconButton icon="refresh" label="刷新网站列表" @click="loadSites(true)" :disabled="busy" />
+   </section>
    <SiteContext ref="activeTool" v-if="ui.tab==='context'" :key="websiteId" :website-id="Number(websiteId)||0" :origin="origin" @quick="openQuickSafely" @gsc="changeTab('gsc')" @busy="childBusy=$event" />
    <section v-else-if="ui.tab==='gsc'" aria-label="GSC 采集">
+    <div class="section-heading gsc-tools"><div class="inline"><IconButton icon="read" label="读取当前 GSC 页面" description="智能读取网页 Top 10 或整站每日数据" @click="captureGsc" :disabled="busy||!eligible" /><span class="hint">GSC · 近 3 个月</span><HelpTip label="GSC 采集规则">Web · 无筛选 · 点击降序。网页 Top 10 与整站日数据可按任意顺序读取（每日表每页 100 行）。保存间隔超过 20 天。</HelpTip></div><div v-if="websiteId" class="inline"><select id="website-stage" v-model="stageValue" class="site-stage" aria-label="阶段" title="网站阶段" :disabled="busy"><option v-if="!selectedSite?.stage" value="" disabled>阶段</option><option v-for="stage in websiteStages" :key="stage">{{ stage }}</option></select><IconButton v-if="stageChanged" icon="save" label="保存阶段" @click="saveStage" :disabled="busy" /></div></div>
     <p v-if="gscLoading" class="hint" role="status">正在检查本站更新时间…</p><ErrorNotice v-model="gscStatusError"><IconButton icon="refresh" label="重试检查" @click="loadGscStatus(true)" :disabled="busy" /></ErrorNotice><p v-if="nextUpdate" class="gsc-availability">{{ eligible?'可更新':'下次可更新：'+formatTime(nextUpdate) }}</p>
     <section v-if="collector?.kind==='gsc'" class="gsc-candidates" aria-label="待更新 GSC 网站"><div class="field-heading"><h3>待更新 <span v-if="gscResourcesLoaded" class="field-meta">{{ gscCandidates.length }}</span></h3><IconButton icon="refresh" label="刷新当前账号 GSC 网站" :disabled="busy" @click="loadGscResources(true)" /></div><p v-if="gscResourcesLoading" class="hint" role="status">正在读取当前账号网站…</p><p v-else-if="gscResourcesError" class="hint" role="status">{{ gscResourcesError }}</p><p v-else-if="gscResourcesLoaded&&!gscCandidates.length" class="hint">当前账号暂无其他待更新网站</p><ul v-if="gscCandidates.length"><li v-for="candidate in gscCandidates" :key="candidate.id"><span>{{ candidate.domain }}<small v-if="!candidate.known" class="field-meta">待核对</small></span><button type="button" :aria-label="'切换到 '+candidate.domain" :disabled="busy" @click="switchGscResource(candidate.property)"><ActionIcon name="current" />切换</button></li></ul></section>
     <div v-if="gscPreview" class="preview">
@@ -128,8 +134,8 @@ const readCurrent=async()=>{
  try{
   const page=await rpc({type:'CURRENT_PAGE'});if(version!==currentReadVersion)return
   currentPage.value=page
-  const result=await rpc({type:'WATCH_COLLECTOR'});if(version===currentReadVersion)ahrefsPermissionRequired.value=Boolean(result.permissionRequired)
- }catch{/* Protected pages and ungranted hosts keep collectors unavailable. */}
+  try{const result=await rpc({type:'WATCH_COLLECTOR'});if(version===currentReadVersion)ahrefsPermissionRequired.value=Boolean(result.permissionRequired)}catch{}
+ }catch{if(version===currentReadVersion)currentPage.value={windowId:sidebarWindowId||0,tabId:0,url:'',title:''}}
 }
 const collectorChanged=(message:any,sender:any)=>{
  if(message?.type==='PAGE_CONTEXT_CHANGED'&&sender.id===chrome.runtime.id&&sender.url===chrome.runtime.getURL('background.js')&&!sender.tab&&message.windowId===sidebarWindowId){void readCurrent();return false}
@@ -153,19 +159,19 @@ const loadBindings=async()=>{bindingsReady.value=false;routedPage='';const store
 const bindingsSaved=(rules:ToolBinding[])=>{bindings.value=rules;routedPage=''}
 const followTool=async()=>{
  if(!ready||!authenticated.value||!bindingsReady.value||busy.value||bindingsOpen.value||settingsOpen.value||routedPage===pageIdentity.value)return
- const page=pageIdentity.value,target=toolForPage(currentPage.value.url,bindings.value)
+ const page=pageIdentity.value,target=toolForPage(currentPage.value.url,bindings.value,Boolean(matchWebsite(sites.value,currentPage.value.url)))
  routedPage=page
  if(!target||target===ui.tab&&(target!=='quick'||ui.quick.kind==='metrics'))return
  rootBusy.value=true
  try{await flushDrafts();if(page!==pageIdentity.value||!authenticated.value)return;if(target==='ahrefs')openQuick(currentPage.value.url.startsWith('https://app.ahrefs.com/site-explorer/organic-keywords')?'ahrefs-keywords':'ahrefs');else if(target==='quick')openQuick('metrics');else ui.tab=target}
  catch(cause){error.value=(cause as Error).message}finally{rootBusy.value=false}
 }
-watch(()=>[pageIdentity.value,busy.value,authenticated.value,bindingsReady.value,bindingsOpen.value,settingsOpen.value,bindings.value],()=>{void followTool()},{flush:'post'})
+watch(()=>[pageIdentity.value,currentSiteId.value,busy.value,authenticated.value,bindingsReady.value,bindingsOpen.value,settingsOpen.value,bindings.value],()=>{void followTool()},{flush:'post'})
 watch(pageIdentity,value=>{if(ui.manualPage&&ui.manualPage!==value)ui.manualPage='';followBlocked=''},{flush:'sync'})
 const followWebsite=async()=>{
- if(!ready||!authenticated.value||!usesWebsite.value||busy.value||bindingsOpen.value||settingsOpen.value||following||followBlocked===pageIdentity.value||ui.manualPage===pageIdentity.value||!currentSiteId.value||String(currentSiteId.value)===websiteId.value)return
+ if(!ready||!authenticated.value||!usesWebsite.value||busy.value||bindingsOpen.value||settingsOpen.value||following||followBlocked===pageIdentity.value||ui.manualPage===pageIdentity.value||String(currentSiteId.value||'')===websiteId.value)return
  following=true;rootBusy.value=true
- try{await flushDrafts();if(usesWebsite.value&&ui.manualPage!==pageIdentity.value&&currentSiteId.value)setWebsite(String(currentSiteId.value))}
+ try{await flushDrafts();if(usesWebsite.value&&ui.manualPage!==pageIdentity.value)setWebsite(currentSiteId.value?String(currentSiteId.value):'')}
  catch(cause){followBlocked=pageIdentity.value;error.value=(cause as Error).message}finally{following=false;rootBusy.value=false}
 }
 watch(()=>[pageIdentity.value,currentSiteId.value,usesWebsite.value,busy.value,bindingsOpen.value,settingsOpen.value],()=>{void followWebsite()},{flush:'post'})

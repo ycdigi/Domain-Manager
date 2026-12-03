@@ -26,13 +26,13 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
  const verifyPage=async(message:BridgeRequest,tab:any)=>{const [current]=await activeTab(message);if(current?.id!==tab.id||current.url!==tab.url)throw new Error('当前页面已变化，请重新读取')}
  let generation=0
  const inFlight=new Map<string,Promise<any>>()
- const cached=async(key:string,ttl:number,force:boolean,load:()=>Promise<any>)=>{
+ const cached=async(key:string,ttl:number,force:boolean,load:()=>Promise<any>,format?:number)=>{
   const {connection,cache={}}=await state();if(!connection?.token)throw new Error('请先登录')
   const entry=cache[key]
-  if(!force&&entry?.origin===connection.origin&&Date.now()-entry.saved_at<ttl)return entry.value
+  if(!force&&entry?.origin===connection.origin&&entry.format===format&&Date.now()-entry.saved_at<ttl)return entry.value
   const version=generation,flightKey=connection.token+'|'+version+'|'+key
   if(inFlight.has(flightKey))return inFlight.get(flightKey)
-  const pending=(async()=>{const value=await load();await change(async latest=>{if(latest.connection?.token!==connection.token||generation!==version)throw new Error('资料已变化，请重新读取');const entries=Object.entries(latest.cache||{}).slice(-49);await store.set({cache:{...Object.fromEntries(entries),[key]:{origin:connection.origin,saved_at:Date.now(),value}}})});return value})()
+  const pending=(async()=>{const value=await load();await change(async latest=>{if(latest.connection?.token!==connection.token||generation!==version)throw new Error('资料已变化，请重新读取');const entries=Object.entries(latest.cache||{}).slice(-49);await store.set({cache:{...Object.fromEntries(entries),[key]:{origin:connection.origin,saved_at:Date.now(),value,...(format===undefined?{}:{format})}}})});return value})()
   inFlight.set(flightKey,pending);try{return await pending}finally{inFlight.delete(flightKey)}
  }
  // A refreshed per-site receipt supersedes metadata retained by an older site-list cache.
@@ -192,7 +192,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    return Math.min(300000,...message.keys.map((key:string)=>{const item=key==='sites'?local.sites:local.cache?.[key];return item?.origin===local.connection.origin?Math.max(0,item.saved_at+300000-Date.now()):300000}))
   }
   if(message.type==='CONTEXT'){
-   return cached(`context:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/websites/${message.id}/extension-context`))
+   return cached(`context:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/websites/${message.id}/extension-context`),2)
   }
   if(message.type==='CATALOG'){
    if(message.localOnly){const local=await state();if(!local.connection?.token)throw new Error('请先登录');const entry=local.cache?.[`catalog:${message.kind}`];return entry?.origin===local.connection.origin?entry.value:message.kind==='domains'?Object.entries(local.ahrefsReceipts||{}).map(([id,receipt]:[string,any])=>({id:Number(id),domain:receipt.domain})):[]}
@@ -207,7 +207,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    return cached(`prompt:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/prompts/${message.id}`))
   }
   if(message.type==='TOOL_DRAFT'){
-   if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income|ahrefs|ahrefs-keywords|prompts|site-search):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')
+   if(typeof message.key!=='string'||! /^(?:(?:context|site-settings|renewal|maintenance|income|ahrefs|ahrefs-keywords|prompts|site-search):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')
    if(message.value===undefined){await storageQueue;const latest=await state(),value=latest.toolDrafts?.[message.key]??null;return message.withOwner?{value,owner:latest.draftOwner??null}:value}
    await change(async({toolDrafts={},draftOwner})=>{
     if(Object.prototype.hasOwnProperty.call(message,'owner')&&message.owner!==(draftOwner??null))throw new Error('工作区已切换，请重新打开工具')

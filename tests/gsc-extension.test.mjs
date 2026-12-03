@@ -27,6 +27,11 @@ test('unique website matching does not silently choose overlapping domain proper
  const {matchWebsite}=await server.ssrLoadModule('/extension/src/model.ts')
  assert.equal(matchWebsite([{id:1,domains:['example.test']}],'https://example.test/a'),1)
  assert.equal(matchWebsite([{id:1,domains:['example.test']},{id:2,domains:['www.example.test']}],'sc-domain:example.test'),null)
+ assert.equal(matchWebsite([{id:1,domains:['example.test']}],'https://shop.example.test/article'),1)
+ assert.equal(matchWebsite([{id:1,domains:['example.test']},{id:2,domains:['shop.example.test']}],'https://www.shop.example.test/article'),2)
+ assert.equal(matchWebsite([{id:1,domains:['example.test']}],'https://example.test.evil.test/'),null)
+ assert.equal(matchWebsite([{id:1,domains:['example.test']}],'https://otherexample.test/'),null)
+ assert.equal(matchWebsite([{id:1,domains:['example.test']}],'https://EXAMPLE.test./article'),1)
 })
 test('extension cache makes repeated website lookups local and rejects premature GSC save before fetching',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts');let reads=0

@@ -20,10 +20,10 @@ export function validateToolBindings(value:unknown):ToolBinding[]{
   seen.add(pattern);return {pattern,tool:rule.tool,enabled:rule.enabled}
  })
 }
-export function toolForPage(value:string,rules:ToolBinding[]):BindingTool{
+export function toolForPage(value:string,rules:ToolBinding[],matchedWebsite=false):BindingTool{
  let page:URL;try{page=new URL(value);if(!['https:','http:'].includes(page.protocol))return 'markdown'}catch{return 'markdown'}
  const host=page.host.replace(/^www\./,'')
  const matches=rules.filter(rule=>{if(!rule.enabled||rule.tool==='site-search'&&!siteSearchTarget(value))return false;const target=address(rule.pattern);return target.host===host&&(!target.path||page.pathname===target.path||page.pathname.startsWith(target.path+'/'))})
  matches.sort((a,b)=>address(b.pattern).path.length-address(a.pattern).path.length)
- return matches[0]?.tool??'markdown'
+ return matches[0]?.tool??(matchedWebsite?'context':'markdown')
 }

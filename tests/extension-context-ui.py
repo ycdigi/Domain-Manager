@@ -37,7 +37,7 @@ class Handler(BaseHTTPRequestHandler):
   elif path.startswith('/api/prompts?') and 'q=favorites' in path:data={'items':[] if 'page=2' in path and unfavorited else [{'id':21 if 'page=2' in path else 1,'title':'Last favorite' if 'page=2' in path else 'First favorite','is_favorite':1,'excerpt':'Raw'}],'total':20 if unfavorited else 21,'page':2 if 'page=2' in path else 1,'page_size':20}
   elif path.startswith('/api/prompts?'):data={'items':[],'total':0,'page':1,'page_size':20}
   elif path.endswith('extension-context?view=gsc'):data={'gsc_saved_at':gsc_saved_at}
-  else:data={'website':{'id':2 if '/2/' in path else 1,'name':'Second' if '/2/' in path else 'Example','stage':'增长','next_action':None,'next_action_status':'待做','gsc_saved_at':gsc_saved_at},'domains':[],'tasks':[]}
+  else:data={'website':{'id':2 if '/2/' in path else 1,'name':'Second' if '/2/' in path else 'Example','stage':'增长','platform':'其他','ownership':'未分类','gsc_connected':'未知','adsense_connected':'未知','next_action':None,'next_action_status':'待做','gsc_saved_at':gsc_saved_at},'domains':[],'tasks':[],'gsc':None}
   self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'status':200,'data':data}).encode())
 http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_port)
 gsc_url='https://search.google.com/search-console/performance/search-analytics?resource_id=https%3A%2F%2Fexample.test%2F&num_of_months=3&breakdown='
@@ -94,9 +94,9 @@ def follow(p):
   page.locator('body').evaluate("el=>el.append(document.createTextNode('loaded'))");expect(picker(panel)).to_have_value('1')
   visit(page,'example.test');expect(picker(panel)).to_have_value('1')
   visit(page,'second.test');expect(picker(panel)).to_have_value('2')
-  page.goto('https://second.test/article');page.bring_to_front();expect_tool(panel,'MD');navigate(panel,'网站',preserve_page=True);expect(picker(panel)).to_have_value('2')
+  page.goto('https://second.test/article');page.bring_to_front();expect_tool(panel,'网站');expect(picker(panel)).to_have_value('2')
   context.route('https://unknown.test/**',lambda route:route.fulfill(content_type='text/html',body='<p>Unknown</p>'))
-  page.goto('https://unknown.test/');page.bring_to_front();expect_tool(panel,'MD');navigate(panel,'网站',preserve_page=True);expect(picker(panel)).to_have_value('2');expect(panel.get_by_text('当前网页未授权',exact=True)).to_be_visible()
+  page.goto('https://unknown.test/');page.bring_to_front();expect_tool(panel,'MD');navigate(panel,'网站',preserve_page=True);expect(picker(panel)).to_have_value('');expect(panel.get_by_role('img',name='当前页面未匹配网站',exact=True)).to_be_visible();expect(panel.get_by_text('当前网页未授权',exact=True)).to_have_count(0)
   assert not writes
 
 def gsc_isolation(p):
@@ -425,7 +425,7 @@ def url_binding_permission_refresh(p):
   page.goto('https://www.perplexity.ai/search/grant');page.bring_to_front();expect_tool(panel,'MD');navigate(panel,'网站',preserve_page=True)
   panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='CURRENT_PAGE'?window.realSend(message).then(result=>({...result,data:{...result.data,url:''}})):window.realSend(message)}")
   window_id=worker.evaluate('chrome.windows.getCurrent().then(w=>w.id)')
-  worker.evaluate('(windowId)=>chrome.runtime.sendMessage({type:"PAGE_CONTEXT_CHANGED",windowId}).catch(()=>{})',window_id);expect_tool(panel,'MD');navigate(panel,'网站',preserve_page=True);expect(panel.get_by_text('当前网页未授权',exact=True)).to_be_visible()
+  worker.evaluate('(windowId)=>chrome.runtime.sendMessage({type:"PAGE_CONTEXT_CHANGED",windowId}).catch(()=>{})',window_id);expect_tool(panel,'MD');navigate(panel,'网站',preserve_page=True);expect(panel.get_by_role('img',name='当前网页未授权',exact=True)).to_be_visible();expect(panel.get_by_text('当前网页未授权',exact=True)).to_have_count(0)
   panel.evaluate('chrome.runtime.sendMessage=window.realSend');worker.evaluate('(windowId)=>chrome.runtime.sendMessage({type:"PAGE_CONTEXT_CHANGED",windowId:windowId+999}).catch(()=>{})',window_id);expect_tool(panel,'网站')
   worker.evaluate('(windowId)=>chrome.runtime.sendMessage({type:"PAGE_CONTEXT_CHANGED",windowId}).catch(()=>{})',window_id);expect_tool(panel,'MD');assert not writes
 

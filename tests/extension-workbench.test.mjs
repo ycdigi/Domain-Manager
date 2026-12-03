@@ -45,6 +45,18 @@ test('current site context is cached across sidebar reopen and refreshed only af
  await bridge({type:'CONTEXT',id:1,force:true});assert.equal(t.reads.length,5)
  const current=await bridge({type:'CURRENT_PAGE'});assert.equal(current.url,'https://example.test/article')
 })
+test('upgrading the workbench refetches an old context cache without discarding local edits',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ t.state.cache={'context:1':{origin:'https://example.test',saved_at:Date.now(),value:{name:'Old context'}}}
+ t.state.toolDrafts={'context:1':{action:{next_action:'Keep this draft'}}}
+ const bridge=createBridge(t.browser,t.fetcher)
+ assert.equal((await bridge({type:'CONTEXT',id:1})).name,'Example')
+ await bridge({type:'CONTEXT',id:1});assert.equal(t.reads.length,1)
+ assert.equal(t.state.toolDrafts['context:1'].action.next_action,'Keep this draft')
+ await bridge({type:'TOOL_DRAFT',key:'site-settings:1',value:{version:1,editors:{name:{values:{value:'Changed'}}}}})
+ assert.equal((await bridge({type:'TOOL_DRAFT',key:'site-settings:1'})).editors.name.values.value,'Changed')
+ assert.equal(await bridge({type:'TOOL_DRAFT',key:'site-settings:2'}),null)
+})
 test('per-site local drafts stay isolated and logout removes them without sending draft API requests',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
  await bridge({type:'TOOL_DRAFT',key:'context:1',value:{next_action:'Review A'}})
@@ -62,7 +74,16 @@ test('single-site context includes only that site and exposes no secret resource
   const ctx=id=>({env:{DB:store.db,USER:'test',PASS:'secret'},params:{id},request:new Request('https://example.test/api',{headers:{Authorization:'Bearer '+token}})})
   const response=await mod.onRequestGet(ctx('1'));assert.equal(response.status,200)
   const {data}=await response.json();assert.equal(data.website.next_action,'Review title');assert.equal(data.domains[0].domain,'example.test');assert.deepEqual(data.tasks.map(row=>row.title),['Do this'])
-  assert.equal(data.website.potential,undefined);assert.equal(data.accounts,undefined)
+  assert.equal(data.website.potential,undefined);assert.equal(data.accounts,undefined);assert.equal(data.gsc,null)
+  assert.equal(data.website.ownership,'自营网站');assert.equal(data.website.gsc_connected,'未知')
+  store.sql("UPDATE websites SET platform='其他',platform_other='Custom',computer_name='Mac Mini YC',page_count=0,article_count=2,content_stats_updated_date='2026-12-01' WHERE id=1")
+  const first={property:'sc-domain:example.test',preset:'3_months',period_start:'2026-08-01',period_end:'2026-11-01',search_type:'web',filters:[],sort:'clicks_desc',summary:{clicks:2,impressions:4,ctr:50,position:1},daily:[{date:'2026-11-01',clicks:2,impressions:4,ctr:50,position:1}]}
+  const latest={...first,period_end:'2026-12-01',summary:{...first.summary,clicks:3}}
+  for(const [date,gsc,saved] of [['2026-11-01',first,'2026-11-01T00:00:00.000Z'],['2026-12-01',latest,'2026-12-01T00:00:00.000Z']])store.sql('INSERT INTO website_top_page_snapshots(website_id,recorded_date,pages_json,gsc_json,gsc_saved_at) VALUES(1,?,?,?,?)',[date,'[]',JSON.stringify(gsc),saved])
+  const updated=(await (await mod.onRequestGet(ctx('1'))).json()).data
+  assert.equal(updated.website.page_count,0);assert.equal(updated.website.article_count,2);assert.equal(updated.website.platform_other,'Custom')
+  assert.deepEqual(updated.gsc,{data:latest,saved_at:'2026-12-01T00:00:00.000Z'});assert.equal(updated.pages,undefined)
+  assert.equal((await (await mod.onRequestGet(ctx('2'))).json()).data.gsc,null)
   assert.equal((await mod.onRequestGet(ctx('999'))).status,404)
  }finally{store.close()}
 })
@@ -389,6 +410,10 @@ test('tool bindings match exact hosts and path boundaries without reading page c
  assert.equal(toolForPage('https://www.example.test/wp-admin/edit.php',rules),'quick')
  assert.equal(toolForPage('https://example.test/wp-administrator',rules),'context')
  assert.equal(toolForPage('https://www.perplexity.ai/',[{...defaultToolBindings[0],enabled:false}]),'markdown')
+ assert.equal(toolForPage('https://managed.test/article',defaultToolBindings,true),'context')
+ assert.equal(toolForPage('https://managed.test/article',defaultToolBindings,false),'markdown')
+ assert.equal(toolForPage('https://managed.test/article',[{pattern:'managed.test',tool:'markdown',enabled:true}],true),'markdown')
+ assert.equal(toolForPage('chrome://extensions/',defaultToolBindings,true),'markdown')
  for(const pattern of ['https://user:pass@example.test/','example.test/?token=secret','example.test/#hash','chrome://extensions/'])assert.throws(()=>validateToolBindings([{pattern,tool:'gsc',enabled:true}]),/网址/)
  assert.throws(()=>validateToolBindings([{pattern:'example.test',tool:'unknown',enabled:true}]),/工具/)
  assert.throws(()=>validateToolBindings([{pattern:'example.test',tool:'gsc',enabled:true},{pattern:'https://www.example.test/',tool:'markdown',enabled:true}]),/重复/)

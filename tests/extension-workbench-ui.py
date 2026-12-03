@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from playwright.sync_api import sync_playwright,expect
 from extension_navigation import navigate,expect_tool
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-site=dict(id=1,name='Example',stage='验证',platform='Astro',next_action='检查标题',next_action_due_date='2026-12-05',next_action_status='待做',github_push_url=None,wp_login_url=None,gsc_saved_at=None)
+site=dict(id=1,name='Example',stage='验证',platform='Astro',platform_other=None,ownership='自营网站',computer_name=None,new_site_override=None,page_count=None,calculator_count=None,article_count=None,content_stats_updated_date=None,gsc_connected='未知',adsense_connected='未知',adsense_account_id=None,adsense_account_name=None,adsense_opened_date=None,next_action='检查标题',next_action_due_date='2026-12-05',next_action_status='待做',github_push_url=None,wp_login_url=None,gsc_saved_at=None)
 domain=dict(id=1,website_id=1,domain='example.test',registrar='r',registrar_date='2026-01-01',expiry_date='2026-12-10',is_primary=1)
 tasks=[dict(id=11,title='优化标题',task_type='SEO',status='待做',due_at=None,completion_summary=None,result_url=None),dict(id=13,title='检查部署',task_type='技术',status='待做',due_at=None,completion_summary=None,result_url=None),dict(id=12,title='复查效果',task_type='SEO复查',status='待跟进',due_at='2026-12-10',completion_summary=None,result_url=None)]
 requests=[];context_reads=[];gsc_status_reads=[];prompt_reads=[];fail=False;unauthorized=False;catalog_fail=False
@@ -24,7 +24,7 @@ class Handler(BaseHTTPRequestHandler):
   elif path=='websites?view=extension':data=[dict(id=1,domains=['example.test']),dict(id=2,domains=['other.test'])]
   elif path.endswith('extension-context?view=gsc'):gsc_status_reads.append(path);data=dict(gsc_saved_at=None)
   elif path.endswith('extension-context'):
-   context_reads.append(path);one='/1/' in path;data=dict(website=site if one else {**site,'id':2,'name':'Other','next_action':'Other action'},domains=[domain] if one else [],tasks=[t for t in tasks if t['status']!='已完成'] if one else [])
+   context_reads.append(path);one='/1/' in path;data=dict(website=site if one else {**site,'id':2,'name':'Other','next_action':'Other action'},domains=[domain] if one else [],tasks=[t for t in tasks if t['status']!='已完成'] if one else [],gsc=None)
   elif path.startswith('extension-catalog?kind='):
    kind=path.split('kind=')[1];status=500 if catalog_fail else 200;data={'domains':[domain,{**domain,'id':2,'domain':'other.test'}],'accounts':[dict(id=2,name='Cloudflare',provider='cloudflare',status='正常')],'resources':[],'adsense':[dict(id=3,name='AdSense main',currency='USD',status='正常')]}[kind]
   elif path.startswith('prompts?'):prompt_reads.append(path);data=dict(items=[dict(id=10,title='原文测试',category_name='技术',excerpt='第二页',is_favorite=0)] if 'page=2' in path else [{k:v for k,v in prompts[0].items() if k!='content'}],total=21,page=2 if 'page=2' in path else 1,page_size=20)
@@ -78,16 +78,15 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  expect(help_button).to_be_visible()
  for width in [320,430,640]:
   panel.set_viewport_size({'width':width,'height':900})
-  label=panel.locator('label[for="website"]').bounding_box();meta=panel.get_by_text('GSC · 近 3 个月',exact=True).bounding_box();help_box=help_button.bounding_box()
-  assert label['x']+label['width']<=meta['x'] and meta['x']+meta['width']<=help_box['x']
-  assert abs(label['y']+label['height']/2-(meta['y']+meta['height']/2))<=2
+  label=panel.locator('label[for="website"]').bounding_box();picker=panel.get_by_label('目标网站').bounding_box();refresh=panel.get_by_role('button',name='刷新网站列表',exact=True).bounding_box()
+  assert label['x']+label['width']<=picker['x'] and picker['x']+picker['width']<=refresh['x']
+  assert abs(label['y']+label['height']/2-(picker['y']+picker['height']/2))<=2
   read=panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)
   expect(read).to_have_class(re.compile(r'icon-button'))
-  before_help=read.bounding_box();picker=panel.get_by_label('目标网站').bounding_box()
-  assert before_help['x']+before_help['width']<=picker['x']
-  assert abs(before_help['y']-picker['y'])<=1
+  before_help=read.bounding_box()
+  assert before_help['y']>=picker['y']+picker['height']
   assert read.inner_text()==''
-  read.focus();panel.keyboard.press('Tab');expect(panel.get_by_label('目标网站')).to_be_focused()
+  panel.get_by_label('目标网站').focus();panel.keyboard.press('Tab');expect(panel.get_by_role('button',name='刷新网站列表',exact=True)).to_be_focused()
   help_button.hover();tip=panel.get_by_role('tooltip');expect(tip).to_be_visible()
   box=tip.bounding_box();assert box['x']>=8 and box['x']+box['width']<=width-8
   tip.hover();expect(tip).to_be_visible()
@@ -107,7 +106,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
    navigate(panel,nav);expect(panel.get_by_role('button',name='更多工具',exact=True)).to_be_enabled();expect_tool(panel,nav)
    assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth'),(width,nav)
    small_controls=panel.locator('input:not([type=checkbox]):not([type=file]),select,textarea').evaluate_all("nodes=>nodes.filter(el=>el.getClientRects().length&&parseFloat(getComputedStyle(el).fontSize)<16).map(el=>[el.id,getComputedStyle(el).fontSize])");assert not small_controls,(nav,small_controls)
-   missing=panel.locator('button').evaluate_all("nodes=>nodes.filter(b=>b.offsetParent!==null&&!b.closest('nav,.md-views')&&!b.classList.contains('prompt-title')&&!b.classList.contains('context-gsc')&&!b.querySelector('svg,img')).map(b=>b.textContent.trim())");assert not missing,(nav,missing)
+   missing=panel.locator('button').evaluate_all("nodes=>nodes.filter(b=>b.offsetParent!==null&&!b.closest('nav,.md-views,.context-tasks')&&!b.matches('.prompt-title,.setting-toggle,.setting-reset,.site-state,.gsc-metric')&&!b.querySelector('svg,img')).map(b=>b.textContent.trim())");assert not missing,(nav,missing)
    assert panel.get_by_role('navigation',name='收集入口').bounding_box()['height']<=44
    footer=panel.get_by_role('contentinfo');more=footer.get_by_role('button',name='更多操作',exact=True)
    last=footer.get_by_role('button',name='识别 Ahrefs').bounding_box();assert 7.9<=more.bounding_box()['x']-last['x']-last['width']<=8.1,(width,nav,more.bounding_box())
@@ -126,7 +125,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  assert len(gsc_status_reads)==0
  navigate(panel,'GSC');panel.get_by_label('目标网站').select_option('');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();panel.get_by_label('目标网站').select_option('1')
  panel.set_viewport_size({'width':430,'height':1000});navigate(panel,'网站')
- card=panel.get_by_role('region',name='当前网站工作台');expect(card.get_by_role('heading',name='Example',exact=True)).to_be_visible();expect(card.get_by_text('临近到期',exact=False)).to_be_visible();assert len(context_reads)==1
+ card=panel.get_by_role('region',name='当前网站工作台');expect(card.get_by_role('heading',name='Example',exact=True)).to_be_visible();card.get_by_text('域名到期',exact=True).click();expect(card.get_by_text('临近到期',exact=False)).to_be_visible();assert len(context_reads)==1
  card.get_by_text('编辑下一步与阶段',exact=True).click();expect(card.get_by_label('下一步',exact=True)).to_be_visible();card.get_by_label('下一步',exact=True).fill('站点一的草稿')
  panel.get_by_label('目标网站').select_option('2');expect(card.get_by_role('heading',name='Other',exact=True)).to_be_visible();card.get_by_text('编辑下一步与阶段',exact=True).click();expect(card.get_by_label('下一步',exact=True)).to_have_value('Other action')
  panel.get_by_label('目标网站').select_option('1');expect(card.get_by_label('下一步',exact=True)).to_have_value('站点一的草稿');assert len(context_reads)==2
@@ -134,17 +133,31 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  site['stage']='发展';card.get_by_role('button',name='刷新本站',exact=True).click();expect(card.get_by_text('发展',exact=True)).to_be_visible()
  fail=True;card.get_by_role('button',name='保存下一步',exact=True).click();expect(card.get_by_role('alert')).to_contain_text('保存失败');expect(card.get_by_label('下一步',exact=True)).to_have_value('站点一的草稿');fail=False
  card.get_by_role('button',name='保存下一步',exact=True).click();expect(card.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','websites/1',dict(next_action='站点一的草稿'));assert len(context_reads)==4
- card.get_by_label('选择已有任务').select_option('11');card.get_by_label('完成摘要').fill('任务一草稿');card.get_by_label('选择已有任务').select_option('13');card.get_by_label('完成摘要').fill('任务二草稿');card.get_by_label('选择已有任务').select_option('11');expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');panel.reload();expect_tool(panel,'MD');navigate(panel,'网站');expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');card.get_by_label('任务状态',exact=True).select_option('已完成');card.get_by_label('完成摘要').fill('已修改标题');card.get_by_role('button',name='更新任务',exact=True).click();expect(card.get_by_role('status')).to_contain_text('任务已更新');assert requests[-1]==('PUT','websites/1/tasks/11',dict(status='已完成',completion_summary='已修改标题'))
- expect(card.get_by_text('复查：复查效果',exact=False)).to_be_visible();expect(card.get_by_label('选择已有任务').locator('option[value="12"]')).to_have_count(0)
+ card.get_by_role('button',name=re.compile('优化标题')).click();card.get_by_label('完成摘要').fill('任务一草稿');card.get_by_role('button',name=re.compile('检查部署')).click();card.get_by_label('完成摘要').fill('任务二草稿');card.get_by_role('button',name=re.compile('优化标题')).click();expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');panel.reload();expect_tool(panel,'MD');navigate(panel,'网站');expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');card.get_by_label('任务状态',exact=True).select_option('已完成');card.get_by_label('完成摘要').fill('已修改标题');card.get_by_role('button',name='更新任务',exact=True).click();expect(card.get_by_role('status')).to_contain_text('任务已更新');assert requests[-1]==('PUT','websites/1/tasks/11',dict(status='已完成',completion_summary='已修改标题'))
+ expect(card.get_by_text('复查：复查效果',exact=False)).to_be_visible();expect(card.get_by_role('button',name=re.compile('复查效果'))).to_have_count(0)
+ settings=card.get_by_role('region',name='常用设置',exact=True)
+ before=len(requests)
+ settings.get_by_role('button',name=re.compile('^网站名称')).click();settings.get_by_label('网站名称',exact=True).fill('Edited Example')
+ settings.get_by_role('button',name=re.compile('^管理电脑')).click();settings.get_by_label('管理电脑',exact=True).fill('Mac Mini Draft')
+ settings.get_by_role('button',name='撤销管理电脑的修改（未保存）',exact=True).click();expect(settings.get_by_role('button',name='撤销管理电脑的修改（未保存）',exact=True)).to_have_count(0)
+ settings.get_by_role('button',name=re.compile('^页面数')).click();settings.get_by_label('页面数',exact=True).fill('0')
+ settings.get_by_role('button',name=re.compile('^文章数')).click();settings.get_by_label('文章数',exact=True).fill('5')
+ settings.get_by_label('本次内容数量的统计日期',exact=True).fill('2026-12-03')
+ settings.get_by_role('button',name=re.compile('^GSC')).click();settings.get_by_label('GSC开通状态',exact=True).select_option('已开通')
+ expect(settings.get_by_role('button',name=re.compile('保存全部修改'))).to_contain_text('4');assert len(requests)==before
+ panel.get_by_label('目标网站').select_option('2');panel.get_by_label('目标网站').select_option('1');expect(settings.get_by_label('网站名称',exact=True)).to_have_value('Edited Example')
+ fail=True;settings.get_by_role('button',name=re.compile('保存全部修改')).click();expect(settings.get_by_role('alert')).to_contain_text('保存失败');expect(settings.get_by_label('文章数',exact=True)).to_have_value('5');fail=False
+ settings.get_by_role('button',name=re.compile('保存全部修改')).click();expect(settings.get_by_role('button',name=re.compile('撤销.*的修改'))).to_have_count(0)
+ assert requests[-1]==('PATCH','websites/1',dict(name='Edited Example',page_count=0,article_count=5,content_stats_updated_date='2026-12-03',gsc_connected='已开通')) and len(requests)==before+2
  # A matched page follows automatically; manual choice is retained within that page.
- source_page=context.new_page();context.route('https://other.test/**',lambda route:route.fulfill(content_type='text/html',body='<p>Reference</p>'));source_page.goto('https://other.test/article');source_page.bring_to_front();expect_tool(panel,'MD');navigate(panel,'网站',preserve_page=True);expect(panel.get_by_label('目标网站')).to_have_value('2')
- panel.get_by_label('目标网站').select_option('1');expect(panel.get_by_role('button',name='使用当前网站',exact=True)).to_be_visible()
+ source_page=context.new_page();context.route('https://other.test/**',lambda route:route.fulfill(content_type='text/html',body='<p>Reference</p>'));source_page.goto('https://other.test/article');source_page.bring_to_front();expect_tool(panel,'网站');expect(panel.get_by_label('目标网站')).to_have_value('2')
+ panel.get_by_label('目标网站').select_option('1');expect(panel.get_by_role('button',name=re.compile('使用当前网站$'))).to_be_visible()
  for nav,visible in [('网站',True),('提示词',False),('续费',False),('MD',False),('维护',True)]:
   source_page.bring_to_front();navigate(panel,nav,preserve_page=True)
-  suggestion=panel.get_by_role('button',name='使用当前网站',exact=True)
+  suggestion=panel.get_by_role('button',name=re.compile('使用当前网站$'))
   if visible:expect(suggestion).to_be_visible()
   else:expect(suggestion).to_have_count(0)
- panel.get_by_role('button',name='使用当前网站',exact=True).click();expect(panel.get_by_label('目标网站')).to_have_value('2')
+ panel.get_by_role('button',name=re.compile('使用当前网站$')).click();expect(panel.get_by_label('目标网站')).to_have_value('2')
  expect_tool(panel,'维护')
  panel.get_by_label('目标网站').select_option('1');source_page.close()
  # Renewal requires recognition before a precise one-field update.
