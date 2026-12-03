@@ -10,7 +10,7 @@ execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','pages','
 const runtime=new Miniflare({modules:true,script:readFileSync(join(directory,'index.js'),'utf8'),compatibilityDate:'2024-01-01',bindings:{USER:'test',PASS:'secret'},d1Databases:{DB:'route-test'},serviceBindings:{ASSETS:()=>new Response('<!doctype html><title>SPA</title>',{headers:{'Content-Type':'text/html'}})}})
 after(async()=>{await runtime.dispose();rmSync(directory,{recursive:true,force:true})})
 test('compiled Pages router distinguishes known authenticated endpoints from missing API routes',async()=>{
- for(const path of ['/api/workspace-summary','/api/extension-catalog?kind=domains','/api/websites/1/extension-context','/api/websites/1/extension-context?view=gsc','/api/websites/1/top-pages','/api/domain-seo?ids=1','/api/websites/1/site-search','/api/articles','/api/websites/1/articles','/api/websites/1/articles/1']){
+ for(const path of ['/api/workspace-summary','/api/extension-catalog?kind=domains','/api/websites/1/extension-context','/api/websites/1/extension-context?view=gsc','/api/websites/1/top-pages','/api/domain-seo?ids=1','/api/websites/1/site-search','/api/websites/1/ahrefs-keywords','/api/websites/1/ahrefs-keywords/1','/api/articles','/api/websites/1/articles','/api/websites/1/articles/1']){
   const response=await runtime.dispatchFetch('https://example.test'+path,{headers:{Authorization:'Bearer invalid-route-probe'}})
   assert.equal(response.status,401,path);assert.match(response.headers.get('Content-Type'),/json/);assert.equal(typeof (await response.json()).message,'string')
  }
@@ -82,4 +82,23 @@ test('compiled article routes store exact Markdown in native D1 and scope histor
  assert.equal((await runtime.dispatchFetch('https://example.test/api/websites/2/articles/'+created.id,{headers})).status,404)
  assert.equal((await db.prepare('SELECT COUNT(*) n FROM website_articles').first()).n,1)
  assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[])
+})
+test('compiled keyword routes enforce website identity and native D1 snapshot transactions',async()=>{
+ const keywords=new Miniflare({modules:true,script:readFileSync(join(directory,'index.js'),'utf8'),compatibilityDate:'2024-01-01',bindings:{USER:'test',PASS:'secret'},d1Databases:{DB:'keyword-route-test'}})
+ try{
+  const db=await keywords.getD1Database('DB'),migration=readFileSync('scripts/migrations/schema-migration-v1.40.0.sql','utf8').split(';').filter(sql=>sql.trim())
+  await db.batch([db.prepare('CREATE TABLE websites(id INTEGER PRIMARY KEY)'),db.prepare('CREATE TABLE domains(id INTEGER PRIMARY KEY,website_id INTEGER,domain TEXT)'),db.prepare('INSERT INTO websites VALUES(1),(2)'),db.prepare("INSERT INTO domains VALUES(1,1,'example.test')")])
+  await assert.rejects(db.batch([db.prepare(migration[0]),db.prepare('SELECT * FROM deliberately_missing_keyword_table')]))
+  assert.equal(await db.prepare("SELECT name FROM sqlite_schema WHERE name='website_keyword_snapshots'").first(),null)
+  await db.batch(migration.map(sql=>db.prepare(sql)));await db.batch(migration.map(sql=>db.prepare(sql)))
+  const login=await keywords.dispatchFetch('https://example.test/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test',password:'secret'})}),{data}=await login.json(),headers={Authorization:'Bearer '+data.token,'Content-Type':'application/json'}
+  const body={source_url:'https://app.ahrefs.com/site-explorer/organic-keywords?target=example.test%2F&mode=subdomains&country=us&currentDate=today&compareDate=dontCompare&volume_type=monthly&limit=50',report_date:'2026-12-03',captured_at:new Date().toISOString(),rows:[{keyword:'boat',country:'us',position:3,volume:0,kd:null,cpc:0,traffic:0,url:'https://example.test/boat',intents:'I'}]},prefix='https://example.test/api/websites/'
+  const submit=id=>keywords.dispatchFetch(prefix+id+'/ahrefs-keywords',{method:'POST',headers,body:JSON.stringify(body)})
+  const saved=await submit(1);assert.equal(saved.status,201);const receipt=(await saved.json()).data;assert.equal(receipt.rows,undefined);assert.equal((await submit(1)).status,200);assert.equal((await submit(2)).status,409)
+  const history=(await (await keywords.dispatchFetch(prefix+'1/ahrefs-keywords',{headers})).json()).data;assert.equal(history.items.length,1);assert.equal(history.items[0].rows_json,undefined)
+  assert.deepEqual((await (await keywords.dispatchFetch(prefix+'1/ahrefs-keywords/'+receipt.id,{headers})).json()).data.rows,body.rows)
+  assert.equal((await keywords.dispatchFetch(prefix+'2/ahrefs-keywords/'+receipt.id,{headers})).status,404)
+  const plan=await db.prepare('EXPLAIN QUERY PLAN SELECT id,domain,report_date,country,row_count,page_offset,page_limit,captured_at,saved_at FROM website_keyword_snapshots WHERE website_id=1 ORDER BY id DESC LIMIT 21').all();assert.match(plan.results.map(row=>row.detail).join(' '),/COVERING INDEX idx_website_keywords_history/)
+  assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[])
+ }finally{await keywords.dispose()}
 })

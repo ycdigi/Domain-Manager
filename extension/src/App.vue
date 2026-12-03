@@ -32,8 +32,8 @@
    </section>
    <section v-else-if="ui.tab==='site-search'"><SiteSearchCollector ref="siteSearchCollector" v-if="websiteId" :key="websiteId" :website-id="Number(websiteId)" :sites="sites" @busy="childBusy=$event" /><p v-else class="hint">请选择查询域名对应的网站</p></section>
    <form v-else-if="ui.tab==='quick'" aria-label="快捷录入" @submit.prevent="saveQuick"><fieldset :disabled="busy">
-    <div class="field-heading"><label for="quick-kind">录入内容</label><HelpTip v-if="ui.quick.kind==='ahrefs'" label="Ahrefs 更新规则">超过 15 天且 Organic keywords 变化才更新。仅采集已加载项目，K/M 为近似值。</HelpTip></div><select id="quick-kind" v-model="ui.quick.kind" :disabled="busy"><option value="metrics">网站指标</option><option value="ahrefs">Ahrefs 指标</option><option value="website">新增网站</option><option value="domain">新增域名</option><option value="work">工作登记</option><option value="task">网站任务</option><option value="note">运营想法</option></select>
-    <AhrefsCollector ref="ahrefsCollector" v-if="ui.quick.kind==='ahrefs'" @busy="childBusy=$event" /><template v-else>
+    <div class="field-heading"><label for="quick-kind">录入内容</label><HelpTip v-if="ui.quick.kind==='ahrefs'" label="Ahrefs 更新规则">超过 15 天且 Organic keywords 变化才更新。仅采集已加载项目，K/M 为近似值。</HelpTip></div><select id="quick-kind" v-model="ui.quick.kind" :disabled="busy"><option value="metrics">网站指标</option><option value="ahrefs">Ahrefs 指标</option><option value="ahrefs-keywords">Ahrefs 关键词</option><option value="website">新增网站</option><option value="domain">新增域名</option><option value="work">工作登记</option><option value="task">网站任务</option><option value="note">运营想法</option></select>
+    <AhrefsCollector ref="ahrefsCollector" v-if="ui.quick.kind==='ahrefs'" @busy="childBusy=$event" /><AhrefsKeywordsCollector ref="keywordCollector" v-else-if="ui.quick.kind==='ahrefs-keywords'" :sites="sites" @busy="childBusy=$event" /><template v-else>
     <template v-if="ui.quick.kind==='metrics'"><details><summary>识别内容数量</summary><div class="field-heading"><label for="counts-raw">明确的统计字段</label><div class="inline"><IconButton icon="read" label="读取 WordPress 已发布数" :disabled="busy" @click="captureCounts">WP</IconButton><IconButton icon="search" label="识别统计文字" @click="previewCounts" :disabled="busy||!countsRaw.trim()" /></div></div><textarea id="counts-raw" v-model="countsRaw" rows="3" @input="countsPreview=null" /><div v-if="countsPreview"><p class="hint">{{ countsSource }}</p><pre>{{ countsPreview }}</pre><label v-if="countsUrl&&matchWebsite(sites,countsUrl)!==Number(websiteId)" class="check"><input v-model="countsConfirmed" type="checkbox" />已核对来源归属</label><button type="button" @click="applyCounts" :disabled="!websiteId||!countsConfirmed"><ActionIcon name="download" />检查后带入数量</button></div></details><div class="two"><div v-for="field in countFields" :key="field.key"><label :for="field.key">{{ field.label }}</label><input :id="field.key" v-model="ui.quick[field.key]" type="number" min="0" step="1" /></div></div><label for="metric-date">统计日期</label><input id="metric-date" v-model="ui.quick.date" type="date" required /></template>
     <template v-else-if="['website','domain'].includes(ui.quick.kind)"><template v-if="ui.quick.kind==='website'"><label for="site-name">网站名称</label><input id="site-name" v-model.trim="ui.quick.name" required maxlength="200" /></template><div class="field-heading"><label for="domain">域名</label><IconButton icon="link" label="带入当前域名" @click="capturePage" :disabled="busy" /></div><input id="domain" v-model.trim="ui.quick.domain" required placeholder="example.com" autocapitalize="none" spellcheck="false" /><label for="registrar">注册商</label><input id="registrar" v-model.trim="ui.quick.registrar" required /><div class="two"><div><label for="registered">注册日期</label><input id="registered" v-model="ui.quick.registrar_date" type="date" required /></div><div><label for="expires">到期日期</label><input id="expires" v-model="ui.quick.expiry_date" type="date" required /></div></div></template>
     <template v-else-if="ui.quick.kind==='work'"><label for="work-kind">工作类型</label><select id="work-kind" v-model="ui.quick.work_kind"><option v-for="kind in workKinds" :key="kind">{{ kind }}</option></select></template>
@@ -70,6 +70,7 @@ import type {CollectorState} from './collector-watch'
 import ErrorNotice from './components/ErrorNotice.vue'
 import ActionIcon from './components/ActionIcon.vue'
 import AhrefsCollector from './AhrefsCollector.vue'
+import AhrefsKeywordsCollector from './AhrefsKeywordsCollector.vue'
 import IconButton from './components/IconButton.vue'
 import HelpTip from './components/HelpTip.vue'
 import InlineNotice from './components/InlineNotice.vue'
@@ -95,8 +96,9 @@ const MarkdownTool=defineAsyncComponent(()=>import('./MarkdownTool.vue'))
 const markdownTool=ref<{flushDraft:()=>Promise<void>;discardDraft:()=>void}>()
 const siteSearchCollector=ref<{capture:(canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const ahrefsCollector=ref<{capture:(authorized?:boolean,canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
+const keywordCollector=ref<{capture:(authorized?:boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const activeTool=ref<{flushDraft:()=>Promise<void>}>()
-const flushDrafts=async()=>{await markdownTool.value?.flushDraft();await activeTool.value?.flushDraft?.();await ahrefsCollector.value?.flushDraft?.();await siteSearchCollector.value?.flushDraft?.();try{await uiWriter.flush()}catch{throw new Error('本机草稿保存失败，请保留当前侧栏并重试')}}
+const flushDrafts=async()=>{await markdownTool.value?.flushDraft();await activeTool.value?.flushDraft?.();await ahrefsCollector.value?.flushDraft?.();await keywordCollector.value?.flushDraft?.();await siteSearchCollector.value?.flushDraft?.();try{await uiWriter.flush()}catch{throw new Error('本机草稿保存失败，请保留当前侧栏并重试')}}
 const changeTab=(tab:string)=>run(async()=>{await readCurrent();await flushDrafts();routedPage=pageIdentity.value;ui.tab=tab})
 declare const chrome:any
 const origin=ref(defaultOrigin),username=ref(''),password=ref(''),authenticated=ref(false),rootBusy=ref(false),childBusy=ref(false),error=ref(''),notice=ref(''),sites=ref<SiteOption[]>([]),pending=ref<any>(null)
@@ -114,7 +116,7 @@ const setWebsite=(id:string)=>{
  switchQuickWebsite(ui,id,todayShanghaiDate());ui.websiteId=id
  Object.assign(ui,copy(ui.gscDrafts[id||'none']||{gsc:null,dailyDraft:null,manual:emptyManual()}))
 }
-const usesWebsite=computed(()=>['context','maintenance','gsc','site-search'].includes(ui.tab)||ui.tab==='income'&&incomeScope.value==='website'||ui.tab==='quick'&&!['website','ahrefs'].includes(ui.quick.kind))
+const usesWebsite=computed(()=>['context','maintenance','gsc','site-search'].includes(ui.tab)||ui.tab==='income'&&incomeScope.value==='website'||ui.tab==='quick'&&!['website','ahrefs','ahrefs-keywords'].includes(ui.quick.kind))
 let switchingKind=false
 watch(()=>ui.quick.kind,(kind,previous)=>{if(!switchingKind&&kind!==previous){switchingKind=true;switchQuickKind(ui,previous,todayShanghaiDate());switchingKind=false}},{flush:'sync'})
 const currentPage=ref({windowId:0,tabId:0,url:'',title:''}),collector=ref<CollectorState|null>(null),ahrefsPermissionRequired=ref(false)
@@ -155,7 +157,7 @@ const followTool=async()=>{
  routedPage=page
  if(!target||target===ui.tab&&(target!=='quick'||ui.quick.kind==='metrics'))return
  rootBusy.value=true
- try{await flushDrafts();if(page!==pageIdentity.value||!authenticated.value)return;if(target==='ahrefs')openQuick('ahrefs');else if(target==='quick')openQuick('metrics');else ui.tab=target}
+ try{await flushDrafts();if(page!==pageIdentity.value||!authenticated.value)return;if(target==='ahrefs')openQuick(currentPage.value.url.startsWith('https://app.ahrefs.com/site-explorer/organic-keywords')?'ahrefs-keywords':'ahrefs');else if(target==='quick')openQuick('metrics');else ui.tab=target}
  catch(cause){error.value=(cause as Error).message}finally{rootBusy.value=false}
 }
 watch(()=>[pageIdentity.value,busy.value,authenticated.value,bindingsReady.value,bindingsOpen.value,settingsOpen.value,bindings.value],()=>{void followTool()},{flush:'post'})
@@ -297,7 +299,7 @@ const automaticRead=async()=>{
  if(!ready||!authenticated.value||busy.value||bindingsOpen.value||settingsOpen.value||!state||!state.ready&&!state.preparable||!state.revision)return
  if(state.kind==='gsc'&&(ui.tab!=='gsc'||!eligible.value||String(gscTargetId.value)!==websiteId.value||ui.manual.raw.trim()||ui.manual.daily.trim()))return
  if(state.kind==='site-search'&&(ui.tab!=='site-search'||!siteSearchCollector.value||String(currentSiteId.value)!==websiteId.value))return
- if(state.kind==='ahrefs'&&(ui.tab!=='quick'||ui.quick.kind!=='ahrefs'||!ahrefsCollector.value))return
+ if(state.kind==='ahrefs'&&(state.report==='keywords'||ui.tab!=='quick'||ui.quick.kind!=='ahrefs'||!ahrefsCollector.value))return
  const token=page+':'+websiteId.value+':'+state.kind+':'+(state.mode||'')+':'+state.revision+':'+Boolean(state.pairReady)
  if(token===lastAutomaticRead)return
  lastAutomaticRead=token
@@ -347,7 +349,7 @@ const shortcut=(key:string)=>{
    if(gscStatusError.value)throw new Error(gscStatusError.value)
    await readGsc();return
   }
-  if(key==='ahrefs'){openQuick('ahrefs');await nextTick();await ahrefsCollector.value?.capture(true);return}
+  if(key==='ahrefs'){const keywords=currentPage.value.url.startsWith('https://app.ahrefs.com/site-explorer/organic-keywords');openQuick(keywords?'ahrefs-keywords':'ahrefs');await nextTick();if(keywords)await keywordCollector.value?.capture(true);else await ahrefsCollector.value?.capture(true);return}
   if(key==='counts'){openQuick('metrics');await readCounts();await nextTick();const details=document.getElementById('counts-raw')?.closest('details');if(details)details.open=true;return}
   if(key==='prompt'){
    ui.tab='prompts';promptOpen.value=true

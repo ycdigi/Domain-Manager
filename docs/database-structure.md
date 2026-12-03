@@ -1,6 +1,6 @@
 # 当前数据库结构
 
-结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.39，33 张业务表、61 个索引（含 SQLite 自动索引）、6 个触发器。此处描述本地源码，不声明线上版本。
+结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.40，34 张业务表、63 个索引（含 SQLite 自动索引）、6 个触发器。此处描述本地源码，不声明线上版本。
 
 网站账号与真实资源分开；网站收入与 AdSense 账号收入分开；公开页面数量、GSC、Ahrefs 与 Site 数量不互相推算。普通备份排除凭据、favicon、Runner 和租约，完整恢复须另外保存 SQL。
 
@@ -103,6 +103,10 @@ erDiagram
     website_articles {
         INTEGER id PK
     }
+    website_keyword_snapshots {
+        INTEGER id PK
+        INTEGER website_id FK
+    }
     website_top_page_snapshots {
         INTEGER website_id PK
         TEXT recorded_date PK
@@ -142,6 +146,7 @@ erDiagram
     website_tasks o|--o| website_tasks : "review_of_task_id"
     websites ||--o{ website_tasks : "website_id"
     websites ||--o{ website_articles : "website_id"
+    websites ||--o{ website_keyword_snapshots : "website_id"
     websites ||--o{ website_top_page_snapshots : "website_id"
     websites ||--o{ website_work_records : "website_id"
     adsense_accounts o|--o{ websites : "adsense_account_id"
@@ -647,3 +652,11 @@ v1.15 原迁移创建的 website_ai_notes／website_ai_note_versions 缺少当�
 文章保存不改动任务、工作登记或已发布文章数量。同站同原文重试返回已有文章；修改正文另存历史。API 校验标题 1–200 字符、正文 1–500000 字符。列表 `GET /api/articles` 支持网站筛选及编号游标，与单站接口共用每页 20 篇的查询，仅返回 id／website_id／title／created_at，不计算正文长度或总数。POST 回执为上述元数据及 created 布尔值，不返回全文；详情单篇按网站＋编号读取。JSON 备份带完整原文与内容摘要，恢复前校验归属、摘要、时间、重复编号及内容键；与其他业务数据同一批次写入。
 
 前向迁移为 `scripts/migrations/schema-migration-v1.39.0.sql`，可重跑，只新增表和索引。回退应用时保留文章表和所有数据；如需完整恢复，使用升级前的受保护 SQL／Time Travel，并先单独导出升级后新写入的文章。不提供会直接删除文章表的默认回滚操作。线上迁移与配套 Pages 发布须单独授权。
+
+## v1.40 Ahrefs 关键词页面快照
+
+`website_keyword_snapshots` 保存自增 id、网站外键 website_id（删除 CASCADE）、domain、规范 scope、report_date、country、row_count、page_offset、page_limit、source_url、完整 rows_json、SHA-256 content_hash、captured_at 和默认 CURRENT_TIMESTAMP 的 saved_at。除主键外均非空。每站 `(website_id,content_hash)` 唯一，摘要含报告日期、范围、分页与逐词行集，重试不覆盖历史。
+
+覆盖索引 `idx_website_keywords_history(website_id,id DESC,domain,report_date,country,row_count,page_offset,page_limit,captured_at,saved_at)` 服务元数据列表，每页二十条、读取二十一条判断下一页；不读 JSON 或查询总数。详情按网站及快照编号共同限定，用户选择后才读取行集。每页最多一千行／二十万字符；同国家同关键词唯一，排名为 1–100，数值为空保留 null，落地页须属于报告域名范围。当前页样本不能推断全站新增／流失。
+
+迁移 `scripts/migrations/schema-migration-v1.40.0.sql` 仅新增表及索引，可重跑。JSON 备份恢复含全部字段，校验网站关联、scope、日期、行数、摘要及内容去重，重映射冲突编号。回退应用保留新表与记录；灾难恢复前保护升级后写入，不默认删除新表。

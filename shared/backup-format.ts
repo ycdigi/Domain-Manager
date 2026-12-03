@@ -104,6 +104,7 @@ export const backupColumns: Record<string, readonly string[]> = {
   "website_gsc_accounts": ["website_id", "account_id"],
   "website_work_records": ["id", "website_id", "kind", "request_id", "created_at", "voided_at"],
   "website_articles": ["id", "website_id", "title", "markdown", "content_hash", "created_at"],
+  "website_keyword_snapshots": ["id", "website_id", "domain", "scope", "report_date", "country", "row_count", "page_offset", "page_limit", "source_url", "rows_json", "content_hash", "captured_at", "saved_at"],
   "website_operations": [
     "id",
     "website_id",

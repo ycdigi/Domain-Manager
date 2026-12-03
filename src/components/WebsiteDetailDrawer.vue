@@ -24,7 +24,7 @@
 <el-form-item label="计算器数量"><el-input-number v-model="profile.calculator_count" :min="0" :precision="0" :controls="false" /></el-form-item>
 <el-form-item label="文章数量"><el-input-number v-model="profile.article_count" :min="0" :precision="0" :controls="false" /></el-form-item>
 <el-form-item label="内容统计日期"><el-date-picker v-model="profile.content_stats_updated_date" type="date" value-format="YYYY-MM-DD" clearable /></el-form-item>
-</el-form></div></el-tab-pane>
+</el-form><WebsiteKeywords v-if="visible&&activeSection==='content'" :key="website.id" :website-id="website.id" /></div></el-tab-pane>
         <el-tab-pane label="部署与账号" name="deployment" lazy><div v-loading="sectionLoading.deployment"><WebsiteDeployment ref="deploymentPanel" :key="website.id" :website="website" @changed="notifyChanged" /></div></el-tab-pane>
         <el-tab-pane label="域名" name="domains" lazy><div v-loading="sectionLoading.domains"><section class="portfolio-detail-section">
         <div class="portfolio-detail-heading"><h2>域名</h2><span>{{ domains.length }} 个</span></div>
@@ -146,6 +146,7 @@ import WebsiteDeployment from './WebsiteDeployment.vue'
 import { sortComputerNames } from '../utils/computer-options'
 import WebsiteWorkHistory from './WebsiteWorkHistory.vue'
 import WebsiteMonitorPanel from './WebsiteMonitorPanel.vue'
+import WebsiteKeywords from './WebsiteKeywords.vue'
 
 import { api } from '../utils/request'
 import { invalidateData } from '../utils/workspaceCache'

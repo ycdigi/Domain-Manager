@@ -2,9 +2,10 @@ import {readSiteSearch} from './site-search-reader'
 import {siteSearchTarget} from '../../shared/site-search'
 import { readGscPage } from './gsc-reader'
 import { readAhrefsPage } from './ahrefs-reader'
+import {readAhrefsKeywords} from './ahrefs-keywords-reader'
 import { collectorRevision } from './collector-revision'
 declare const chrome:any
-export type CollectorState={url:string;kind:'gsc'|'ahrefs'|'site-search';ready:boolean;mode?:'pages'|'daily';reason:string;revision?:string;preparable?:boolean;account?:string;pairReady?:boolean;resourcesReady?:boolean}
+export type CollectorState={url:string;kind:'gsc'|'ahrefs'|'site-search';ready:boolean;report?:'keywords';mode?:'pages'|'daily';reason:string;revision?:string;preparable?:boolean;account?:string;pairReady?:boolean;resourcesReady?:boolean}
 // Runs in Chrome's isolated world. Only availability metadata leaves the page.
 const host=globalThis as typeof globalThis&{__dmCollector?:{stop:()=>void}}
 host.__dmCollector?.stop()
@@ -27,6 +28,9 @@ host.__dmCollector?.stop()
   }else if(siteSearchTarget(location.href)){
    const result=readSiteSearch(),ready='estimated_count' in result
    state={url:location.href,kind:'site-search',ready,revision:ready?String(result.domain)+':'+result.estimated_count:'',reason:result.error||'读取 Site 数量'}
+  }else if(location.pathname==='/site-explorer/organic-keywords'){
+   const result=readAhrefsKeywords(),ready=Boolean(result.rows?.length)
+   state={url:location.href,kind:'ahrefs',report:'keywords',ready,revision:ready?collectorRevision('keywords',result):'',reason:result.error||'读取当前页关键词表格'}
   }else{
    const result=readAhrefsPage(),ready=Boolean(result.items?.length)
    state={url:location.href,kind:'ahrefs',ready,revision:ready?collectorRevision('ahrefs',result):'',reason:result.error||(ready?'读取已加载的 Ahrefs 项目':'等待核心指标加载')}

@@ -15,7 +15,8 @@ const queries = [
   "SELECT sql FROM sqlite_schema WHERE type='index' AND name='idx_monitor_attention'",
   'PRAGMA table_info(website_ai_notes)', 'PRAGMA table_info(website_ai_note_versions)',
   "SELECT name,sql FROM sqlite_schema WHERE name IN ('website_ai_notes','website_ai_note_versions','idx_website_ai_notes_site','idx_website_ai_note_versions_note') ORDER BY name",
-  'PRAGMA table_info(website_articles)', 'PRAGMA index_list(website_articles)', 'PRAGMA index_info(idx_website_articles_history)', 'PRAGMA index_info(idx_website_articles_all)'
+  'PRAGMA table_info(website_articles)', 'PRAGMA index_list(website_articles)', 'PRAGMA index_info(idx_website_articles_history)', 'PRAGMA index_info(idx_website_articles_all)',
+  'PRAGMA table_info(website_keyword_snapshots)', 'PRAGMA index_list(website_keyword_snapshots)', 'PRAGMA index_info(idx_website_keywords_history)'
 ]
 const result = spawnSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'd1', 'execute', database, '--remote', '--config', 'wrangler.monitor.jsonc', '--env', environment, '--command', queries.join(';'), '--json', '--yes'], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 })
 if (result.status !== 0) { process.stderr.write(result.stderr || result.stdout); process.exit(result.status || 1) }
@@ -48,4 +49,7 @@ assert(rows[21].results.some(row=>row.name==='idx_website_articles_history'),'Ar
 assert(rows[21].results.some(row=>row.unique===1),'Article deduplication index missing; apply v1.39')
 assert.deepEqual(rows[22].results.map(row=>row.name),['website_id','id','title','created_at'],'Article site covering index missing; apply v1.39')
 assert.deepEqual(rows[23].results.map(row=>row.name),['id','website_id','title','created_at'],'Article global covering index missing; apply v1.39')
+for(const name of ['id','website_id','domain','scope','report_date','country','row_count','page_offset','page_limit','source_url','rows_json','content_hash','captured_at','saved_at'])assert(rows[24].results.some(row=>row.name===name),`Keyword snapshot column missing: ${name}; apply v1.40`)
+assert(rows[25].results.some(row=>row.unique===1),'Keyword snapshot deduplication index missing; apply v1.40')
+assert.deepEqual(rows[26].results.map(row=>row.name),['website_id','id','domain','report_date','country','row_count','page_offset','page_limit','captured_at','saved_at'],'Keyword metadata covering index missing; apply v1.40')
 console.log(JSON.stringify({ environment, database, required_tables: requiredTables.length, schema: 'ok', foreign_keys: 'ok', counts: rows[6].results[0] }, null, 2))

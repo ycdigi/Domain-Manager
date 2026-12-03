@@ -9,7 +9,7 @@ export const collectorStateForPage=(message:any,sender:any,page:{tabId:number;ur
   // MessageSender.url can retain the document's initial URL after same-document navigation.
   // The current tab URL and reported URL must still match the sidebar exactly.
   if(source.origin!==current.origin)return null
-  const kind=current.origin==='https://search.google.com'&&current.pathname==='/search-console/performance/search-analytics'?'gsc':current.origin==='https://app.ahrefs.com'&&current.pathname==='/dashboard'?'ahrefs':siteSearchTarget(current.href)?'site-search':null
+  const kind=current.origin==='https://search.google.com'&&current.pathname==='/search-console/performance/search-analytics'?'gsc':current.origin==='https://app.ahrefs.com'&&['/dashboard','/site-explorer/organic-keywords'].includes(current.pathname)?'ahrefs':siteSearchTarget(current.href)?'site-search':null
   return kind&&message.state.kind===kind?message.state:null
  }catch{return null}
 }
@@ -34,11 +34,11 @@ export const matchWebsite=(sites:SiteOption[],resource:string):number|null=>{
 export const gscBelongsToSite=(site:SiteOption|undefined,property:string)=>{
  try{const host=new URL(property.startsWith('sc-domain:')?'https://'+property.slice(10):property).hostname.toLowerCase();return Boolean(site?.domains.some(domain=>{const root=domain.toLowerCase().replace(/^www\./,'');return host===root||host.endsWith('.'+root)}))}catch{return false}
 }
-export type QuickKind='ahrefs'|'metrics'|'website'|'domain'|'work'|'task'|'note'
+export type QuickKind='ahrefs'|'ahrefs-keywords'|'metrics'|'website'|'domain'|'work'|'task'|'note'
 export interface QuickForm { kind:QuickKind;website_id:string;name:string;domain:string;registrar:string;registrar_date:string;expiry_date:string;page_count:string;calculator_count:string;article_count:string;daily_clicks:string;date:string;work_kind:string;title:string;content:string;task_type:string;request_id:string }
 export const emptyQuickForm=(date:string):QuickForm=>({kind:'metrics',website_id:'',name:'',domain:'',registrar:'',registrar_date:'',expiry_date:'',page_count:'',calculator_count:'',article_count:'',daily_clicks:'',date,work_kind:'TDK调整',title:'',content:'',task_type:'SEO',request_id:crypto.randomUUID()})
 export const quickRequest=(form:QuickForm)=>{
- if(form.kind==='ahrefs')throw new Error('请在 Ahrefs 预览中确认保存')
+ if(form.kind==='ahrefs'||form.kind==='ahrefs-keywords')throw new Error('请在 Ahrefs 预览中确认保存')
  const id=Number(form.website_id),site=`/api/websites/${id}`
  if(!['website','domain'].includes(form.kind)&&(!Number.isSafeInteger(id)||id<1))throw new Error('请先选择网站')
  if(form.kind==='metrics'){

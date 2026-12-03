@@ -1,6 +1,7 @@
 import {siteSearchTarget} from '../../shared/site-search'
 import { websiteStages } from '../../shared/website-classification'
 import { readAhrefsPage } from './ahrefs-reader'
+import {readAhrefsKeywords} from './ahrefs-keywords-reader'
 import { ahrefsDecision, validateAhrefsItem } from '../../shared/ahrefs'
 import { readApiResponse } from '../../shared/api-response'
 import { defaultOrigin, serviceOrigin, siteOptions } from './model'
@@ -52,7 +53,8 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   const {connection}=await state();if(!connection?.token)throw new Error('请先登录网站管理系统')
   const route=method+' '+path
   const articleRoute=/^(GET \/api\/websites\/\d+\/articles(?:\/\d+|\?before=\d+)?|POST \/api\/websites\/\d+\/articles)$/.test(route)
-  if(!articleRoute&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
+  const keywordRoute=/^(GET \/api\/websites\/\d+\/ahrefs-keywords(?:\/\d+|\?before=\d+)?|POST \/api\/websites\/\d+\/ahrefs-keywords)$/.test(route)
+  if(!articleRoute&&!keywordRoute&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
   const id=path.match(/^\/api\/websites\/(\d+)\/top-pages$/)?.[1]
   if(method==='POST'&&id&&(body as any)?.gsc){
    const local=await state(),{cooldowns}=local;let saved=storedGscReceipt(local,Number(id))
@@ -122,12 +124,13 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    if(!pending.length)return skipped
    const rows=await api('/api/domain-seo','POST',{items:pending});await remember(rows);return [...skipped,...rows]
   }
-  if(message.type==='CAPTURE_AHREFS'){
+  if(message.type==='CAPTURE_AHREFS'||message.type==='CAPTURE_AHREFS_KEYWORDS'){
    const [tab]=await activeTab(message);if(!tab?.id)throw new Error('未找到当前标签页')
    if(message.expectedPage&&(message.expectedPage.tabId!==tab.id||message.expectedPage.url!==(tab.url||'')))throw new Error('当前页面已变化，请重新读取')
-   if(!/^https:\/\/app\.ahrefs\.com\/dashboard(?:[?#]|$)/.test(tab.url||''))throw new Error('请切换到 Ahrefs Dashboard 概览页后重新读取')
+   const keywords=message.type==='CAPTURE_AHREFS_KEYWORDS'
+   if(!(keywords?/^https:\/\/app\.ahrefs\.com\/site-explorer\/organic-keywords(?:[?#]|$)/:/^https:\/\/app\.ahrefs\.com\/dashboard(?:[?#]|$)/).test(tab.url||''))throw new Error(keywords?'请切换到 Ahrefs Organic keywords 报告后重新读取':'请切换到 Ahrefs Dashboard 概览页后重新读取')
    let result
-   try{result=await browser.scripting.executeScript({target:{tabId:tab.id},func:readAhrefsPage})}
+   try{result=await browser.scripting.executeScript({target:{tabId:tab.id},func:keywords?readAhrefsKeywords:readAhrefsPage})}
    catch(error){const message=error instanceof Error?error.message:String(error);if(/Cannot access contents|permission to access|Missing host permission/i.test(message))throw new Error('Ahrefs 页面访问权限已失效，请再次点击读取并允许访问 app.ahrefs.com。');throw error}
    await verifyPage(message,tab)
    const data=result[0]?.result;if(!data)throw new Error('页面未返回内容');if(data.error)throw new Error(data.error);return {...data,tab_id:tab.id}
@@ -171,7 +174,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    const [tab]=await activeTab(message)
    // Chrome withholds tab.url before the optional host grant; keep authorization reachable.
    const permission=await browser.permissions.contains({origins:['https://app.ahrefs.com/*']})?{}:{permissionRequired:true}
-   if(!tab?.id||!siteSearchTarget(tab.url||'')&&!/^https:\/\/(?:search\.google\.com\/search-console\/performance\/search-analytics|app\.ahrefs\.com\/dashboard)(?:[?#]|$)/.test(tab.url||''))return {watching:false,...permission}
+   if(!tab?.id||!siteSearchTarget(tab.url||'')&&!/^https:\/\/(?:search\.google\.com\/search-console\/performance\/search-analytics|app\.ahrefs\.com\/(?:dashboard|site-explorer\/organic-keywords))(?:[?#]|$)/.test(tab.url||''))return {watching:false,...permission}
    if(tab.url.startsWith('https://app.ahrefs.com/')&&permission.permissionRequired)return {watching:false,...permission}
    await browser.scripting.executeScript({target:{tabId:tab.id},files:['collector-watch.js']})
    return {watching:true,...permission}
@@ -204,7 +207,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    return cached(`prompt:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/prompts/${message.id}`))
   }
   if(message.type==='TOOL_DRAFT'){
-   if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income|ahrefs|prompts|site-search):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')
+   if(typeof message.key!=='string'||! /^(?:(?:context|renewal|maintenance|income|ahrefs|ahrefs-keywords|prompts|site-search):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')
    if(message.value===undefined){await storageQueue;const latest=await state(),value=latest.toolDrafts?.[message.key]??null;return message.withOwner?{value,owner:latest.draftOwner??null}:value}
    await change(async({toolDrafts={},draftOwner})=>{
     if(Object.prototype.hasOwnProperty.call(message,'owner')&&message.owner!==(draftOwner??null))throw new Error('工作区已切换，请重新打开工具')

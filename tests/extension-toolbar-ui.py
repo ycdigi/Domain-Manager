@@ -129,6 +129,7 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
  context.route('https://ungranted.test/**',lambda route:route.fulfill(content_type='text/html',body='<html><body>Untrusted fixture</body></html>'))
  page.goto('https://ungranted.test/');page.bring_to_front();before_missing=list(reads)
  panel.evaluate("document.querySelector('[aria-label=\"Note：添加笔记\"]').click()")
+ expect(panel.get_by_label('想法内容',exact=True)).to_be_visible()
  expect(panel.get_by_role('alert')).to_have_count(0);panel.once('dialog',lambda dialog:dialog.accept());panel.get_by_role('button',name='读取选中文字',exact=True).evaluate('el=>el.click()');expect(panel.get_by_role('alert')).to_contain_text('当前网页尚未授权');expect(panel.get_by_role('alert')).to_contain_text('工具栏')
  expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep Note：添加笔记');assert reads==before_missing and not writes
  panel.get_by_role('button',name='关闭提示',exact=True).evaluate('el=>el.click()')

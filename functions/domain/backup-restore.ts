@@ -13,6 +13,7 @@ import { validateManagementBackup } from './website-management'
 import { validateBackupRows } from './backup-validation'
 import { validateBatchFields } from './batches'
 import {articleHash,validateArticle} from '../../shared/website-articles'
+import {ahrefsKeywordTarget,keywordCaptureHash,validateKeywordCapture} from '../../shared/ahrefs-keywords'
 
 // The restore module owns identity mapping, historical semantics and commit order.
 const result = (data: unknown, status = 200, message = '成功') => ({ data, status, message })
@@ -126,6 +127,14 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
         }
     }
     const searchKeys=new Set<string>()
+    const keywordKeys=new Set<string>()
+    for(const row of input.website_keyword_snapshots||[]){
+        try{
+            const body={source_url:row.source_url,report_date:row.report_date,captured_at:row.captured_at,rows:JSON.parse(row.rows_json)},target=ahrefsKeywordTarget(row.source_url),key=`${row.website_id}:${row.content_hash}`
+            if(!positiveId(row.id)||validateKeywordCapture(body)||!target||row.domain!==target.domain||row.scope!==target.scope||row.country!==target.country||row.page_offset!==target.offset||row.page_limit!==target.limit||row.row_count!==body.rows.length||!websites.some(site=>site.id===row.website_id)||typeof row.saved_at!=='string'||!Number.isFinite(Date.parse(row.saved_at))||keywordKeys.has(key)||row.content_hash!==await keywordCaptureHash(body))throw new Error()
+            keywordKeys.add(key)
+        }catch{errors.push({domain:'website_keyword_snapshots',error:'关键词快照、网站关联、内容摘要或时间无效'})}
+    }
     const articleIds=new Set<number>(),articleKeys=new Set<string>()
     for(const row of input.website_articles||[]){
         const key=`${row.website_id}:${row.content_hash}`
@@ -372,6 +381,14 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
         const used=await db.prepare('SELECT id FROM website_articles WHERE id=?').bind(row.id).first()
         const id=same?.id||(used?await allocateId('website_articles'):row.id)
         write(db.prepare('INSERT INTO website_articles(id,website_id,title,markdown,content_hash,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(website_id,content_hash) DO UPDATE SET title=excluded.title,markdown=excluded.markdown,created_at=excluded.created_at').bind(id,websiteId,row.title,row.markdown,row.content_hash,row.created_at))
+    }
+    for(const row of input.website_keyword_snapshots||[]){
+        const websiteId=siteMap.get(Number(row.website_id));if(!websiteId)continue
+        const same=await db.prepare('SELECT id FROM website_keyword_snapshots WHERE website_id=? AND content_hash=?').bind(websiteId,row.content_hash).first<{id:number}>()
+        const used=await db.prepare('SELECT id FROM website_keyword_snapshots WHERE id=?').bind(row.id).first()
+        const id=same?.id||(used?await allocateId('website_keyword_snapshots'):row.id)
+        const columns=backupColumns.website_keyword_snapshots
+        write(db.prepare(`INSERT INTO website_keyword_snapshots(${columns.join(',')}) VALUES(${columns.map(()=>'?').join(',')}) ON CONFLICT(website_id,content_hash) DO NOTHING`).bind(...columns.map(key=>key==='id'?id:key==='website_id'?websiteId:row[key])))
     }
     for (const oldNote of input.website_ai_notes || []) {
         const websiteId = siteMap.get(Number(oldNote.website_id)); if (!websiteId) continue
