@@ -44,11 +44,11 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
  panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect_tool(panel,'MD');navigate(panel,'网站');panel.get_by_label('目标网站',exact=True).select_option('1')
  # The compact tool trigger stays legible through hover, press and busy states.
  selected=panel.get_by_role('navigation',name='收集入口',exact=True).get_by_role('button',name='网站',exact=True)
- selected.hover();expect(selected).to_have_css('background-color','rgb(25, 90, 201)');expect(selected).to_have_css('color','rgb(255, 255, 255)')
- panel.mouse.down();expect(selected).to_have_css('background-color','rgb(19, 79, 174)');expect(selected).to_have_css('color','rgb(255, 255, 255)');panel.mouse.up();panel.keyboard.press('Escape')
+ selected.hover();expect(selected).to_have_css('background-color','rgb(237, 237, 238)');expect(selected).to_have_css('color','rgb(23, 23, 23)')
+ panel.mouse.down();expect(selected).to_have_css('background-color','rgb(228, 228, 231)');expect(selected).to_have_css('color','rgb(23, 23, 23)');panel.mouse.up();panel.keyboard.press('Escape')
  panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=async message=>{if(message.type==='SITES'&&message.force)await new Promise(resolve=>window.releaseRefresh=resolve);return window.realSend(message)}}")
  panel.get_by_role('button',name='刷新网站列表',exact=True).evaluate('el=>el.click()');expect(selected).to_be_disabled();selected.hover()
- expect(selected).to_have_css('color','rgb(97, 113, 139)');expect(selected).to_have_css('opacity','1')
+ expect(selected).to_have_css('color','rgb(115, 115, 115)');expect(selected).to_have_css('opacity','1')
  panel.evaluate('window.releaseRefresh()');expect(selected).to_be_enabled();panel.evaluate('chrome.runtime.sendMessage=window.realSend')
  bar=panel.get_by_role('toolbar',name='快捷工具');gsc=bar.get_by_role('button',name='智能识别 GSC');ahrefs=bar.get_by_role('button',name='识别 Ahrefs');more=bar.get_by_role('button',name='更多操作')
  expect(gsc).to_have_attribute('aria-disabled','true');expect(ahrefs).to_have_attribute('aria-disabled','true');expect(gsc.locator('img')).to_have_css('filter','grayscale(1)');expect(ahrefs.locator('img')).to_have_css('filter','grayscale(1)')
@@ -120,7 +120,7 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
  # Returning never replaces an existing type-specific draft.
  page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Note：添加笔记\"]').click()");expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep Note：添加笔记')
  page.bring_to_front();expect(panel.get_by_role('button',name='Prompt：添加提示词')).to_have_attribute('aria-disabled','false');panel.evaluate("document.querySelector('[aria-label=\"Prompt：添加提示词\"]').click()");expect(panel.get_by_label('粘贴原始内容',exact=True)).to_have_value('');panel.get_by_role('button',name='读取选中文字',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('粘贴原始内容',exact=True)).to_have_value(re.compile('保留提示词原文'));panel.get_by_role('button',name='识别',exact=True).click();expect(panel.get_by_label('正文',exact=True)).to_have_value('保留提示词原文');assert not writes
- bar.get_by_role('button',name='打开 Markdown').click();md_selected=panel.locator('.md-views button[aria-pressed="true"]');md_selected.hover();expect(md_selected).to_have_css('background-color','rgb(25, 90, 201)');expect(md_selected).to_have_css('color','rgb(255, 255, 255)');source=panel.get_by_label('原始 Markdown',exact=False);source.fill('# Keep MD')
+ bar.get_by_role('button',name='打开 Markdown').click();md_selected=panel.locator('.md-views button[aria-pressed="true"]');md_selected.hover();expect(md_selected).to_have_css('background-color','rgb(237, 237, 238)');expect(md_selected).to_have_css('color','rgb(23, 23, 23)');source=panel.get_by_label('原始 Markdown',exact=False);source.fill('# Keep MD')
  bar.get_by_role('button',name='Note：添加笔记').evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep Note：添加笔记')
  bar.get_by_role('button',name='打开 Markdown').click();expect(source).to_have_value('# Keep MD')
  more.click();expect(menu).to_be_visible();expect(menu.get_by_role('menuitem',name='月收入',exact=True)).to_have_count(0);panel.keyboard.press('Escape');navigate(panel,'收入');expect_tool(panel,'收入');expect(menu).not_to_be_visible()
@@ -130,6 +130,9 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
  page.goto('https://ungranted.test/');page.bring_to_front();before_missing=list(reads)
  panel.evaluate("document.querySelector('[aria-label=\"Note：添加笔记\"]').click()")
  expect(panel.get_by_label('想法内容',exact=True)).to_be_visible()
+ expect(panel.get_by_label('目标网站',exact=True)).to_have_value('')
+ panel.get_by_label('目标网站',exact=True).select_option('1')
+ expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep Note：添加笔记')
  expect(panel.get_by_role('alert')).to_have_count(0);panel.once('dialog',lambda dialog:dialog.accept());panel.get_by_role('button',name='读取选中文字',exact=True).evaluate('el=>el.click()');expect(panel.get_by_role('alert')).to_contain_text('当前网页尚未授权');expect(panel.get_by_role('alert')).to_contain_text('工具栏')
  expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep Note：添加笔记');assert reads==before_missing and not writes
  panel.get_by_role('button',name='关闭提示',exact=True).evaluate('el=>el.click()')

@@ -5,33 +5,34 @@ body:has(.markdown-main)>#app {flex:1;min-block-size:0;}
 .markdown-main {flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;}
 .markdown-main>nav {flex:none;}
 .md-toolbar {display:flex;align-items:center;gap:4px;}
-.md-views {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:1;min-width:0;}
+.md-views {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:1;min-width:0;padding:4px;background:var(--raised);border-radius:var(--radius-control);}
 .md-views button {padding-inline:4px;font-size:var(--text-ui);border-color:transparent;background:transparent;}
 .md-actions {display:flex;gap:0;align-items:center;}
 .md-status {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;}
 .md-content {flex:1;min-height:160px;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;}
 .md-file {display:none;}
 #markdown-source,#markdown-html {flex:1;min-height:160px;resize:none;font:var(--text-control)/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2;}
-.md-document {flex:1;min-height:160px;padding:12px;background:white;border:1px solid var(--line);border-radius:6px;overflow:auto;overscroll-behavior:contain;line-height:1.75;}
+.md-document {flex:1;min-height:160px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-control);overflow:auto;overscroll-behavior:contain;line-height:1.75;}
 .md-document h1 {font-size:var(--text-value);margin-block:0 16px;line-height:1.4;}
-.md-document h2 {font-size:var(--text-document-heading);margin-block:20px 10px;line-height:1.4;}
+.md-document h2 {font-size:var(--text-document-heading);margin-block:20px 12px;line-height:1.4;}
 .md-document h3 {font-size:var(--text-body);margin-block:16px 8px;}
 .md-document h4,.md-document h5,.md-document h6 {font-size:var(--text-body);margin-block:12px 8px;}
-.md-document p {margin-block:10px;}
+.md-document p {margin-block:12px;}
 .md-document img {max-width:100%;height:auto;}
 .md-document pre {overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;}
 .md-document blockquote {margin-inline:0;padding-inline-start:12px;border-left:3px solid var(--line);color:var(--secondary);}
 .md-document ul,.md-document ol {padding-inline-start:24px;}
 .md-document table {table-layout:auto;font-size:var(--text-ui);}
-.md-document th,.md-document td {width:auto;padding:6px;border:1px solid var(--line);text-align:left;}
+.md-document th,.md-document td {width:auto;padding:8px;border:1px solid var(--line);text-align:left;}
 .md-document input[type="checkbox"] {vertical-align:middle;}
-.md-output {border-top:1px solid var(--line);padding-block-start:8px;}
+.md-output {border-top:1px solid var(--line);padding-block-start:8px;background:var(--surface);border-radius:0 0 var(--radius-control) var(--radius-control);}
 .md-output-buttons {display:flex;align-items:center;gap:4px;}
 .md-output-buttons button {padding-inline:6px;white-space:nowrap;font-size:var(--text-ui);}
 .md-output>.quiet {padding-inline:0;font-size:var(--text-ui);}
 .md-output .check {font-size:var(--text-meta);line-height:20px;}
 .md-rules .section-heading .hint {margin:0;}
 .md-rules textarea {font:var(--text-control)/1.6 ui-monospace,SFMono-Regular,monospace;}
+.md-rules details[open] {padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-control);}
 
 .md-output-buttons .icon-button {inline-size:32px;padding-inline:4px;}
 .md-output-buttons .action-icon {width:24px;height:24px;}
@@ -46,5 +47,5 @@ body:has(.markdown-main)>#app {flex:1;min-block-size:0;}
 .md-article-dialog form {display:flex;flex-direction:column;min-height:0;}
 .md-article-dialog[open] {display:flex;flex-direction:column;}
 .md-article-dialog #article-body {min-height:100px;max-height:35dvh;font:var(--text-control)/1.6 ui-monospace,SFMono-Regular,monospace;resize:vertical;}
-.md-article-site {overflow-wrap:anywhere;}
+.md-article-site {overflow-wrap:anywhere;padding-block:8px;border-block-end:1px solid var(--line);color:var(--secondary);}
 .rule-actions {display:flex;justify-content:flex-end;gap:4px;margin-block-start:8px;}

@@ -44,7 +44,8 @@ with sync_playwright() as p:
  copy=panel.get_by_role('button',name='复制 URL：https://example.test/a',exact=True);copy.click();assert page.evaluate('window.copiedUrls')==['https://example.test/a'];expect(copy).to_be_focused();expect(copy).to_be_enabled();expect(page.get_by_text('URL 已复制',exact=True)).to_be_visible()
  # The same expanded row renders actual daily values, and switching metrics changes the curve.
  snapshots.append(dict(recorded_date='2026-12-03',pages=[dict(url='https://example.test/a',clicks=10,impressions=100)],gsc=dict(property='https://example.test/',period_start='2026-08-29',period_end='2026-11-28',preset='3_months',search_type='web',filters=[],sort='clicks_desc',summary=dict(clicks=30,impressions=600,ctr=5,position=12),daily=[dict(date='2026-11-26',clicks=10,impressions=100,ctr=10,position=8),dict(date='2026-11-27',clicks=0,impressions=200,ctr=0,position=12),dict(date='2026-11-28',clicks=20,impressions=300,ctr=6.67,position=16)])))
- page.get_by_role('button',name='展开网页表现：Example').click();page.get_by_role('button',name='展开网页表现：Example').click()
+ page.evaluate("()=>{for(const key of Object.keys(localStorage))if(key.startsWith('domain-manager.read-cache.v1:')&&key.endsWith(encodeURIComponent('/api/websites/1/top-pages')))localStorage.removeItem(key)}")
+ page.reload();page.get_by_role('button',name='展开网页表现：Example').click()
  chart=panel.get_by_role('region',name='整站每日趋势',exact=True);expect(chart).to_be_visible()
  expect(panel.get_by_role('heading',name='Top 10 链接',exact=True)).to_have_count(0)
  expect(panel.get_by_text('查看每日数值',exact=True)).to_have_count(0);expect(panel.locator('table')).to_have_count(1)

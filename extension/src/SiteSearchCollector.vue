@@ -4,11 +4,11 @@
   <ErrorNotice v-model="error" />
   <p v-if="!snapshot" class="hint">打开 site:域名 搜索，显示结果数量后自动读取。</p>
   <template v-else>
-   <p class="hint">{{ snapshot.query }} · {{ formatTime(snapshot.captured_at) }}</p>
+   <div class="preview"><p class="data-source">{{ snapshot.query }} · {{ formatTime(snapshot.captured_at) }}</p>
    <dl class="summary-grid"><div><dt>搜索结果估算</dt><dd>约 {{ snapshot.estimated_count.toLocaleString() }}</dd></div><div><dt>较上次</dt><dd>{{ !latest?'首次记录':difference===null?'—':difference>0?'+'+difference:difference }}</dd></div></dl>
    <p class="hint">{{ unchanged?'数量未变，已跳过':'Google 搜索结果估算，不作为准确收录总数。' }}</p>
    <p v-if="!eligible&&nextUpdate" class="hint">下次可更新：{{ formatTime(nextUpdate) }}</p>
-   <button v-if="!unchanged&&eligible" class="primary" type="button" :disabled="busy" @click="save"><ActionIcon name="save" />保存 Site 数量</button>
+   <button v-if="!unchanged&&eligible" class="primary" type="button" :disabled="busy" @click="save"><ActionIcon name="save" />保存 Site 数量</button></div>
   </template>
   <InlineNotice v-model="notice" />
   <details v-if="history.length"><summary>历史 {{ history.length }} 条</summary><div class="scroll site-search-preview" tabindex="0" role="region" aria-label="本机 Site 数量历史"><table><thead><tr><th>日期</th><th>估算数量</th><th>变化</th></tr></thead><tbody><tr v-for="row in historyRows" :key="row.id"><td :title="row.query">{{ formatTime(row.captured_at) }}</td><td>{{ row.estimated_count }}</td><td>{{ row.change===null?'—':row.change>0?'+'+row.change:row.change }}</td></tr></tbody></table></div></details>

@@ -1,5 +1,5 @@
 <template>
- <section aria-label="维护地址"><ErrorNotice v-model="error"><IconButton v-if="loadError" icon="refresh" label="重试读取维护资料" @click="load(true)" :disabled="busy" /></ErrorNotice>
+ <section aria-label="维护地址"><h1>维护地址</h1><ErrorNotice v-model="error"><IconButton v-if="loadError" icon="refresh" label="重试读取维护资料" @click="load(true)" :disabled="busy" /></ErrorNotice>
  <form v-if="websiteId" aria-label="维护地址更新" @submit.prevent="save"><fieldset :disabled="busy"><label for="address-kind">维护用途</label><select id="address-kind" name="kind" v-model="draft.kind" @change="preview=null"><option value="github">GitHub 推送地址</option><option value="wordpress">WordPress 后台地址</option><option value="resource">关联实际资源</option></select>
  <template v-if="draft.kind!=='resource'"><div class="field-heading"><label for="maintenance-url">新的维护地址</label><IconButton icon="link" label="带入当前页面地址" @click="capture" :disabled="busy" /></div><input id="maintenance-url" name="url" type="url" v-model="draft.url" @input="preview=null" /></template>
  <template v-else><label for="resource-existing">已有资源</label><select id="resource-existing" name="resource_id" v-model="draft.resource_id" @change="preview=null"><option value="">创建并关联资源</option><option v-for="resource in resources" :key="resource.id" :value="String(resource.id)">{{ resource.provider }} · {{ resource.name }}</option></select>

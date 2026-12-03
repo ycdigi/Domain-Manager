@@ -5,7 +5,7 @@
   <form aria-label="编辑网站常用设置" @submit.prevent="save">
    <fieldset :disabled="busy||disabled||!ready"><legend class="sr-only">网站资料</legend>
     <div class="site-settings-grid">
-     <div v-for="entry in entries" :key="entry.key" class="setting-field">
+     <div v-for="entry in entries" :key="entry.key" class="setting-field" :class="{'is-editing':draft.expanded.includes(entry.key),'is-changed':changedKeys.includes(entry.key)}">
       <div class="setting-heading"><button type="button" class="setting-toggle" :aria-expanded="draft.expanded.includes(entry.key)" :aria-controls="'setting-'+entry.key" :title="entry.label+'：'+entry.value" @click="toggle(entry.key)"><span>{{ entry.label }}</span><strong>{{ entry.value }}</strong></button><button v-if="changedKeys.includes(entry.key)" type="button" class="setting-reset" :title="'撤销'+entry.label+'的修改'" :aria-label="'撤销'+entry.label+'的修改（未保存）'" @click="reset(entry.key)">×</button></div>
       <div v-if="draft.expanded.includes(entry.key)&&draft.editors[entry.key]" :id="'setting-'+entry.key" class="setting-inputs">
        <template v-if="entry.key==='platform'"><label :for="'input-'+entry.key" class="sr-only">技术栈</label><select :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" name="platform"><option v-for="platform in platforms" :key="platform">{{ platform }}</option></select><template v-if="draft.editors[entry.key].values.value==='其他'"><label for="setting-other">自定义技术栈</label><input id="setting-other" v-model.trim="draft.editors[entry.key].values.other" name="platform_other" maxlength="100" /></template></template>
@@ -105,16 +105,20 @@ const save=async()=>{
 onMounted(async()=>{try{await loadDraft();if(draft.expanded.includes('adsense_connected'))await loadAccounts()}catch(cause){error.value=(cause as Error).message}})
 </script>
 <style scoped>
-.site-settings-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;}
-.setting-field {min-width:0;}
+.site-settings-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;border-block-start:1px solid var(--line);}
+.setting-field {min-width:0;border-block-end:1px solid var(--line);padding-block:4px;}
+.setting-field.is-editing {background:var(--surface);}
+.setting-field.is-changed .setting-toggle span {color:var(--negative);}
 .setting-heading {display:flex;align-items:flex-start;}
-.setting-toggle {display:flex;flex:1;flex-direction:column;align-items:flex-start;min-width:0;padding:6px 4px;border-color:transparent;background:transparent;text-align:start;}
-.setting-toggle span {color:var(--muted);font-size:var(--text-meta);}
+.setting-toggle {display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:8px 4px;border-color:transparent;background:transparent;text-align:start;}
+.setting-toggle span {color:var(--muted);font-size:var(--text-meta);display:flex;align-items:center;gap:8px;}
+.setting-toggle span::after {content:"";width:5px;height:5px;border-inline-end:1px solid currentColor;border-block-end:1px solid currentColor;transform:rotate(45deg);}
 .setting-toggle strong {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-body);font-weight:500;}
-.setting-toggle[aria-expanded="true"] {background:#edf3ff;color:var(--accent);}
-.setting-reset {flex:none;min-width:24px;padding:4px 0;border-color:transparent;background:transparent;color:#b3261e;font-size:20px;}
-.setting-inputs {padding:4px;}
+.setting-toggle[aria-expanded="true"] {background:var(--raised);color:var(--ink);}
+.setting-toggle[aria-expanded="true"] span::after {transform:rotate(225deg);}
+.setting-reset {flex:none;min-width:24px;padding:4px 0;border-color:transparent;background:transparent;color:var(--negative);font-size:20px;}
+.setting-inputs {padding:8px 4px;}
 .button-row .primary {width:auto;margin:0;padding:4px 8px;}
-@media (hover:hover) {.setting-toggle:hover:not(:disabled),.setting-reset:hover:not(:disabled) {border-color:transparent;background:#edf3ff;}}
+@media (hover:hover) {.setting-toggle:hover:not(:disabled),.setting-reset:hover:not(:disabled) {border-color:transparent;background:var(--raised);}}
 @media (forced-colors:active) {.setting-reset {color:LinkText;}}
 </style>

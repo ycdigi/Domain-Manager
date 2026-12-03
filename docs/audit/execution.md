@@ -262,3 +262,19 @@ v1.41 保留原单页正文、时间和哈希，新增两张报告／明细表�
 最终两端构建、Functions／monitor 类型检查、cleanup（214 源／28 CSS）、维护引用（82 Markdown／87 归档）与 diff 检查均通过；manifest／README 与原加载目录输出一致。仅旧主包大于 500kB 的提示保留。日志置于 /tmp/domain-026-*.log，未添加依赖、数据库迁移、ZIP 或备份副本。用户真实 Chrome 重新加载、真实网站后台采集及生产保存仍未验证；支持范围之外的数量未实现自动推算，按用户确认保持未知。
 
 功能提交 e35ce916ca8f61478b7222630218cde0aaf0c7dd 已推送 main；生产 Pages 8778248c-be34-48e5-a67c-05ecd8dfaf10 的 deploy 阶段 success，commit 对应一致。该部署七份 HTML／主入口／Home／网站抽屉 JS 与 CSS 同本地构建逐字节一致，十五项只读接口鉴权／缺失路由探测通过（401／404 JSON），不表示登录后业务交互已验收。后续记录提交仅更新执行台账和两处文件哈希，不改变已验证的运行代码。当前逐文件清单精确覆盖 588 文件，未写入真实凭据、业务正文或私有备份内容。
+
+## 插件全功能样式统一（0.4.27）
+
+用户确认 unslop 中性灰白工作台方向，六批均已实施：共享规范及导航外壳；网站工作台与 GSC；四类采集；业务录入；内容工具与弹窗；同源复扫及回归。保留 unslop 作者 Damir Sokolovsky（@heydamir）与 CC BY 4.0 署名。原共享规则直接修改，未新增覆盖层、依赖、ZIP、构建副本或截图目录。
+
+GSC 零散的根因是父模块没有共同表面，而 compact 清掉边界、指标保留独立圆角及强系列色底；标题与回执又在图表外。现同一白色模块包住标题操作、连续四指标、周期、绘图区和回执，系列色只用于标记及曲线。普通 Web 图表规则不改；补足 compact 第二格分隔线，防止普通窄屏媒体规则覆盖。指标保持四列短标签，辅助字号恢复 14px，绘图区按容器宽度适配；真实数值、缺失日期及键盘交互保持。
+
+导航、底栏、图标、提示和弹窗统一灰白层级。六项设置以行分隔、展开提示及修改标记组织，批量提交不变；待办、到期提醒和下一步顺序保持。采集预览突出来源与确认，关键词运行状态合并暂停／继续操作；业务录入有明确字段组。Markdown 四视图、规则、文章确认和品牌色输出、提示词分类／标题／原文层级均统一。关键词共享 CSS 仅以变量默认值开放插件配色／字号，Web 默认值保持。所有权限、缓存、API、数据库、采集及保存逻辑未改。
+
+本次全套 434 项 Node、最终插件入口 123 项均通过。现有五组隔离 MV3（workbench、toolbar、Markdown、settings、Ahrefs keywords）通过，另十九个上下文场景通过。覆盖 320／360／430／640px、四指标与回执同行、连续分隔线、字号、键盘日明细、真实 Chrome 200% setZoom、六项批量编辑、失败保留／按站草稿、WordPress 注入、关键词翻页及失败补传、Markdown 导入／复制／七页 PDF／Word 导出、文章确认与设置。既有 Web Top 10／普通 GSC 图表完整回归通过。
+
+先新增灰白背景与导航断言，在旧构建确实失败后实施。首轮工作台检查因鼠标仍悬停导航而读到 hover 色，改为检查前移开指针；两处旧测试期望未知网站继续显示上一网站想法，按现有归属隔离补为选择原网站后核验草稿。旧头部测试仍把阶段当目标栏同行控件，改为验证刷新同行且阶段位于独立 GSC 区。Web 图表夹具变更服务器数据后仍使用五分钟缓存，改为仅清除该夹具页面的 top-pages 缓存并重载，未改变生产缓存。首次附加命令用了两个不存在的用例名，修正为 url-bindings／tool-menu-fallback 后十九项完整重跑通过。Functions 初次误用不存在的根目录配置，随后使用实际 functions/tsconfig.json 退出 0；未将失败命令当作通过。
+
+两端最终构建、Functions／monitor 类型检查、cleanup（214 源／28 CSS）、维护引用（82 Markdown／87 归档）、manifest／README 与加载目录比对及 diff 检查均通过。插件仅构建到 dist-extension 4；保留既有主站大包警告。日志位于 /tmp/domain-unslop-*.log。Modern Web Guidance 的 responsive-design 指导使用 “adapt to their parent container's size rather than the viewport”，图表／字段按容器适配；content-first-noise-reduction 的 “Keep every fixed or sticky bar under 12% of the viewport height” 用于保留单行紧凑底栏，没有新增自动隐藏、轮询或权限。
+
+未验证：真实用户 Chrome 重载后的视觉、真实 GSC／Ahrefs 网站及生产业务写入、桌面 Word 打开。未执行线上 D1、生产 Pages 或监控 Worker 发布；本次无迁移，生产应用功能不依赖新的后端。GitHub Issues 经只读确认仍关闭，未修改设置。交付当前源码及 0.4.27 原加载目录，用户须在扩展管理页重新加载。

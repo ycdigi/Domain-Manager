@@ -415,7 +415,7 @@ def url_binding_draft_failure(p):
   panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='DRAFT'?Promise.resolve({ok:false,error:'fixture disk full'}):window.realSend(message)}")
   panel.get_by_label('想法内容',exact=True).fill('Draft must survive automatic routing failure')
   page.goto('https://www.perplexity.ai/search/failure');page.bring_to_front();expect(panel.get_by_role('alert')).to_contain_text('保存失败');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Draft must survive automatic routing failure')
-  panel.get_by_role('button',name='关闭提示',exact=True).click();panel.evaluate('chrome.runtime.sendMessage=window.realSend');page.goto('https://www.perplexity.ai/search/retry');page.bring_to_front();expect_tool(panel,'MD');expect(panel.get_by_role('button',name='Note：添加笔记',exact=True)).to_be_enabled();panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Draft must survive automatic routing failure');assert not writes
+  panel.get_by_role('button',name='关闭提示',exact=True).click();panel.evaluate('chrome.runtime.sendMessage=window.realSend');page.goto('https://www.perplexity.ai/search/retry');page.bring_to_front();expect_tool(panel,'MD');expect(panel.get_by_role('button',name='Note：添加笔记',exact=True)).to_be_enabled();panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(picker(panel)).to_have_value('');picker(panel).select_option('1');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Draft must survive automatic routing failure');assert not writes
 
 
 
@@ -527,10 +527,10 @@ def header_surface_contrast(p):
  with fixture(p) as (context,worker,panel,page):
   for name in ['GSC','Site','录入','网站','提示词','MD']:
    nav(panel,name);panel.mouse.move(12,500);selected=panel.locator('.tool-switcher button[aria-current="page"]')
-   expect(selected).to_have_css('background-color','rgb(32, 107, 234)');expect(selected).to_have_css('color','rgb(255, 255, 255)')
-   selected.focus();expect(selected).to_have_css('background-color','rgb(32, 107, 234)')
-   selected.hover();expect(selected).to_have_css('background-color','rgb(25, 90, 201)');expect(selected).to_have_css('color','rgb(255, 255, 255)')
-   panel.mouse.down();expect(selected).to_have_css('background-color','rgb(19, 79, 174)');expect(selected).to_have_css('color','rgb(255, 255, 255)');panel.mouse.up();panel.keyboard.press('Escape')
+   expect(selected).to_have_css('background-color','rgb(244, 244, 245)');expect(selected).to_have_css('color','rgb(23, 23, 23)')
+   selected.focus();expect(selected).to_have_css('background-color','rgb(244, 244, 245)')
+   selected.hover();expect(selected).to_have_css('background-color','rgb(237, 237, 238)');expect(selected).to_have_css('color','rgb(23, 23, 23)')
+   panel.mouse.down();expect(selected).to_have_css('background-color','rgb(228, 228, 231)');expect(selected).to_have_css('color','rgb(23, 23, 23)');panel.mouse.up();panel.keyboard.press('Escape')
   assert not writes
 
 
@@ -546,8 +546,9 @@ def compact_header_forms(p):
   for width in [320,390,430,640]:
    panel.set_viewport_size({'width':width,'height':900})
    picker_box=picker(panel).bounding_box();stage=panel.get_by_label('阶段',exact=True);stage_box=stage.bounding_box();refresh=panel.get_by_role('button',name='刷新网站列表',exact=True).bounding_box()
-   assert picker_box['x']+picker_box['width']<=stage_box['x'] and stage_box['x']+stage_box['width']<=refresh['x']
-   assert abs(picker_box['y']-stage_box['y'])<=1
+   assert picker_box['x']+picker_box['width']<=refresh['x']
+   assert abs(picker_box['y']-refresh['y'])<=1
+   assert stage_box['y']>=picker_box['y']+picker_box['height']
    assert not panel.locator('label[for="website-stage"]').count()
    assert float(stage.evaluate('el=>parseFloat(getComputedStyle(el).fontSize)'))>=16
    stage.select_option('下降');expect(panel.get_by_role('button',name='保存阶段',exact=True)).to_be_visible()
