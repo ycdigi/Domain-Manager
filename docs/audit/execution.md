@@ -308,3 +308,5 @@ GSC 零散的根因是父模块没有共同表面，而 compact 清掉边界、�
 两端构建、Functions／monitor 类型、cleanup（214 源／28 CSS）、维护引用（82 Markdown／89 归档）及 diff 检查通过；原有 Web 主包大于 500kB 警告保留。插件仅输出 dist-extension 4，版本 0.4.29，不生成 ZIP。Modern Web Guidance 的 accessibility 用 aria-expanded／aria-pressed 表达状态；forms 提醒不能取消焦点且没有高对比替代，使用单像素焦点及 forced-colors 系统色；css-layout 用 flex 与内容最小宽度承载采集标题行，保持 DOM 与视觉顺序一致。各页分析及未实施建议在 batches.md，未额外增加功能。
 
 未验证：用户真实 Chrome 重载后的视觉和真实 GSC／Ahrefs、真实账号跨端更新、生产正文保存及桌面 Word 打开。独立 tests/extension-ui.py 上轮 GSC 十行预览断言失败，本轮只更新已退出导航定位、未完整重跑，仍标未验证；定向 GSC 上下文不能替代该独立全场景。未写生产测试业务数据、未操作线上 D1 或重发监控 Worker。GitHub Issues 只读确认仍关闭，没有修改设置。配套正文 PATCH 需要发布 Pages，发布及最终台账核验结果随后补记。
+
+功能提交 6566dff67f4ea50a97ded8c02dbe02c28753b002 已推送 main；Pages 手动部署 bdbca0ab-0e71-4013-a0b9-506a80ca05d3 完成，部署目录同时显示 Git 自动部署 c22e875d-1047-47e0-895f-0d8470a07e29，两者 Source 均为 6566dff。生产域名十六项只读鉴权／路由探测全通过，使用无效 Bearer，不读取真实正文或写入业务记录。原加载目录 manifest／README 与源码一致；逐文件清单精确覆盖 588 个跟踪路径，全部当前内容哈希一致，维护脚本核验 89 个归档条目。后续记录提交只更新本节和台账，运行代码保持。用户在 Chrome 扩展管理页重新加载原 dist-extension 4 使用 0.4.29；真实环境未验证项保持上段边界。
