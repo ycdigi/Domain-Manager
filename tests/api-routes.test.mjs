@@ -10,7 +10,7 @@ execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','pages','
 const runtime=new Miniflare({modules:true,script:readFileSync(join(directory,'index.js'),'utf8'),compatibilityDate:'2024-01-01',bindings:{USER:'test',PASS:'secret'},d1Databases:{DB:'route-test'},serviceBindings:{ASSETS:()=>new Response('<!doctype html><title>SPA</title>',{headers:{'Content-Type':'text/html'}})}})
 after(async()=>{await runtime.dispose();rmSync(directory,{recursive:true,force:true})})
 test('compiled Pages router distinguishes known authenticated endpoints from missing API routes',async()=>{
- for(const path of ['/api/workspace-summary','/api/extension-catalog?kind=domains','/api/websites/1/extension-context','/api/websites/1/extension-context?view=gsc','/api/websites/1/top-pages','/api/domain-seo?ids=1','/api/websites/1/site-search','/api/websites/1/ahrefs-keywords','/api/websites/1/ahrefs-keywords/1','/api/articles','/api/websites/1/articles','/api/websites/1/articles/1']){
+ for(const path of ['/api/keywords','/api/websites/1/keyword-reports/1','/api/workspace-summary','/api/extension-catalog?kind=domains','/api/websites/1/extension-context','/api/websites/1/extension-context?view=gsc','/api/websites/1/top-pages','/api/domain-seo?ids=1','/api/websites/1/site-search','/api/websites/1/ahrefs-keywords','/api/websites/1/ahrefs-keywords/1','/api/articles','/api/websites/1/articles','/api/websites/1/articles/1']){
   const response=await runtime.dispatchFetch('https://example.test'+path,{headers:{Authorization:'Bearer invalid-route-probe'}})
   assert.equal(response.status,401,path);assert.match(response.headers.get('Content-Type'),/json/);assert.equal(typeof (await response.json()).message,'string')
  }
@@ -91,10 +91,23 @@ test('compiled keyword routes enforce website identity and native D1 snapshot tr
   await assert.rejects(db.batch([db.prepare(migration[0]),db.prepare('SELECT * FROM deliberately_missing_keyword_table')]))
   assert.equal(await db.prepare("SELECT name FROM sqlite_schema WHERE name='website_keyword_snapshots'").first(),null)
   await db.batch(migration.map(sql=>db.prepare(sql)));await db.batch(migration.map(sql=>db.prepare(sql)))
+  const upgrade=readFileSync('scripts/migrations/schema-migration-v1.41.0.sql','utf8').match(/CREATE TRIGGER[\s\S]*?END;|(?:CREATE TABLE|CREATE INDEX|ALTER TABLE)[\s\S]*?;/g)
+  await db.batch(upgrade.map(sql=>db.prepare(sql)))
+  await db.batch(upgrade.filter(sql=>!sql.startsWith('ALTER TABLE')).map(sql=>db.prepare(sql)))
   const login=await keywords.dispatchFetch('https://example.test/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test',password:'secret'})}),{data}=await login.json(),headers={Authorization:'Bearer '+data.token,'Content-Type':'application/json'}
   const body={source_url:'https://app.ahrefs.com/site-explorer/organic-keywords?target=example.test%2F&mode=subdomains&country=us&currentDate=today&compareDate=dontCompare&volume_type=monthly&limit=50',report_date:'2026-12-03',captured_at:new Date().toISOString(),rows:[{keyword:'boat',country:'us',position:3,volume:0,kd:null,cpc:0,traffic:0,url:'https://example.test/boat',intents:'I'}]},prefix='https://example.test/api/websites/'
   const submit=id=>keywords.dispatchFetch(prefix+id+'/ahrefs-keywords',{method:'POST',headers,body:JSON.stringify(body)})
   const saved=await submit(1);assert.equal(saved.status,201);const receipt=(await saved.json()).data;assert.equal(receipt.rows,undefined);assert.equal((await submit(1)).status,200);assert.equal((await submit(2)).status,409)
+  assert.equal(receipt.keyword_count,1);assert.equal(receipt.page_count,1)
+  const reports=(await (await keywords.dispatchFetch('https://example.test/api/keywords?website_id=1',{headers})).json()).data
+  assert.equal(reports.items.length,1)
+  const merged=(await (await keywords.dispatchFetch(prefix+'1/keyword-reports/'+receipt.report_id,{headers})).json()).data
+  assert.equal(merged.items[0].volume,0)
+  await db.prepare("CREATE TRIGGER reject_keyword BEFORE INSERT ON website_keyword_entries BEGIN SELECT RAISE(ABORT,'rollback'); END").run()
+  const interrupted={...body,rows:[{...body.rows[0],keyword:'rollback'}]}
+  assert.equal((await keywords.dispatchFetch(prefix+'1/ahrefs-keywords',{method:'POST',headers,body:JSON.stringify(interrupted)})).status,500)
+  assert.equal((await db.prepare('SELECT COUNT(*) count FROM website_keyword_snapshots').first()).count,1)
+  await db.prepare('DROP TRIGGER reject_keyword').run()
   const history=(await (await keywords.dispatchFetch(prefix+'1/ahrefs-keywords',{headers})).json()).data;assert.equal(history.items.length,1);assert.equal(history.items[0].rows_json,undefined)
   assert.deepEqual((await (await keywords.dispatchFetch(prefix+'1/ahrefs-keywords/'+receipt.id,{headers})).json()).data.rows,body.rows)
   assert.equal((await keywords.dispatchFetch(prefix+'2/ahrefs-keywords/'+receipt.id,{headers})).status,404)

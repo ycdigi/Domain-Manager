@@ -1,21 +1,25 @@
 <template>
  <section aria-label="Ahrefs 关键词">
   <div class="field-heading"><span class="field-meta">当前页关键词</span><IconButton icon="refresh" label="读取当前关键词表格" :disabled="busy" @click="capture(false)" /></div>
-  <p class="hint">打开 Ahrefs Organic keywords 后读取；仅采集已加载行，不自动翻页或展开更多 URL。K/M 缩写为近似值。</p>
+  <p class="hint">确认网站并开始一次，之后手动翻页自动去重入库；收起侧栏仍继续。不会代替你翻页，K/M 为近似值。</p>
+  <p v-if="automation.status!=='stopped'" class="hint" role="status">{{ automation.status==='running'?'自动采集中':'已暂停' }} · 已采集 {{ automation.keyword_count }} 词 · {{ automation.page_count }} 页<span v-if="automation.pending_count"> · 待发送 {{ automation.pending_count }} 页</span></p>
+  <p v-if="automation.error" class="error" role="alert">{{ automation.error }}</p>
+  <div v-if="automation.status!=='stopped'" class="actions"><button v-if="automation.status==='running'" type="button" :disabled="busy" @click="control('pause')">暂停采集</button><button v-else type="button" :disabled="busy" @click="control('resume')">继续采集</button></div>
+  <a v-if="libraryUrl" :href="libraryUrl" target="_blank" rel="noopener noreferrer">打开关键词库</a>
   <ErrorNotice v-model="error" />
   <template v-if="snapshot">
    <p class="hint">{{ target?.domain }} · 报告 {{ snapshot.report_date }} · {{ target?.country==='allByLocation'?'按国家／地区':target?.country.toUpperCase() }} · 已读 {{ snapshot.rows.length }} 行（当前页，非全站）</p>
-   <label for="keyword-website">所属网站</label><select id="keyword-website" v-model="websiteId" aria-label="关键词所属网站" :disabled="busy"><option value="">请选择匹配网站</option><option v-for="site in sites" :key="site.id" :value="String(site.id)">{{ site.domains[0]||'网站 #'+site.id }}</option></select>
+   <label for="keyword-website">所属网站</label><select id="keyword-website" v-model="websiteId" aria-label="关键词所属网站" :disabled="busy||automation.status==='running'"><option value="">请选择匹配网站</option><option v-for="site in sites" :key="site.id" :value="String(site.id)">{{ site.domains[0]||'网站 #'+site.id }}</option></select>
    <p v-if="!matched" class="hint">报告域名须与所属网站的关联域名一致；请检查或刷新网站资料。</p>
    <div class="keyword-table-scroll" tabindex="0" role="region" aria-label="关键词采集预览"><table class="keyword-table"><caption>当前表格关键词预览</caption><thead><tr><th scope="col">关键词</th><th scope="col">国家</th><th scope="col">排名</th><th scope="col">搜索量</th><th scope="col">KD</th><th scope="col">预估流量</th><th scope="col">URL</th></tr></thead><tbody><tr v-for="row in snapshot.rows" :key="row.country+':'+row.keyword"><th scope="row">{{ row.keyword }}</th><td>{{ row.country.toUpperCase() }}</td><td>{{ row.position }}</td><td>{{ row.volume??'—' }}</td><td>{{ row.kd??'—' }}</td><td>{{ row.traffic??'—' }}</td><td><a :href="row.url" target="_blank" rel="noopener noreferrer">{{ row.url }}</a></td></tr></tbody></table></div>
-   <button type="button" class="primary" :disabled="busy||!matched||!ready" @click="save"><ActionIcon name="save" />确认保存关键词快照</button>
-   <p class="hint">确认才写入 D1。同页同日同数据只保存一次；历史在网站详情「内容与点击」查看。</p>
+   <button v-if="automation.status!=='running'" type="button" class="primary" :disabled="busy||!matched||!ready" @click="control('start')"><ActionIcon name="save" />确认网站并开始自动采集</button>
+   <p class="hint">同网站、同报告日期和范围自动合并；换日期、域名或筛选范围后需重新开始。关闭标签页或重启浏览器即停止。</p>
   </template>
   <InlineNotice v-model="notice" />
  </section>
 </template>
 <script setup lang="ts">
-import {computed,onMounted,ref} from 'vue'
+import {computed,onBeforeUnmount,onMounted,ref} from 'vue'
 import {ahrefsKeywordTarget,validateKeywordCapture,type KeywordCapture} from '../../shared/ahrefs-keywords'
 import {matchWebsite,type SiteOption} from './model'
 import {rpc} from './rpc'
@@ -26,11 +30,17 @@ import ErrorNotice from './components/ErrorNotice.vue'
 import InlineNotice from './components/InlineNotice.vue'
 import '../../shared/keyword-table.css'
 const props=defineProps<{sites:SiteOption[]}>(),emit=defineEmits<{busy:[value:boolean]}>()
-const snapshot=ref<KeywordCapture|null>(null),websiteId=ref(''),busy=ref(false),error=ref(''),notice=ref('')
+const snapshot=ref<KeywordCapture|null>(null),websiteId=ref(''),busy=ref(false),error=ref(''),notice=ref(''),origin=ref('')
+const automation=ref<{status:string;keyword_count:number;page_count:number;error:string;pending_count?:number;websiteId?:number}>({status:'stopped',keyword_count:0,page_count:0,error:''})
+const libraryUrl=computed(()=>origin.value?origin.value+'/keywords'+(automation.value.websiteId||websiteId.value?'?website_id='+(automation.value.websiteId||websiteId.value):''):'')
 const target=computed(()=>snapshot.value?ahrefsKeywordTarget(snapshot.value.source_url):null)
 const matched=computed(()=>target.value&&String(matchWebsite(props.sites,'https://'+target.value.domain))===websiteId.value)
 const {ready,loadDraft,flushDraft}=useToolDraft('ahrefs-keywords:global',()=>({version:1,snapshot:snapshot.value,websiteId:websiteId.value}),saved=>{if(saved.snapshot&&validateKeywordCapture(saved.snapshot))throw new Error('关键词草稿格式无效');snapshot.value=saved.snapshot||null;websiteId.value=saved.websiteId||''},error)
-onMounted(()=>void loadDraft().catch(cause=>{error.value='关键词草稿读取失败：'+cause.message}))
+let alive=true
+const refreshAutomation=async()=>{const value=await rpc({type:'KEYWORD_AUTOMATION',action:'status'});if(alive)automation.value=value}
+const changed=(message:any,sender:any)=>{if(message?.type==='KEYWORD_AUTOMATION_CHANGED'&&sender.id===chrome.runtime.id&&!sender.tab)void refreshAutomation().catch(cause=>{error.value=cause.message})}
+onMounted(()=>{chrome.runtime.onMessage.addListener(changed);void Promise.all([loadDraft(),refreshAutomation(),rpc({type:'STATE'}).then(state=>{if(alive)origin.value=state.origin})]).catch(cause=>{error.value=cause.message})})
+onBeforeUnmount(()=>{alive=false;chrome.runtime.onMessage.removeListener(changed)})
 declare const chrome:any
 async function run(action:()=>Promise<void>){if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await action()}catch(cause){error.value=(cause as Error).message}finally{busy.value=false;emit('busy',false)}}
 function capture(authorized=false){
@@ -45,10 +55,11 @@ function capture(authorized=false){
   const target=ahrefsKeywordTarget(page.source_url)!;websiteId.value=String(matchWebsite(props.sites,'https://'+target.domain)||'')
  })
 }
-function save(){return run(async()=>{
- if(!snapshot.value||!matched.value)throw new Error('请先读取并核对网站归属')
- const saved=await rpc({type:'API',path:`/api/websites/${websiteId.value}/ahrefs-keywords`,method:'POST',body:JSON.parse(JSON.stringify(snapshot.value))})
- notice.value=saved.created?'关键词快照已保存':'此页已保存，未重复写入'
+function control(action:'start'|'pause'|'resume'){return run(async()=>{
+ if(action==='start'&&(!snapshot.value||!matched.value))throw new Error('请先读取并核对网站归属')
+ await flushDraft()
+ automation.value=await rpc({type:'KEYWORD_AUTOMATION',action,...(action==='start'?{websiteId:Number(websiteId.value),report:{source_url:snapshot.value!.source_url,report_date:snapshot.value!.report_date}}:{})})
+ notice.value=automation.value.status==='running'?'当前页已保存，翻页将自动累加':automation.value.error||'采集已暂停'
  await flushDraft()
 })}
 defineExpose({capture,flushDraft})

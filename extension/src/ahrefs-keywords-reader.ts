@@ -41,6 +41,11 @@ export function readAhrefsKeywords(){
    seen.add(identity);rows.push({keyword,country,position,volume:numeric(cell('Volume'),true),kd:numeric(cell('KD')),cpc:numeric(cell('CPC')),traffic:numeric(cell('Est. organic traffic')),url:landing.href,intents:text(cell('Intents'))})
   }
   if(!rows.length||rows.length>1000)throw new Error('仅支持当前页的 1–1000 行关键词')
+  const totalLabels=[...document.querySelectorAll('h4')].filter(element=>element.getClientRects().length).map(text).map(label=>label.match(/^([\d,]+) keywords$/i)).filter(Boolean)
+  const limit=Number(query.get('limit')||50),offset=Number(query.get('offset')||0)
+  if(totalLabels.length===1){const total=Number(totalLabels[0]![1]!.replace(/,/g,''));if(rows.length!==Math.min(limit,Math.max(0,total-offset)))throw new Error('关键词表格行数尚未加载完整')}
+  const pageNumbers=[...document.querySelectorAll('[role="radio"]')].filter(element=>element.getClientRects().length&&/^\d+$/.test(text(element))&&(/(?:^|\s)[^\s]*buttonSelected(?:\s|$)/.test(element.className)||element.getAttribute('aria-checked')==='true')).map(text)
+  if(pageNumbers.length&&pageNumbers.some(number=>Number(number)!==Math.floor(offset/limit)+1))throw new Error('页码与关键词表格尚未同步')
   const dateLabels=[...document.querySelectorAll('[role="radio"]')].filter(element=>element.getClientRects().length).map(text)
   const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
   const dates=dateLabels.flatMap(label=>{const english=label.match(/^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/),chinese=label.match(/^(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日$/);if(english&&months.includes(english[2]!))return [`${english[3]}-${String(months.indexOf(english[2]!)+1).padStart(2,'0')}-${english[1]!.padStart(2,'0')}`];if(chinese)return [`${chinese[1]}-${chinese[2]!.padStart(2,'0')}-${chinese[3]!.padStart(2,'0')}`];return []})

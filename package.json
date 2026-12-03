@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "db:migrate:v1.41.0": "node scripts/migrate-keyword-reports.mjs --remote",
     "db:migrate:v1.40.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.40.0.sql --yes",
     "db:migrate:v1.39.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.39.0.sql --yes",
     "db:migrate:v1.38.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.38.0.sql --yes",
@@ -70,7 +71,7 @@
     "db:verify:preview": "node scripts/verify-d1.mjs preview",
     "deploy:preview": "npm run build && npm run db:verify:preview && wrangler pages deploy dist --project-name domain-manager --branch preview",
     "build:extension": "vue-tsc --noEmit -p extension/tsconfig.json && node scripts/build-extension.mjs",
-    "test:extension": "node --test tests/gsc-extension.test.mjs tests/top-pages.test.mjs tests/extension-workbench.test.mjs tests/extension-markdown.test.mjs tests/extension-panel-settings.test.mjs tests/website-articles.test.mjs tests/ahrefs.test.mjs tests/ahrefs-keywords.test.mjs tests/api-response.test.mjs tests/api-routes.test.mjs",
+    "test:extension": "node --test --test-concurrency=1 tests/gsc-extension.test.mjs tests/top-pages.test.mjs tests/extension-workbench.test.mjs tests/extension-markdown.test.mjs tests/extension-panel-settings.test.mjs tests/website-articles.test.mjs tests/ahrefs.test.mjs tests/ahrefs-keywords.test.mjs tests/keyword-reports.test.mjs tests/keyword-automation.test.mjs tests/api-response.test.mjs tests/api-routes.test.mjs",
     "check:extension-service": "node scripts/check-extension-service.mjs"
   },
   "dependencies": {

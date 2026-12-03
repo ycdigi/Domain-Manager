@@ -1,10 +1,10 @@
 # 当前数据库结构
 
-结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.40，34 张业务表、63 个索引（含 SQLite 自动索引）、6 个触发器。此处描述本地源码，不声明线上版本。
+结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.41，36 张业务表、68 个索引（含 SQLite 自动索引）、8 个触发器。此处描述本地源码，不声明线上版本。
 
 网站账号与真实资源分开；网站收入与 AdSense 账号收入分开；公开页面数量、GSC、Ahrefs 与 Site 数量不互相推算。普通备份排除凭据、favicon、Runner 和租约，完整恢复须另外保存 SQL。
 
-当前分批计划与回滚协议见 [审查计划](audit/batches.md)。下方关系图来自本地 schema 的 32 条外键，字段字典与迁移测试共同维护；历史升级记录位于 `remove/docs/`，不能作为现行升级命令。
+当前分批计划与回滚协议见 [审查计划](audit/batches.md)。下方关系图来自本地 schema 的 36 条外键，字段字典与迁移测试共同维护；历史升级记录位于 `remove/docs/`，不能作为现行升级命令。
 
 ## 数据关系图
 
@@ -106,6 +106,16 @@ erDiagram
     website_keyword_snapshots {
         INTEGER id PK
         INTEGER website_id FK
+        INTEGER report_id FK
+    }
+    website_keyword_reports {
+        INTEGER id PK
+        INTEGER website_id FK
+    }
+    website_keyword_entries {
+        INTEGER report_id PK,FK
+        TEXT country PK
+        TEXT keyword_key PK
     }
     website_top_page_snapshots {
         INTEGER website_id PK
@@ -147,6 +157,9 @@ erDiagram
     websites ||--o{ website_tasks : "website_id"
     websites ||--o{ website_articles : "website_id"
     websites ||--o{ website_keyword_snapshots : "website_id"
+    websites ||--o{ website_keyword_reports : "website_id"
+    website_keyword_reports |o--o{ website_keyword_snapshots : "report_id"
+    website_keyword_reports ||--o{ website_keyword_entries : "report_id"
     websites ||--o{ website_top_page_snapshots : "website_id"
     websites ||--o{ website_work_records : "website_id"
     adsense_accounts o|--o{ websites : "adsense_account_id"
@@ -660,3 +673,15 @@ v1.15 原迁移创建的 website_ai_notes／website_ai_note_versions 缺少当�
 覆盖索引 `idx_website_keywords_history(website_id,id DESC,domain,report_date,country,row_count,page_offset,page_limit,captured_at,saved_at)` 服务元数据列表，每页二十条、读取二十一条判断下一页；不读 JSON 或查询总数。详情按网站及快照编号共同限定，用户选择后才读取行集。每页最多一千行／二十万字符；同国家同关键词唯一，排名为 1–100，数值为空保留 null，落地页须属于报告域名范围。当前页样本不能推断全站新增／流失。
 
 迁移 `scripts/migrations/schema-migration-v1.40.0.sql` 仅新增表及索引，可重跑。JSON 备份恢复含全部字段，校验网站关联、scope、日期、行数、摘要及内容去重，重映射冲突编号。回退应用保留新表与记录；灾难恢复前保护升级后写入，不默认删除新表。
+
+## v1.41 关键词跨页报告
+
+`website_keyword_reports`：id、website_id（网站 CASCADE）、domain、scope、report_date、country、keyword_count、page_count、created_at、updated_at。网站／域名／规范范围／报告日期唯一。范围排除分页、排序和展示参数，保留语义筛选；元数据覆盖索引按网站和报告日期排序，全站日期索引支持独立关键词库，每次二十条。
+
+`website_keyword_entries`：report_id（报告 CASCADE）、country、keyword_key 为复合主键，keyword 保留展示原文；position（1–100）、volume、kd、cpc、traffic、url、intents、captured_at、source_hash 为完整指标及来源。keyword_key 为 NFC、空白整理及小写；同国词不因 URL 改变而重复计数。较新采集更新同日值，缺失指标保留既有非空值，时间相同按来源摘要确定顺序。两条触发器维护增删词计数。
+
+原快照增加可空 report_id（报告删除 SET NULL），原字段和哈希保持；报告关联既为来源追溯也为已投影标记，索引覆盖 report_id／page_offset／page_limit。保存快照、投影逐词、关联来源、累计分页统计同一个 D1 batch 原子执行；重复或迟到页面不覆盖较新词。同报告页数按已采集 offset／limit 段去重计数，不表示全站完成度。
+
+`GET /api/keywords` 按网站可选筛选、日期／编号游标读取摘要，不读取 JSON；`GET /api/websites/:id/keyword-reports/:report_id` 每次五十词，支持国家、关键词、复合主键游标及 comparison_id；仅同站同域同范围的更早报告可对照，以关键词主键联查本页，未在对照采集不推断流失。原单页 POST 保持兼容并增加 report_id／keyword_count／page_count 回执。
+
+使用 `npm run db:migrate:v1.41.0`：先按列存在性处理新增关联列，再执行 `scripts/migrations/schema-migration-v1.41.0.sql` 的其余幂等结构，按未关联旧来源分批调用相同投影。发布后以 `node scripts/migrate-keyword-reports.mjs --remote --backfill-only` 追平旧应用写入。勿直接重复执行包含 ADD COLUMN 的原 SQL。JSON 备份包含原始快照与报告／明细，校验三者一致，按来源原子重建汇总与编号；旧格式无汇总时照样重建。应用回滚保留新结构和全部历史，不默认 DROP 或全库覆盖恢复。

@@ -62,7 +62,7 @@ test('keyword migration and backup restore preserve rows, associations, deduplic
  const {store,list,ctx}=await setup()
  try{
   const expected=store.sql('PRAGMA table_info(website_keyword_snapshots)');store.sql('DROP TABLE website_keyword_snapshots')
-  const migration=readFileSync('scripts/migrations/schema-migration-v1.40.0.sql','utf8');store.script(migration);store.script(migration);assert.deepEqual(store.sql('PRAGMA table_info(website_keyword_snapshots)'),expected)
+  const migration=readFileSync('scripts/migrations/schema-migration-v1.40.0.sql','utf8');store.script(migration);store.script(migration);store.script(readFileSync('scripts/migrations/schema-migration-v1.41.0.sql','utf8'));assert.deepEqual(store.sql('PRAGMA table_info(website_keyword_snapshots)'),expected)
   await list.onRequestPost(ctx('1',sample()))
   const {exportBackup,restoreBackup}=await server.ssrLoadModule('/functions/domain/backup-restore.ts'),backup=await exportBackup(store.db)
   assert.equal(backup.website_keyword_snapshots.length,1);const original=backup.website_keyword_snapshots;store.init();assert.equal((await restoreBackup(store.db,backup)).status,200)

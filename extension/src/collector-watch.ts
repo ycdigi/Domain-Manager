@@ -7,7 +7,8 @@ import { collectorRevision } from './collector-revision'
 declare const chrome:any
 export type CollectorState={url:string;kind:'gsc'|'ahrefs'|'site-search';ready:boolean;report?:'keywords';mode?:'pages'|'daily';reason:string;revision?:string;preparable?:boolean;account?:string;pairReady?:boolean;resourcesReady?:boolean}
 // Runs in Chrome's isolated world. Only availability metadata leaves the page.
-const host=globalThis as typeof globalThis&{__dmCollector?:{stop:()=>void}}
+const host=globalThis as typeof globalThis&{__dmCollector?:{stop:()=>void;keyword:{url:string;rows:string;blocked:string}}}
+const keyword=host.__dmCollector?.keyword||{url:'',rows:'',blocked:''}
 host.__dmCollector?.stop()
 {
  let last='',timer:ReturnType<typeof setTimeout>|undefined
@@ -29,7 +30,12 @@ host.__dmCollector?.stop()
    const result=readSiteSearch(),ready='estimated_count' in result
    state={url:location.href,kind:'site-search',ready,revision:ready?String(result.domain)+':'+result.estimated_count:'',reason:result.error||'读取 Site 数量'}
   }else if(location.pathname==='/site-explorer/organic-keywords'){
-   const result=readAhrefsKeywords(),ready=Boolean(result.rows?.length)
+   const result=readAhrefsKeywords(),rows=result.rows?JSON.stringify(result.rows):''
+   if(keyword.url&&keyword.url!==location.href)keyword.blocked=keyword.rows
+   keyword.url=location.href
+   if(rows&&rows!==keyword.blocked)keyword.blocked=''
+   const ready=Boolean(rows&&!keyword.blocked)
+   if(ready)keyword.rows=rows
    state={url:location.href,kind:'ahrefs',report:'keywords',ready,revision:ready?collectorRevision('keywords',result):'',reason:result.error||'读取当前页关键词表格'}
   }else{
    const result=readAhrefsPage(),ready=Boolean(result.items?.length)
@@ -42,9 +48,10 @@ host.__dmCollector?.stop()
  const schedule=()=>{clearTimeout(timer);timer=setTimeout(refresh,200)}
  const observer=new MutationObserver(schedule)
  observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','aria-selected','aria-checked','aria-busy','aria-hidden','aria-sort','disabled','data-numeric-value','data-string-value','style','class']})
- const stop=()=>{observer.disconnect();clearTimeout(timer);window.removeEventListener('pageshow',schedule);document.removeEventListener('visibilitychange',schedule)}
- host.__dmCollector={stop}
+ const stop=()=>{observer.disconnect();clearTimeout(timer);window.removeEventListener('pageshow',schedule);window.removeEventListener('popstate',schedule);document.removeEventListener('visibilitychange',schedule)}
+ host.__dmCollector={stop,keyword}
  window.addEventListener('pageshow',schedule)
+ window.addEventListener('popstate',schedule)
  document.addEventListener('visibilitychange',schedule)
  refresh()
 }

@@ -1,41 +1,49 @@
-"""Website keyword history uses metadata first and compares only compatible partial pages."""
-import json,re
+"""Independent keyword library reads metadata and pages only, preserving website isolation."""
+import re
+from urllib.parse import urlparse,parse_qs
 from playwright.sync_api import sync_playwright,expect
-row=dict(keyword='boat lien search',country='us',position=3,volume=100,kd=0,cpc=1.19,traffic=13,url='https://example.test/new/',intents='I C')
-base=dict(website_id=1,domain='example.test',country='allByLocation',row_count=2,page_offset=0,page_limit=50,captured_at='2026-12-03T08:00:00Z',saved_at='2026-12-03 08:00:00')
-current=dict(base,id=3,report_date='2026-12-03',scope='same',source_url='https://app.ahrefs.com/site-explorer/organic-keywords',rows=[row,dict(row,keyword='current only')])
-old=dict(base,id=2,report_date='2026-12-01',scope='same',source_url=current['source_url'],rows=[dict(row,position=8,url='https://example.test/old/'),dict(row,keyword='old only')])
-other=dict(old,id=1,scope='different',report_date='2026-11-30')
-snapshots=[current,old,other];reads=[];state=dict(fail=False,hold=None)
+row=dict(keyword='boat lien search',keyword_key='boat lien search',country='us',position=3,volume=100,kd=0,cpc=1.19,traffic=13,url='https://example.test/new/',intents='I C',change=None,previous_url=None)
+report=dict(id=3,website_id=1,domain='example.test',scope='same',country='allByLocation',report_date='2026-12-03',keyword_count=180,page_count=2,updated_at='2026-12-03 08:00:00')
+old=dict(report,id=2,report_date='2026-12-01');other=dict(report,id=1,scope='different',report_date='2026-11-30')
+reads=[];state=dict(fail=False,hold=None)
 site=dict(id=1,name='Example',stage='验证',lifecycle='active',ownership='自营网站',platform='Astro',priority_order=0,next_action_status='待做',adsense_connected='未知',gsc_connected='未知',domains=[dict(id=1,website_id=1,domain='example.test',is_primary=1)])
 with sync_playwright() as runtime:
  browser=runtime.chromium.launch();page=browser.new_page(viewport=dict(width=1280,height=1000));errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
  page.add_init_script("localStorage.setItem('auth_token',btoa(JSON.stringify({token:'keyword-fixture'})))")
  def api(route):
-  path=route.request.url.split('?')[0].split('/api/')[-1];reads.append(path)
-  if path=='websites':data=[site]
+  parsed=urlparse(route.request.url);path=parsed.path.split('/api/')[-1];query=parse_qs(parsed.query);reads.append((path,query))
+  if path=='websites':data=[site] if query.get('view')!=['extension'] else [dict(id=1,domains=['example.test']),dict(id=2,domains=['other.test'])]
   elif path=='websites/1':data=site
   elif path=='workspace-summary':data=dict(unread_count=0,counts=dict(total=0))
-  elif path=='websites/1/ahrefs-keywords':data=dict(items=[{key:value for key,value in item.items() if key not in ['rows','scope','source_url']} for item in snapshots],has_more=False)
-  elif re.fullmatch('websites/1/ahrefs-keywords/[123]',path):
-   if state['fail']:route.fulfill(status=500,json=dict(status=500,message='fixture detail failed'));return
+  elif path=='keywords':data=dict(items=[] if query.get('website_id')==['2'] else [report,old,other],has_more=False)
+  elif path=='websites/1/keyword-reports/3':
+   if state['fail']:route.fulfill(status=500,json=dict(status=500,message='fixture rows failed'));return
    if state['hold'] is True:state['hold']=route;return
-   data=next(item for item in snapshots if item['id']==int(path.split('/')[-1]))
+   compared='comparison_id' in query;more='cursor' in query
+   rows=[dict(row,keyword='second page')] if more else [dict(row,change=5 if compared else None,previous_url='https://example.test/old/' if compared else None),dict(row,keyword='current only')]
+   if 'q' in query:rows=[item for item in rows if query['q'][0] in item['keyword']]
+   data=dict(report=report,items=rows,has_more=not more,next_cursor='next' if not more else None)
   else:data=[]
   route.fulfill(json=dict(status=200,data=data))
- page.route('http://127.0.0.1:5173/api/**',api);page.goto('http://127.0.0.1:5173/home?site=1&section=content');page.wait_for_load_state('networkidle')
- drawer=page.locator('.website-detail-drawer');expect(drawer).to_be_visible();summary=drawer.get_by_text('Ahrefs 关键词排名',exact=True);expect(summary).to_be_visible();assert not any('ahrefs-keywords' in path for path in reads)
- summary.click();selection=drawer.get_by_label('关键词快照',exact=True);expect(selection.locator('option')).to_have_count(4);assert not any(re.search('ahrefs-keywords/\d+',path) for path in reads)
- selection.select_option('3');table=drawer.get_by_role('region',name='关键词排名明细',exact=True);expect(table).to_contain_text('current only')
- compare=drawer.get_by_label('对照关键词快照',exact=True);compare.select_option('2');expect(table).to_contain_text('↑ 5');expect(table).to_contain_text('未在对照页出现');expect(table).not_to_contain_text('old only');expect(table).to_contain_text('原 URL')
- before=len(reads);compare.select_option('');compare.select_option('2');assert len(reads)==before
- compare.select_option('1');expect(drawer.get_by_text('报告范围不同或日期不可比，仅展示当前页。',exact=True)).to_be_visible();expect(table).not_to_contain_text('↑ 5')
- drawer.get_by_label('筛选采集关键词',exact=True).fill('current');expect(table.locator('tbody tr')).to_have_count(1);drawer.get_by_label('筛选采集关键词',exact=True).fill('')
- state['fail']=True;drawer.get_by_role('button',name='刷新关键词历史',exact=True).click();selection.select_option('3');expect(drawer.get_by_role('alert')).to_contain_text('fixture detail failed')
- state['fail']=False;selection.select_option('');selection.select_option('3');expect(table).to_contain_text('current only')
- drawer.get_by_role('button',name='刷新关键词历史',exact=True).click();state['hold']=True;selection.select_option('3');expect(drawer.get_by_role('status').filter(has_text='正在读取关键词明细')).to_be_visible()
- selection.select_option('2');expect(table).to_contain_text('old only');held=state['hold'];assert held is not True;held.fulfill(json=dict(status=200,data=current));state['hold']=None;expect(table).not_to_contain_text('current only')
+ page.route('http://127.0.0.1:5173/api/**',api)
+ page.goto('http://127.0.0.1:5173/home?site=1&section=content');drawer=page.locator('.website-detail-drawer');expect(drawer).to_be_visible()
+ expect(drawer.get_by_role('table',name='当前页关键词与排名')).to_have_count(0)
+ drawer.get_by_role('link',name='查看关键词库',exact=True).click();expect(page).to_have_url(re.compile('/keywords\\?website_id=1'))
+ expect(page.get_by_role('heading',name='关键词库',exact=True)).to_be_visible()
+ table=page.get_by_role('region',name='关键词排名明细',exact=True);expect(table).to_contain_text('current only')
+ expect(page.get_by_text('已采集 180 个关键词 · 2 页',exact=True)).to_be_visible()
+ comparison=page.get_by_label('对照报告',exact=True);expect(comparison.locator('option')).to_have_count(2);comparison.select_option('2');expect(table).to_contain_text('↑ 5');expect(table).to_contain_text('原 URL')
+ page.get_by_role('button',name='更多关键词',exact=True).click();expect(table).to_contain_text('second page')
+ page.get_by_label('筛选关键词',exact=True).fill('current');page.get_by_role('button',name='查询关键词',exact=True).click();expect(table.locator('tbody tr')).to_have_count(1)
+ state['fail']=True;page.get_by_role('button',name='刷新关键词库',exact=True).click();expect(page.get_by_role('alert')).to_contain_text('fixture rows failed')
+ state['fail']=False;page.get_by_role('button',name='重试读取关键词',exact=True).click();expect(table).to_contain_text('current only')
+ state['hold']=True;page.get_by_role('button',name='刷新关键词库',exact=True).click();expect(page.get_by_role('status').filter(has_text='正在读取关键词')).to_be_visible()
+ page.get_by_label('所属网站',exact=True).select_option('2');expect(page.get_by_text('还没有采集关键词。',exact=True)).to_be_visible()
+ held=state['hold'];assert held is not True;held.fulfill(json=dict(status=200,data=dict(report=report,items=[row],has_more=False,next_cursor=None)));state['hold']=None
+ expect(table).to_have_count(0)
+ page.get_by_label('所属网站',exact=True).select_option('1');expect(table).to_be_visible()
  for width in [390,768,1280]:
-  page.set_viewport_size(dict(width=width,height=1000));expect(table).to_be_visible();assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
- page.screenshot(path='/tmp/domain-ahrefs-keywords-web.png',full_page=True)
- assert not errors,errors;browser.close();print('Keyword website UI passed: on-demand metadata/body loading, country/scope/date guards, partial-page comparison, URL changes, in-page reuse, failure retry, stale reads, local filtering and mobile layout')
+  page.set_viewport_size(dict(width=width,height=1000));page.wait_for_function('document.documentElement.scrollWidth<=innerWidth')
+ assert not any('ahrefs-keywords' in path for path,query in reads)
+ page.screenshot(path='/tmp/domain-024-keywords-library.png',full_page=True)
+ assert not errors,errors;browser.close();print('Keyword library UI passed: independent route, website jump, cumulative reports, page queries, comparisons, retry, stale responses and mobile layout')

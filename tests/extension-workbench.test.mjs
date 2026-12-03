@@ -222,10 +222,13 @@ test('toolbar opens the side panel without replacing pending content unless text
   action:{onClicked:{addListener:fn=>{clicked=fn}},setBadgeText:async()=>{},setTitle:async()=>{}},
   contextMenus:{onClicked:{addListener:fn=>{contextClicked=fn}}},
   sidePanel:{open:async options=>{opened.push(options)},setOptions:async()=>{}},
+  permissions:{contains:async()=>true,onRemoved:{addListener(){}}},
   scripting:{executeScript:async()=>{if(inaccessible)throw new Error('Protected page');return [{result:{title:'Example article',url:'https://example.test/article',text:selection}}]}}
  })
  t.browser.storage.local.setAccessLevel=async()=>{}
  t.browser.tabs.onCreated={addListener(){}}
+ t.browser.tabs.onUpdated={addListener(){}}
+ t.browser.tabs.onRemoved={addListener(){}}
  runInNewContext(result.outputFiles[0].text,{chrome:t.browser,fetch:()=>{throw new Error('Opening must not call the API')},crypto:{randomUUID:()=> 'capture-id'}})
  const saved={id:'earlier',mode:'prompts',text:'Keep my pending text'};t.state.pendingCapture=saved
  clicked({id:1,windowId:3,url:'https://example.test/article'});await new Promise(resolve=>setImmediate(resolve))
