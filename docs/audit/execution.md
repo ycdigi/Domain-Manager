@@ -290,3 +290,5 @@ GSC 零散的根因是父模块没有共同表面，而 compact 清掉边界、�
 既有独立 tests/extension-ui.py 未通过：恢复 GSC 网页预览的旧断言预期十行、实际零行；未改生产 GSC 逻辑迎合该脚本，也未将其计入通过。该独立脚本及用户真实 Chrome、真实账号跨端更新和生产业务写入仍未验证；定向 GSC 上下文通过不替代独立全场景验收。浏览器夹具补齐新同步响应；导航先等待启用，保留来源页的交互用既有方式触发，不使用真实用户 Profile。
 
 最终两端构建、Functions／monitor 类型、cleanup（214 源／28 CSS）、维护引用（82 Markdown／87 归档）及 diff 检查通过。manifest／README 与唯一加载目录 dist-extension 4 一致，版本 0.4.28；保留既有 Web 大包警告。日志在 /tmp/domain-prompts-final-*.log，未生成 ZIP、备份或迁移。GitHub Issues 只读确认仍关闭。Modern Web Guidance icons 的 “make sure that all icons have a contrast of at least 3:1” 用于沿用对比清晰的 currentColor SVG 与可访问名称。配套 Pages 发布结果后续补记；本轮不操作线上 D1 或监控 Worker。
+
+功能提交 18683261c7c09be75c7f9e13c59f349238897f78 已推送 main。配套 Pages 手动部署 37d91196-2e4d-4b4b-91a9-2edc23a304dc 完成；部署目录同时显示 Git 自动部署 064649a1-d83a-4bd2-ac22-a086a8af53ad 为 Active，两者 Source 均为 1868326。生产域名十六项只读鉴权／路由探测通过（含提示词同步 401 JSON、缺失路由 404），不读取真实提示词正文、不写入生产测试记录；这不代替真实账号跨端更新验收。逐文件清单精确覆盖 588 文件且全部当前哈希相符。后续记录提交只更新本节及台账，不改变已验证的运行代码；用户在 Chrome 扩展管理页重新加载原 dist-extension 4。
