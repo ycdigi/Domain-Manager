@@ -46,8 +46,8 @@ export function readBridgeRequest(value: unknown): BridgeRequest {
   case 'SWITCH_GSC_RESOURCE': if (!strings('property')) throw new Error('GSC 资源无效'); break
   case 'PREPARE_GSC': if (!['pages','daily'].includes(value.mode)) throw new Error('GSC 读取模式无效'); break
   case 'CONTEXT': case 'GSC_STATUS': if (!Number.isSafeInteger(value.id) || value.id < 1) throw new Error('请选择网站'); break
-  case 'CATALOG': if (!['domains','accounts','adsense','resources'].includes(value.kind)) throw new Error('资料类型无效'); break
-  case 'CACHE_DEADLINE': if (!Array.isArray(value.keys) || value.keys.length > 8 || value.keys.some((key: unknown) => typeof key !== 'string' || !/^(sites|context:\d+|catalog:(domains|accounts|adsense|resources))$/.test(key))) throw new Error('缓存标识无效'); break
+  case 'CATALOG': if (!['domains','accounts','adsense','resources','missing-github'].includes(value.kind)) throw new Error('资料类型无效'); break
+  case 'CACHE_DEADLINE': if (!Array.isArray(value.keys) || value.keys.length > 8 || value.keys.some((key: unknown) => typeof key !== 'string' || !/^(sites|context:\d+|catalog:(domains|accounts|adsense|resources|missing-github))$/.test(key))) throw new Error('缓存标识无效'); break
   case 'AHREFS_PREVIEW': case 'AHREFS_SAVE': if (!Array.isArray(value.items) || !value.items.length || value.items.length > 100) throw new Error('每次处理 1–100 个域名'); break
   case 'CONSUME_CAPTURE': if (!strings('id')) throw new Error('待载入编号无效'); break
   case 'PENDING_CAPTURE': {

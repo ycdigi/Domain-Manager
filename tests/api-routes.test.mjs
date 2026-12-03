@@ -24,6 +24,28 @@ test('compiled Pages router distinguishes known authenticated endpoints from mis
  assert.equal(retired.status,404);assert.equal(retired.headers.get('Cache-Control'),'no-store')
  const html=await runtime.dispatchFetch('https://example.test/home');assert.match(await html.text(),/<!doctype html>/)
 })
+test('compiled missing GitHub catalog executes a read-only primary-domain projection in native D1',async()=>{
+ const catalog=new Miniflare({modules:true,script:readFileSync(join(directory,'index.js'),'utf8'),compatibilityDate:'2024-01-01',bindings:{USER:'test',PASS:'secret'},d1Databases:{DB:'maintenance-catalog-test'}})
+ try{
+  const db=await catalog.getD1Database('DB')
+  await db.batch([
+   db.prepare('CREATE TABLE websites(id INTEGER PRIMARY KEY,name TEXT,github_push_url TEXT)'),
+   db.prepare('CREATE TABLE domains(id INTEGER PRIMARY KEY,website_id INTEGER,domain TEXT,is_primary INTEGER)'),
+   db.prepare("INSERT INTO websites VALUES(1,'First',NULL),(2,'Ready','https://github.com/acme/ready.git'),(3,'No domain',' ');"),
+   db.prepare("INSERT INTO domains VALUES(1,1,'alias.test',0),(2,1,'primary.test',1),(3,2,'ready.test',1)")
+  ])
+  const url='https://example.test/api/extension-catalog?kind=missing-github'
+  assert.equal((await catalog.dispatchFetch(url)).status,401)
+  const login=await catalog.dispatchFetch('https://example.test/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test',password:'secret'})}),{data}=await login.json(),headers={Authorization:'Bearer '+data.token}
+  const response=await catalog.dispatchFetch(url,{headers});assert.equal(response.status,200)
+  const rows=(await response.json()).data;assert.deepEqual(rows,[{id:3,name:'No domain',domain:null},{id:1,name:'First',domain:'primary.test'}])
+  assert.equal((await db.prepare('SELECT github_push_url FROM websites WHERE id=3').first()).github_push_url,' ')
+  await db.prepare("UPDATE websites SET github_push_url='https://github.com/acme/first.git' WHERE id=1").run()
+  assert.deepEqual((await (await catalog.dispatchFetch(url,{headers})).json()).data,[rows[0]])
+  await db.prepare("UPDATE websites SET github_push_url='https://github.com/acme/third.git' WHERE id=3").run()
+  assert.deepEqual((await (await catalog.dispatchFetch(url,{headers})).json()).data,[])
+ }finally{await catalog.dispose()}
+})
 test('native D1 accepts the Ahrefs batch SQL and preserves its conditional insert',async()=>{
  const db=await runtime.getD1Database('DB')
  await db.prepare('CREATE TABLE domains(id INTEGER PRIMARY KEY,domain TEXT)').run()

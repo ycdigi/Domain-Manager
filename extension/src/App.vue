@@ -46,7 +46,7 @@
     <template v-else><template v-if="ui.quick.kind==='task'"><label for="task-type">任务分类</label><select id="task-type" v-model="ui.quick.task_type"><option v-for="kind in ['SEO','内容','技术','其他']" :key="kind">{{ kind }}</option></select><label for="task-title">任务标题</label><input id="task-title" v-model="ui.quick.title" required maxlength="200" /></template><div class="field-heading"><label for="quick-content">{{ ui.quick.kind==='task'?'任务描述':'想法内容' }}</label><IconButton icon="read" label="读取选中文字" @click="capturePage" :disabled="busy" /></div><textarea id="quick-content" v-model="ui.quick.content" rows="5" :required="ui.quick.kind==='note'" maxlength="5000" /></template>
     <button class="primary" type="submit" :disabled="busy"><ActionIcon name="save" />{{ busy?'正在保存…':ui.quick.kind==='metrics'?'保存指标':'保存' }}</button><InlineNotice v-model="notice" /></fieldset></fieldset>
    </form>
-   <Maintenance ref="activeTool" v-else-if="ui.tab==='maintenance'" :key="websiteId" :website-id="Number(websiteId)||0" @busy="childBusy=$event" />
+   <Maintenance ref="activeTool" v-else-if="ui.tab==='maintenance'" :key="websiteId" :website-id="Number(websiteId)||0" @busy="childBusy=$event" @switch-website="switchWebsite" />
    <Income ref="activeTool" v-else-if="ui.tab==='income'" :website-id="Number(websiteId)||0" @scope="incomeScope=$event" @busy="childBusy=$event" />
    <Renewal ref="activeTool" v-else-if="ui.tab==='renewal'" @busy="childBusy=$event" />
    <MarkdownTool v-else-if="ui.tab==='markdown'" ref="markdownTool" :sites="sites" @busy="childBusy=$event" />
@@ -176,7 +176,8 @@ const followWebsite=async()=>{
  catch(cause){followBlocked=pageIdentity.value;error.value=(cause as Error).message}finally{following=false;rootBusy.value=false}
 }
 watch(()=>[pageIdentity.value,currentSiteId.value,usesWebsite.value,busy.value,bindingsOpen.value,settingsOpen.value],()=>{void followWebsite()},{flush:'post'})
-const selectWebsite=(event:Event)=>{const input=event.target as HTMLSelectElement,id=input.value,page=pageIdentity.value;input.value=websiteId.value;void run(async()=>{await flushDrafts();ui.manualPage=page===pageIdentity.value?page:'';followBlocked='';setWebsite(id)})}
+const switchWebsite=(id:string)=>{const page=pageIdentity.value;void run(async()=>{await flushDrafts();if(id&&!sites.value.some(site=>String(site.id)===id)){await fetchSites(true);if(!sites.value.some(site=>String(site.id)===id))throw new Error('网站已不存在，请刷新维护资料')}ui.manualPage=page===pageIdentity.value?page:'';followBlocked='';setWebsite(id)})}
+const selectWebsite=(event:Event)=>{const input=event.target as HTMLSelectElement,id=input.value;input.value=websiteId.value;switchWebsite(id)}
 const useCurrentSite=()=>run(async()=>{await flushDrafts();ui.manualPage='';followBlocked='';if(currentSiteId.value)setWebsite(String(currentSiteId.value))})
 const openQuick=(kind:string)=>{ui.quick.kind=kind as typeof ui.quick.kind;ui.tab='quick'}
 const openQuickSafely=(kind:string)=>run(async()=>{await readCurrent();await flushDrafts();routedPage=pageIdentity.value;openQuick(kind)})
@@ -246,7 +247,7 @@ const restoreDraft=(draft:any)=>{if(draft!=null)requireDraftVersion(draft,2);swi
 const login=()=>run(async()=>{const service=serviceOrigin(origin.value);if(!await chrome.permissions.contains({origins:[service+'/*']})&&!await chrome.permissions.request({origins:[service+'/*']}))throw new Error('未允许访问服务地址');await rpc({type:'LOGIN',origin:service,username:username.value,password:password.value});password.value='';const state=await rpc({type:'STATE'});ready=false;localGscRead++;gscRequests.clear();for(const id of Object.keys(gscStatuses))delete gscStatuses[Number(id)];draftOwner=state.owner;restoreDraft(state.draft);authenticated.value=true;await fetchSites(false);await loadBindings();ready=true;await readCurrent();uiWriter.update({draft:ui,owner:draftOwner})})
 const logout=()=>{if(busy.value||!confirm('退出将清除本机所有草稿和待载入内容，是否继续？'))return;return run(async()=>{await rpc({type:'LOGOUT'});markdownTool.value?.discardDraft();authenticated.value=false;bindingsOpen.value=false;settingsOpen.value=false;bindingsReady.value=false;sites.value=[];pending.value=null;Object.assign(ui,blank());password.value=''})}
 const fetchSites=async(force:boolean)=>{sites.value=(await rpc({type:'SITES',force})).sort((a:SiteOption,b:SiteOption)=>(a.domains[0]||'').localeCompare(b.domains[0]||''))}
-const loadSites=(force:boolean)=>run(async()=>{await fetchSites(force);if(ui.tab==='context')await activeTool.value?.refresh?.()})
+const loadSites=(force:boolean)=>run(async()=>{await fetchSites(force);if(['context','maintenance'].includes(ui.tab))await activeTool.value?.refresh?.()})
 const applyPage=(page:any)=>{
  if(!/^https?:/.test(page.url))throw new Error('当前页面不支持收集')
  const kind=ui.quick.kind

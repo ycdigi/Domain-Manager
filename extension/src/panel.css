@@ -312,3 +312,10 @@ a .action-icon {width:13px;height:13px;margin:0 0 0 3px;vertical-align:-2px;}
 .gsc-candidates li>span {min-width:0;overflow-wrap:anywhere;}
 .gsc-candidates small {display:block;}
 .gsc-candidates button {flex:none;width:auto;min-height:32px;margin:4px 0;padding:4px 8px;}
+.maintenance-missing {margin-block-start:20px;padding-block-start:12px;border-block-start:1px solid var(--line);}
+.maintenance-missing h2 {display:flex;align-items:center;gap:8px;margin:0 0 4px;}
+.maintenance-missing small {color:var(--muted);font-weight:400;}
+.maintenance-missing ul {list-style:none;margin:0;padding:0;}
+.maintenance-missing li {display:flex;align-items:center;justify-content:space-between;gap:12px;min-block-size:44px;border-block-end:1px solid var(--line);}
+.maintenance-missing li>span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.maintenance-missing button {flex:none;margin:4px 0;}

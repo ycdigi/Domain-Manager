@@ -55,7 +55,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   const route=method+' '+path
   const articleRoute=/^(GET \/api\/websites\/\d+\/articles(?:\/\d+|\?before=\d+)?|POST \/api\/websites\/\d+\/articles)$/.test(route)
   const keywordRoute=/^(GET \/api\/websites\/\d+\/ahrefs-keywords(?:\/\d+|\?before=\d+)?|POST \/api\/websites\/\d+\/ahrefs-keywords)$/.test(route)
-  if(!articleRoute&&!keywordRoute&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
+  if(!articleRoute&&!keywordRoute&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources|missing-github)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
   const id=path.match(/^\/api\/websites\/(\d+)\/top-pages$/)?.[1]
   if(method==='POST'&&id&&(body as any)?.gsc){
    const local=await state(),{cooldowns}=local;let saved=storedGscReceipt(local,Number(id))
@@ -81,7 +81,8 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    if(method==='POST'&&['/api/websites','/api/domains'].includes(path))await store.remove('sites')
    const siteId=path.match(/^\/api\/websites\/(\d+)(?:\/|$)/)?.[1]
    if(method==='PATCH'&&siteId&&path===`/api/websites/${siteId}`&&websiteStages.includes((body as any)?.stage)&&sites)await store.set({sites:{...sites,items:sites.items.map((site:any)=>site.id===Number(siteId)?{...site,stage:(body as any).stage}:site)}})
-   const keep=(key:string)=>!(siteId&&(key===`context:${siteId}`||key===`gsc:${siteId}`)||path.startsWith('/api/prompts')&&key.startsWith('prompt')||path.startsWith('/api/domains')&&(key.startsWith('context:')||key==='catalog:domains')||path.endsWith('/extension-resource')&&key==='catalog:resources'||path==='/api/websites'&&key==='catalog:domains')
+   const githubChanged=path==='/api/websites'||path.startsWith('/api/domains')||method==='PATCH'&&path===`/api/websites/${siteId}`&&['github_push_url','name'].some(key=>Object.prototype.hasOwnProperty.call(body||{},key))
+   const keep=(key:string)=>!(githubChanged&&key==='catalog:missing-github'||siteId&&(key===`context:${siteId}`||key===`gsc:${siteId}`)||path.startsWith('/api/prompts')&&key.startsWith('prompt')||path.startsWith('/api/domains')&&(key.startsWith('context:')||key==='catalog:domains')||path.endsWith('/extension-resource')&&key==='catalog:resources'||path==='/api/websites'&&key==='catalog:domains')
    await store.set({cache:Object.fromEntries(Object.entries(cache).filter(([key])=>keep(key)))})
    if(path.startsWith('/api/prompts')){
     const {promptLibrary}=await store.get('promptLibrary')

@@ -32,6 +32,7 @@ class Handler(BaseHTTPRequestHandler):
   elif path=='/api/extension-catalog?kind=domains':data=[{'id':7,'domain':'example.test','website_id':1}]
   elif path=='/api/extension-catalog?kind=accounts':data=[{'id':1,'name':'GH','provider':'github','status':'正常'}]
   elif path=='/api/extension-catalog?kind=resources':data=[]
+  elif path=='/api/extension-catalog?kind=missing-github':data=[{'id':1,'name':'Example','domain':'example.test'},{'id':2,'name':'Second','domain':'second.test'}]
   elif path=='/api/extension-catalog?kind=adsense':data=[{'id':3,'name':'AdSense A'},{'id':4,'name':'AdSense B'}]
   elif path.startswith('/api/adsense/income') or path.endswith('/income?view=extension'):data=[]
   elif path.startswith('/api/domain-seo'):data=[{'domain_id':7,'domain':'example.test','latest':None}]

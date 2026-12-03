@@ -224,6 +224,37 @@ test('catalog excludes account secrets and income extension view preserves memos
   assert.equal((await catalog.onRequestGet(unauthorized)).status,401)
  }finally{store.close()}
 })
+test('missing GitHub catalog uses explicit push URLs and returns one primary domain per website without secrets',async()=>{
+ const store=database();store.init()
+ try{
+  store.sql("INSERT INTO websites(id,name,github_push_url) VALUES(1,'Missing',NULL),(2,'Configured','https://github.com/acme/configured.git'),(3,'Blank','  '),(4,'No domain',NULL); INSERT INTO domains(id,website_id,domain,is_primary,registrar,registrar_date,expiry_date,service_type) VALUES(1,1,'alias.test',0,'r','2026-01-01','2027-01-01','网站'),(2,1,'primary.test',1,'r','2026-01-01','2027-01-01','网站'),(3,2,'configured.test',1,'r','2026-01-01','2027-01-01','网站'),(4,3,'blank.test',1,'r','2026-01-01','2027-01-01','网站'); INSERT INTO provider_accounts(id,provider,name,login_email) VALUES(1,'github','GH','private@example.test'); INSERT INTO provider_resources(id,account_id,provider,name,resource_url) VALUES(1,1,'github','Repository','https://github.com/acme/resource.git'); INSERT INTO website_resources(website_id,resource_id,role,is_primary) VALUES(1,1,'代码仓库',1)")
+  const {issueSessionToken}=await server.ssrLoadModule('/functions/utils/auth.ts'),token=await issueSessionToken('test','secret'),catalog=await server.ssrLoadModule('/functions/api/extension-catalog/index.ts')
+  const context={env:{DB:store.db,USER:'test',PASS:'secret'},request:new Request('https://example.test/api/extension-catalog?kind=missing-github',{headers:{Authorization:'Bearer '+token}})}
+  const response=await catalog.onRequestGet(context);assert.equal(response.status,200)
+  const rows=(await response.json()).data
+  assert.deepEqual([...rows].sort((first,second)=>first.id-second.id),[{id:1,name:'Missing',domain:'primary.test'},{id:3,name:'Blank',domain:'blank.test'},{id:4,name:'No domain',domain:null}])
+  context.request=new Request(context.request.url);assert.equal((await catalog.onRequestGet(context)).status,401)
+ }finally{store.close()}
+})
+test('missing GitHub catalog is cached, invalidated by relevant writes and preserved on failure',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport();let configured=false,failed=false
+ const bridge=createBridge(t.browser,async(url,options)=>{
+  t.reads.push([url,options])
+  if(options.method!=='GET'){if(failed)return Response.json({message:'save failed'},{status:500});if(url.endsWith('/api/websites/1')&&'github_push_url' in JSON.parse(options.body))configured=Boolean(JSON.parse(options.body).github_push_url);return Response.json({data:{id:1}})}
+  return Response.json({data:configured?[]:[{id:1,name:'Example',domain:'example.test'}]})
+ })
+ const read=()=>bridge({type:'CATALOG',kind:'missing-github'})
+ assert.equal((await read()).length,1);await read();assert.equal(t.reads.length,1)
+ assert.ok(await bridge({type:'CACHE_DEADLINE',keys:['catalog:missing-github']}))
+ await bridge({type:'API',path:'/api/websites/1',method:'PATCH',body:{stage:'增长'}});await read();assert.equal(t.reads.length,2)
+ failed=true;await assert.rejects(bridge({type:'API',path:'/api/websites/1',method:'PATCH',body:{github_push_url:'https://github.com/acme/demo.git'}}),/save failed/);await read();assert.equal(t.reads.length,3)
+ failed=false;await bridge({type:'API',path:'/api/websites/1',method:'PATCH',body:{github_push_url:'https://github.com/acme/demo.git'}});assert.deepEqual(await read(),[]);assert.equal(t.reads.length,5)
+ await bridge({type:'API',path:'/api/websites/1',method:'PATCH',body:{github_push_url:null}});assert.equal((await read()).length,1)
+ for(const [path,method,body] of [['/api/websites/1','PATCH',{name:'Renamed'}],['/api/domains/1','PATCH',{domain:'new.test'}],['/api/domains','POST',{}],['/api/websites','POST',{}]]){
+  const before=t.reads.length;await bridge({type:'API',path,method,body});await read();assert.equal(t.reads.length,before+2)
+ }
+ const before=t.reads.length;await bridge({type:'CATALOG',kind:'missing-github',force:true});assert.equal(t.reads.length,before+1)
+})
 test('an old in-flight read cannot refill invalidated context or join a new session',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
  let release,reads=0

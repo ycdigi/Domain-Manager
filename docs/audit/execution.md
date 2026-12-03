@@ -342,3 +342,13 @@ GSC 零散的根因是父模块没有共同表面，而 compact 清掉边界、�
 未验证：真实用户 Chrome 重载后的实际 Ahrefs 翻页与生产确认写入，由用户验收；本轮不写生产测试记录、不访问／迁移 D1、不手动部署 Pages 或监控 Worker，既有接口已支持本次提交。独立 GSC 全场景及 Markdown MV3 本轮未重跑，不引用旧轮结果代替。Issues 只读确认仍关闭。Modern Web Guidance forms 要求用 role=status／aria-live 通告提交结果，本轮完成状态及回执分别由现有状态区和通知表达。插件仅构建原 dist-extension 4，版本 0.4.31。
 
 最终全量 447 项 Node 全通过（含最后新增同页换序累加回归），关键词／工作台／概览／快捷栏／设置五组隔离 MV3 通过。两端构建、Functions／monitor 类型、cleanup（214 源／28 CSS）、维护引用（82 Markdown／89 归档）及 diff 检查通过；保留原 Web 主包大于 500kB 警告。最终 manifest／README 与原加载目录逐字节一致，逐文件台账仍覆盖 589 个路径及当前哈希。全部本轮日志在 /tmp/domain-keywords-submit-*，不增加报告目录、ZIP 或备份。真实环境验收保持上段未验证边界；提交和远程同步状态以 Git 为准。
+
+## 2026-12-04 维护页缺失 GitHub 地址（0.4.32）
+
+按用户截图去掉可见“维护地址”“维护用途”，保留区域名称与隐形 label。维护表单下方新增缺失网站列表：主域名、当前／切换按钮和数量；无域名回退网站名，无缺失显示“均已填写”。切换只更改插件目标，不跳转实际网页；复用顶部选择器的 flush／手动目标逻辑，保存失败保留原站和输入。新目录带来全库网站筛选需求，采用认证 extension-catalog 的 missing-github 投影，仅返回 id／name／单个主域名，NULL 或空白显式推送地址才纳入，关联仓库不作为替代；不逐站读上下文、账号和凭据。沿既有五分钟缓存，网站推送地址／名称及域名写入失效，普通阶段修改不增加目录读取；目标栏刷新同时刷新维护页。只有明确确认 GitHub 更新成功才即时移除，失败不移除；WordPress／资源原流程保持，无 schema、迁移、权限或依赖修改。
+
+红灯：原目录 API 返回 400、原桥接拒绝该 kind，原 MV3 仍显示重复标题。随后实际 SQLite 目录／桥接回归及编译 Pages＋原生本地 D1 验证通过，包含主域名去重、空白地址、无域名、关联仓库不代替、鉴权、空列表、无写入及缓存精确失效。全量 Node 450 项通过。工作台隔离 MV3 验证无目标也可见列表、切站草稿恢复、本机存储失败阻止切换、保存失败仍列出、成功移除、刷新保留草稿、跨端清空后重新列出，以及 320／360／430／640px 同行无溢出；查看 /tmp/domain-maintenance-missing.png。现有全页图标验收首次发现新切换按钮缺少图标，复用 ActionIcon 修正，不豁免断言。最终构建两次工作台在旧“使用当前网站”步骤用 evaluate 点击尚禁用按钮而失败，记录未掩盖；该测试补充等待 enabled 后再点击，保留目标值断言，最终全套通过。另八个上下文 MV3 场景 maintenance／follow／tool-draft-failure／income／created／save-target／pending／workbench-shortcut-failure 通过。
+
+两端构建、Functions／monitor 类型、cleanup（214 源／28 CSS）、维护引用（82 Markdown／89 归档）及 diff 检查通过；保留既有 Web 大包警告。插件样式来源增量扫描无新增缺失类，历史 matched／notice／interval 候选保持，不宣称整个插件无历史问题。只构建原 dist-extension 4，manifest／README 与源码逐字节一致。Modern Web Guidance forms 保留具名原生控件、明确按钮确认和 role=status 保存回执；没有通过选择框变更自动提交。Issues 只读确认仍关闭，未更改设置。日志仅在 /tmp/domain-maintenance-*。
+
+未验证：用户真实 Chrome 重载后的视觉、实际账号下推送地址更新与跨端延迟，仍由用户验收；本轮未重跑独立 GSC 全场景、Markdown、关键词、概览、快捷栏及设置专用 MV3，不引用旧轮结果代替。本轮不操作线上 D1、迁移或生产测试业务写入，不发布监控 Worker。沿此前完整升级／推送授权发布配套 Pages 代码；提交、部署和台账最终结果随后补记。
