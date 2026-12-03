@@ -50,12 +50,12 @@
    <Income ref="activeTool" v-else-if="ui.tab==='income'" :website-id="Number(websiteId)||0" @scope="incomeScope=$event" @busy="childBusy=$event" />
    <Renewal ref="activeTool" v-else-if="ui.tab==='renewal'" @busy="childBusy=$event" />
    <MarkdownTool v-else-if="ui.tab==='markdown'" ref="markdownTool" :sites="sites" @busy="childBusy=$event" />
-   <section v-else><PromptLibrary ref="activeTool" @busy="childBusy=$event" />
-   <details class="prompt-collection" :open="promptOpen" @toggle="promptOpen=($event.target as HTMLDetailsElement).open"><summary><ActionIcon :name="promptOpen?'minus':'plus'" />添加提示词</summary><form aria-label="快捷添加提示词" @submit.prevent="savePrompt">
+   <section v-else><PromptLibrary ref="activeTool" :adding="promptOpen" @add="promptOpen=!promptOpen" @busy="childBusy=$event">
+   <div v-if="promptOpen" id="prompt-add-form" class="prompt-collection"><form aria-label="快捷添加提示词" @submit.prevent="savePrompt">
     <div class="field-heading"><label for="prompt-raw">粘贴原始内容</label><div class="inline"><IconButton icon="read" label="读取选中文字" @click="capturePrompt" :disabled="busy" /><IconButton icon="search" label="识别" @click="recognizePrompt" :disabled="busy||!ui.promptPaste.trim()" /></div></div><textarea id="prompt-raw" v-model="ui.promptPaste" rows="5" placeholder="【提示词标题】运营.检查页面&#10;这里是提示词正文" />
     <template v-if="ui.prompt"><label for="prompt-category">分类</label><input id="prompt-category" v-model="ui.prompt.category_name" maxlength="50" /><label for="prompt-title">标题</label><input id="prompt-title" v-model="ui.prompt.title" maxlength="200" required /><label for="prompt-body">正文</label><textarea id="prompt-body" v-model="ui.prompt.content" rows="6" required maxlength="100000" /><button class="primary" type="submit" :disabled="busy"><ActionIcon name="plus" />{{ busy?'正在保存…':'添加提示词' }}</button></template>
     <button v-if="duplicateId" type="button" @click="showDuplicate" :disabled="busy"><ActionIcon name="preview" />查看已有条目</button><details v-if="duplicate" open><summary>{{ duplicate.title }}</summary><pre>{{ duplicate.content }}</pre></details>
-   <InlineNotice v-model="notice" /></form></details></section>
+   <InlineNotice v-model="notice" /></form></div></PromptLibrary></section>
   </template>
  </main>
  <QuickBar v-if="authenticated" :busy="busy" :collector="actionCollector" :permission-required="ahrefsPermissionRequired" @action="shortcut" />
@@ -332,7 +332,7 @@ const capturePrompt=()=>run(async()=>{if((ui.promptPaste||ui.prompt)&&!confirm('
 const recognizePrompt=()=>run(()=>{ui.prompt=parsePromptPaste(ui.promptPaste);duplicateId.value=null;duplicate.value=null})
 watch(()=>ui.promptPaste,()=>{ui.prompt=null;duplicateId.value=null;duplicate.value=null})
 watch(()=>[ui.tab,ui.promptPaste,ui.prompt],()=>{if(ui.tab==='prompts'&&(ui.promptPaste||ui.prompt))promptOpen.value=true},{immediate:true})
-const savePrompt=()=>run(async()=>{if(!ui.prompt)throw new Error('请先识别提示词');const fields=validatePromptFields(ui.prompt);try{await rpc({type:'API',path:'/api/prompts',method:'POST',body:fields});ui.promptPaste='';ui.prompt=null;notice.value='提示词已添加'}catch(e){duplicateId.value=(e as any).data?.existing_id||null;throw e}})
+const savePrompt=()=>run(async()=>{if(!ui.prompt)throw new Error('请先识别提示词');const fields=validatePromptFields(ui.prompt);try{await rpc({type:'API',path:'/api/prompts',method:'POST',body:fields});ui.promptPaste='';ui.prompt=null;notice.value='提示词已添加';await activeTool.value?.refresh?.()}catch(e){duplicateId.value=(e as any).data?.existing_id||null;throw e}})
 const showDuplicate=()=>run(async()=>{duplicate.value=await rpc({type:'API',path:`/api/prompts/${duplicateId.value}`,method:'GET'})})
 const shortcut=(key:string)=>{
  if(busy.value)return

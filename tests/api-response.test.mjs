@@ -20,10 +20,10 @@ test('missing API routes return JSON rather than the SPA, including unknown exte
  assert.deepEqual(await valid.json(),{status:200,data:[]})
 })
 test('all extension reads and login reject HTML with actionable endpoint errors and never cache it',async()=>{
- const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),state={connection:{origin:'https://example.test',token:'session'},toolDrafts:{'renewal:all':{raw:'keep'}}}
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),state={draftOwner:'fixture',connection:{origin:'https://example.test',token:'session'},toolDrafts:{'renewal:all':{raw:'keep'}}}
  const browser={storage:{local:{get:async()=>structuredClone(state),set:async value=>Object.assign(state,value),remove:async keys=>{for(const key of keys)delete state[key]}}},permissions:{contains:async()=>true}}
  const bridge=createBridge(browser,async()=>new Response('<!doctype html>SPA',{headers:{'Content-Type':'text/html'}}))
- for(const message of [{type:'CATALOG',kind:'domains'},{type:'CATALOG',kind:'accounts'},{type:'SITES'},{type:'CONTEXT',id:1},{type:'GSC_STATUS',id:1},{type:'PROMPTS',page:1},{type:'LOGIN',origin:'https://example.test',username:'a',password:'b'}])await assert.rejects(bridge(message),/接口.*HTML/)
+ for(const message of [{type:'CATALOG',kind:'domains'},{type:'CATALOG',kind:'accounts'},{type:'SITES'},{type:'CONTEXT',id:1},{type:'GSC_STATUS',id:1},{type:'PROMPT_LIBRARY'},{type:'LOGIN',origin:'https://example.test',username:'a',password:'b'}])await assert.rejects(bridge(message),/接口.*HTML/)
  assert.equal(state.cache,undefined);assert.equal(state.sites,undefined);assert.equal(state.toolDrafts['renewal:all'].raw,'keep')
 })
 test('HTML 401 clears only the rejected session while preserving local drafts',async()=>{

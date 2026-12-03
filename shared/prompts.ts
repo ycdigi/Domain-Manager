@@ -13,6 +13,8 @@ export interface PromptCategory { id: number; name: string; count: number }
 export interface PromptCategories { items: PromptCategory[]; total: number; favorites: number; uncategorized: number }
 export type PromptSummary = Omit<Prompt, 'content'> & { excerpt: string }
 export interface PromptList { items: PromptSummary[]; total: number; page: number; page_size: number }
+export type PromptLibrarySync = { revision: string; unchanged: boolean; items?: Prompt[] }
+export type LocalPromptLibrary = { version: 1; owner: string; revision: string; checked_at: number; items: Prompt[] }
 
 export const validateCategoryName = (value: unknown): string => {
     if (typeof value !== 'string' || !value.trim() || value.trim().length > 50 || /[.\r\n]/.test(value)) throw new Error('分类名称须为 1–50 个字符，不能包含英文点号或换行')

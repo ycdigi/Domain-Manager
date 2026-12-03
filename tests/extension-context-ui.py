@@ -27,15 +27,16 @@ class Handler(BaseHTTPRequestHandler):
    gsc_saved_at=datetime.now(timezone.utc).isoformat();data={**body,'gsc_saved_at':gsc_saved_at}
   elif path.endswith('/site-search') and self.command=='POST':
    saved=datetime.now(timezone.utc);data={'saved':True,'next_update_at':(saved+timedelta(days=20,milliseconds=1)).isoformat(),'history':[{**body,'id':1,'saved_at':saved.isoformat(),'scope':json.dumps(['https://www.google.com',body['query'],'','','','','',''],separators=(',',':'))}]}
-  elif path.startswith('/api/prompts/'):unfavorited=True;data={'id':21,'is_favorite':0}
+  elif path.startswith('/api/prompts/'):
+   unfavorited=True;data=dict(id=21,title='Last favorite',category_name=None,category_id=None,content='favorites last raw',is_favorite=0,created_at='2026-12-01',updated_at='2026-12-01')
   elif path=='/api/extension-catalog?kind=domains':data=[{'id':7,'domain':'example.test','website_id':1}]
   elif path=='/api/extension-catalog?kind=accounts':data=[{'id':1,'name':'GH','provider':'github','status':'正常'}]
   elif path=='/api/extension-catalog?kind=resources':data=[]
   elif path=='/api/extension-catalog?kind=adsense':data=[{'id':3,'name':'AdSense A'},{'id':4,'name':'AdSense B'}]
   elif path.startswith('/api/adsense/income') or path.endswith('/income?view=extension'):data=[]
   elif path.startswith('/api/domain-seo'):data=[{'domain_id':7,'domain':'example.test','latest':None}]
-  elif path.startswith('/api/prompts?') and 'q=favorites' in path:data={'items':[] if 'page=2' in path and unfavorited else [{'id':21 if 'page=2' in path else 1,'title':'Last favorite' if 'page=2' in path else 'First favorite','is_favorite':1,'excerpt':'Raw'}],'total':20 if unfavorited else 21,'page':2 if 'page=2' in path else 1,'page_size':20}
-  elif path.startswith('/api/prompts?'):data={'items':[],'total':0,'page':1,'page_size':20}
+  elif path.startswith('/api/prompts?'):
+   revision=('b' if unfavorited else 'a')*64;unchanged='revision='+revision in path;items=[dict(id=1,title='First favorite',category_name=None,category_id=None,content='favorites first raw',is_favorite=1,created_at='2026-12-01',updated_at='2026-12-01'),dict(id=21,title='Last favorite',category_name=None,category_id=None,content='favorites last raw',is_favorite=0 if unfavorited else 1,created_at='2026-12-01',updated_at='2026-12-01')];data=dict(revision=revision,unchanged=unchanged,**({} if unchanged else dict(items=items)))
   elif path.endswith('extension-context?view=gsc'):data={'gsc_saved_at':gsc_saved_at}
   else:data={'website':{'id':2 if '/2/' in path else 1,'name':'Second' if '/2/' in path else 'Example','stage':'增长','platform':'其他','ownership':'未分类','gsc_connected':'未知','adsense_connected':'未知','next_action':None,'next_action_status':'待做','gsc_saved_at':gsc_saved_at},'domains':[],'tasks':[],'gsc':None}
   self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'status':200,'data':data}).encode())
@@ -151,9 +152,10 @@ def draft_failure(p):
 
 def prompt_restore(p):
  with fixture(p) as (context,worker,panel,page):
-  nav(panel,'提示词');search=panel.get_by_role('searchbox',name='搜索提示词');search.fill('raw query');panel.get_by_role('button',name='搜索',exact=True).click();expect(panel.get_by_text('没有匹配的提示词',exact=True)).to_be_visible()
-  before=list(reads);nav(panel,'MD');nav(panel,'提示词');expect(search).to_have_value('raw query');expect(panel.get_by_text('没有匹配的提示词',exact=True)).to_be_visible();assert reads==before
-  panel.reload();expect(search).to_have_value('raw query');assert reads==before and not writes
+  nav(panel,'提示词');search=panel.get_by_role('searchbox',name='搜索提示词');search.fill('raw query');expect(panel.get_by_text('没有匹配的提示词',exact=True)).to_be_visible()
+  before=list(reads);search.fill('favorites first raw');expect(panel.locator('.prompt-list tbody tr')).to_have_count(1);assert reads==before
+  search.fill('raw query');nav(panel,'MD');nav(panel,'提示词');expect(search).to_have_value('raw query');expect(panel.get_by_text('没有匹配的提示词',exact=True)).to_be_visible();assert len(reads)==len(before)+1 and 'revision=' in reads[-1]
+  panel.reload();expect_tool(panel,'MD');nav(panel,'提示词');expect(search).to_have_value('raw query');expect(panel.get_by_text('没有匹配的提示词',exact=True)).to_be_visible();assert not writes
 
 def counts_source(p):
  with fixture(p) as (context,worker,panel,page):
@@ -199,8 +201,8 @@ def created_site(p):
 
 def favorite_last(p):
  with fixture(p) as (context,worker,panel,page):
-  nav(panel,'提示词');panel.get_by_role('searchbox',name='搜索提示词').fill('favorites');panel.get_by_label('只看收藏').check();expect(panel.get_by_text('未分类 · First favorite',exact=True)).to_be_visible();panel.get_by_role('button',name='下一页',exact=True).click();expect(panel.get_by_text('未分类 · Last favorite',exact=True)).to_be_visible()
-  panel.get_by_role('button',name='取消收藏',exact=True).click();expect(panel.get_by_text('未分类 · First favorite',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='上一页',exact=True)).to_have_count(0)
+  nav(panel,'提示词');panel.get_by_role('searchbox',name='搜索提示词').fill('favorites');panel.get_by_role('button',name='只看收藏',exact=True).click();expect(panel.locator('.prompt-list tbody tr')).to_have_count(2);panel.get_by_role('button',name='未分类 · Last favorite',exact=True).click()
+  panel.get_by_role('button',name='取消收藏',exact=True).click();expect(panel.get_by_role('button',name='未分类 · First favorite',exact=True)).to_be_visible();expect(panel.locator('.prompt-list tbody tr')).to_have_count(1)
   assert writes==[('/api/prompts/21',{'is_favorite':False})]
 
 def save_target(p):
@@ -364,7 +366,7 @@ def empty_actions(p):
   nav(panel,'续费');expect(panel.get_by_role('button',name='识别到期日',exact=True)).to_be_disabled();panel.get_by_label('已有域名',exact=True).select_option('7');expect(panel.get_by_role('button',name='更新到期日',exact=True)).to_have_count(0)
   nav(panel,'收入');panel.get_by_text('从月度报表识别',exact=True).click();expect(panel.get_by_role('button',name='识别月度数据',exact=True)).to_be_disabled();expect(panel.get_by_role('button',name='读取已有值并预览',exact=True)).to_be_disabled()
   nav(panel,'维护');expect(panel.get_by_role('button',name='检查并预览',exact=True)).to_be_disabled()
-  nav(panel,'提示词');panel.get_by_text('添加提示词',exact=True).click();expect(panel.get_by_role('button',name='识别',exact=True)).to_be_disabled();assert not writes
+  nav(panel,'提示词');panel.get_by_role('button',name='添加提示词',exact=True).click();expect(panel.get_by_role('button',name='识别',exact=True)).to_be_disabled();assert not writes
 
 def navigation_and_explicit_capture(p):
  with fixture(p) as (context,worker,panel,page):

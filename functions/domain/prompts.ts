@@ -16,6 +16,14 @@ export const getPrompt = async (db: D1Database, id: number) => {
     return row
 }
 export const listPrompts = async (db: D1Database, query: URLSearchParams) => {
+    if (query.get('view') === 'extension-sync') {
+        const revision = query.get('revision') || ''
+        if (revision && !/^[a-f0-9]{64}$/.test(revision)) throw new PromptError('提示词版本无效')
+        const items = (await db.prepare(`${select} ORDER BY p.updated_at DESC,p.id DESC`).all<Prompt>()).results || []
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(items)))
+        const current = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+        return { revision: current, unchanged: revision === current, ...(revision === current ? {} : { items }) }
+    }
     const page = promptId(query.get('page') ?? 1), size = promptId(query.get('page_size') ?? 30)
     if (size > 100 || page > 1000000) throw new PromptError('分页参数无效')
     const conditions: string[] = [], values: (string | number)[] = []

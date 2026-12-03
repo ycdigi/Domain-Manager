@@ -37,6 +37,20 @@ test('native D1 accepts the Ahrefs batch SQL and preserves its conditional inser
  assert.equal((await (await submit()).json()).data[0].reason,'unchanged')
  assert.equal((await db.prepare('SELECT COUNT(*) n FROM domain_seo_snapshots').first()).n,1)
 })
+test('compiled prompt sync is authenticated and returns exact bodies only when the content version changes',async()=>{
+ const db=await runtime.getD1Database('DB')
+ const migration=readFileSync('scripts/migrations/schema-migration-v1.31.0.sql','utf8').split(';').filter(sql=>sql.trim())
+ await db.batch(migration.map(sql=>db.prepare(sql)))
+ const login=await runtime.dispatchFetch('https://example.test/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test',password:'secret'})}),{data}=await login.json(),headers={Authorization:'Bearer '+data.token,'Content-Type':'application/json'}
+ const content='\\- 原文\r\nC:\\tools\\run'
+ const saved=await runtime.dispatchFetch('https://example.test/api/prompts',{method:'POST',headers,body:JSON.stringify({category_name:'Ops',title:'Native sync',content})});assert.equal(saved.status,201)
+ const url='https://example.test/api/prompts?view=extension-sync'
+ assert.equal((await runtime.dispatchFetch(url)).status,401)
+ const first=(await (await runtime.dispatchFetch(url,{headers})).json()).data;assert.equal(first.items[0].content,content)
+ const unchanged=(await (await runtime.dispatchFetch(url+'&revision='+first.revision,{headers})).json()).data;assert.equal(unchanged.unchanged,true);assert.equal(unchanged.items,undefined)
+ await db.prepare("UPDATE prompts SET content='Updated natively' WHERE title='Native sync'").run()
+ const changed=(await (await runtime.dispatchFetch(url+'&revision='+first.revision,{headers})).json()).data;assert.notEqual(changed.revision,first.revision);assert.equal(changed.items[0].content,'Updated natively')
+})
 
 test('native D1 atomically replaces legacy AI tables and rolls back an interrupted batch',async()=>{
  const db=await runtime.getD1Database('DB')

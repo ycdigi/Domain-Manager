@@ -101,14 +101,44 @@ test('concurrent draft writes for different sites are durable and failed authent
  await Promise.all([bridge({type:'TOOL_DRAFT',key:'context:1',value:{text:'A'}}),bridge({type:'TOOL_DRAFT',key:'context:2',value:{text:'B'}})])
  assert.equal((await bridge({type:'TOOL_DRAFT',key:'context:1'})).text,'A');assert.equal((await bridge({type:'TOOL_DRAFT',key:'context:2'})).text,'B')
 })
-test('prompt search and bodies use local cache; favorite invalidates search without rewriting prompt text',async()=>{
+test('retired prompt pagination messages do not fetch or expose an unapproved endpoint',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,t.fetcher)
- await bridge({type:'PROMPTS',q:'\\- literal',page:1,favorite:true});await bridge({type:'PROMPTS',q:'\\- literal',page:1,favorite:true});assert.equal(t.reads.length,1)
- assert.ok(t.reads[0][0].includes('favorite=1'));assert.ok(t.reads[0][0].includes('q=%5C-+literal'))
- await bridge({type:'PROMPT',id:9});await bridge({type:'PROMPT',id:9});assert.equal(t.reads.length,2)
- await bridge({type:'API',path:'/api/prompts/9',method:'PATCH',body:{is_favorite:true}})
- await bridge({type:'PROMPTS',q:'\\- literal',page:1,favorite:true});assert.equal(t.reads.length,4)
+ await assert.rejects(bridge({type:'PROMPTS',q:'literal',page:1}),/未知操作/)
+ await assert.rejects(bridge({type:'PROMPT',id:9}),/未知操作/)
+ assert.equal(t.reads.length,0)
  await assert.rejects(bridge({type:'API',path:'/api/resources/credentials/1',method:'GET'}),/接口/)
+})
+test('full prompt library persists bodies, compares versions, retains failed syncs and isolates workspaces',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ t.state.draftOwner='https://example.test|fixture'
+ let revision='a'.repeat(64),items=[{id:9,title:'Raw',category_name:'Ops',category_id:1,content:'\\- body\r\nC:\\tools',is_favorite:0,created_at:'2026-12-01',updated_at:'2026-12-01'}],fail=false,reads=0
+ const fetcher=async url=>{reads++;if(fail)throw new Error('offline');return Response.json({data:new URL(url).searchParams.get('revision')===revision?{revision,unchanged:true}:{revision,unchanged:false,items}})}
+ const bridge=createBridge(t.browser,fetcher)
+ assert.equal(await bridge({type:'PROMPT_LIBRARY',localOnly:true}),null)
+ const first=await bridge({type:'PROMPT_LIBRARY'});assert.equal(first.items[0].content,items[0].content);assert.equal(reads,1)
+ await createBridge(t.browser,fetcher)({type:'PROMPT_LIBRARY'});assert.equal(reads,1)
+ await bridge({type:'PROMPT_LIBRARY',force:true});assert.equal(reads,2)
+ revision='b'.repeat(64);items=[{...items[0],content:'Changed body',category_name:'Renamed',is_favorite:1}]
+ const updated=await bridge({type:'PROMPT_LIBRARY',force:true});assert.deepEqual(updated.items,items)
+ fail=true;await assert.rejects(bridge({type:'PROMPT_LIBRARY',force:true}),/offline/);assert.deepEqual((await bridge({type:'PROMPT_LIBRARY',localOnly:true})).items,items)
+ fail=false;revision='c'.repeat(64);items=[];assert.deepEqual((await bridge({type:'PROMPT_LIBRARY',force:true})).items,[])
+ t.state.draftOwner='https://example.test|other';assert.equal(await bridge({type:'PROMPT_LIBRARY',localOnly:true}),null)
+ await bridge({type:'LOGOUT'});assert.equal(t.state.promptLibrary,undefined)
+})
+test('incomplete and late prompt sync responses never replace the complete local library',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport();t.state.draftOwner='owner'
+ const original={version:1,owner:'owner',revision:'a'.repeat(64),checked_at:0,items:[]};t.state.promptLibrary=original
+ const invalid=createBridge(t.browser,async()=>Response.json({data:{revision:'b'.repeat(64),items:[{id:1,title:'summary only'}]}}))
+ await assert.rejects(invalid({type:'PROMPT_LIBRARY',force:true}),/格式|版本/);assert.deepEqual(t.state.promptLibrary,original)
+ const syncResult={revision:'b'.repeat(64),unchanged:false,items:[]},set=t.browser.storage.local.set
+ t.browser.storage.local.set=async values=>{if(values.promptLibrary)throw new Error('storage quota exceeded');return set(values)}
+ const quota=createBridge(t.browser,async()=>Response.json({data:syncResult}))
+ await assert.rejects(quota({type:'PROMPT_LIBRARY',force:true}),/quota/);assert.deepEqual(t.state.promptLibrary,original)
+ t.browser.storage.local.set=set
+ let release;const delayed=createBridge(t.browser,()=>new Promise(resolve=>release=resolve))
+ const pending=delayed({type:'PROMPT_LIBRARY',force:true});while(!release)await new Promise(resolve=>setImmediate(resolve))
+ t.state.draftOwner='other';t.state.connection={origin:'https://other.test',token:'new'}
+ release(Response.json({data:{revision:'b'.repeat(64),unchanged:false,items:[]}}));await assert.rejects(pending,/切换|变化/);assert.deepEqual(t.state.promptLibrary,original)
 })
 test('maintenance links normalize GitHub subpages and remove WordPress secrets; monthly income never infers an estimate',async()=>{
  const {maintenanceAddress,recognizeIncome,recognizeCounts}=await server.ssrLoadModule('/extension/src/recognize.ts')

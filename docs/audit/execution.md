@@ -278,3 +278,15 @@ GSC 零散的根因是父模块没有共同表面，而 compact 清掉边界、�
 两端最终构建、Functions／monitor 类型检查、cleanup（214 源／28 CSS）、维护引用（82 Markdown／87 归档）、manifest／README 与加载目录比对及 diff 检查均通过。插件仅构建到 dist-extension 4；保留既有主站大包警告。日志位于 /tmp/domain-unslop-*.log。Modern Web Guidance 的 responsive-design 指导使用 “adapt to their parent container's size rather than the viewport”，图表／字段按容器适配；content-first-noise-reduction 的 “Keep every fixed or sticky bar under 12% of the viewport height” 用于保留单行紧凑底栏，没有新增自动隐藏、轮询或权限。
 
 未验证：真实用户 Chrome 重载后的视觉、真实 GSC／Ahrefs 网站及生产业务写入、桌面 Word 打开。未执行线上 D1、生产 Pages 或监控 Worker 发布；本次无迁移，生产应用功能不依赖新的后端。GitHub Issues 经只读确认仍关闭，未修改设置。交付当前源码及 0.4.27 原加载目录，用户须在扩展管理页重新加载。
+
+## 2026-12-04 提示词完整本地库（0.4.28）
+
+用户要求移除提示词／搜索重复标题，收藏图标放搜索前，添加入口上移，列表按序号、分类、标题、复制图标排列；进一步确认完整正文也留本地，核对云端变化避免旧副本。根因为旧插件按分页搜索再逐条取详情，通用五十项缓存不能代表完整库，更新时间也不能识别同秒编辑、分类及收藏变化。
+
+现有鉴权提示词列表增加 extension-sync 视图，完整结果作 SHA-256 比较，相同省略正文，改变返回全部记录。后台独立按身份保存完整副本，校验完整响应后原子替换，旧会话／写入代次不能覆盖新资料；失败保留旧副本，退出清除，切换身份不混用。进入页面先显示本地副本再核对，可见期间五分钟比较，隐藏停止；手动同步立即比较。收藏及新增回执更新本地条目，其他面板通过存储事件读取变化。本地标题／分类／正文搜索、收藏筛选、排序、查看和复制均不读云端。原始 CRLF、反斜杠、Markdown 保持。移除旧分页消息及样式，不保留双入口；Web 原分页／详情不改，无依赖或数据库结构变更。版本核对仍执行一次 D1 全库读取和哈希，不能描述为零读取或逐条增量。
+
+本轮最终全套 438 项 Node 全通过，包含实际编译 Pages + Miniflare 原生 D1 的鉴权／正文／未变省略／同时间正文变化；补充本机存储配额失败后，定向 60 项再次通过。覆盖完整库、相同版本、正文／收藏／分类／删除变化、错误响应、失败保留及迟到身份隔离。现有隔离 MV3 workbench、toolbar 及九个上下文场景（prompts、favorite-last、navigation-explicit-capture、empty-actions、follow、gsc、url-bindings、url-binding-permission-refresh、tool-menu-fallback）全部通过。工作台验证二十七条全量列表、原文复制、无请求的本地筛选、云端编辑／删除刷新、失败保留、顶部添加和 320／360／430／640px 布局及 200% 缩放；截图仅在系统临时目录，已查看。
+
+既有独立 tests/extension-ui.py 未通过：恢复 GSC 网页预览的旧断言预期十行、实际零行；未改生产 GSC 逻辑迎合该脚本，也未将其计入通过。该独立脚本及用户真实 Chrome、真实账号跨端更新和生产业务写入仍未验证；定向 GSC 上下文通过不替代独立全场景验收。浏览器夹具补齐新同步响应；导航先等待启用，保留来源页的交互用既有方式触发，不使用真实用户 Profile。
+
+最终两端构建、Functions／monitor 类型、cleanup（214 源／28 CSS）、维护引用（82 Markdown／87 归档）及 diff 检查通过。manifest／README 与唯一加载目录 dist-extension 4 一致，版本 0.4.28；保留既有 Web 大包警告。日志在 /tmp/domain-prompts-final-*.log，未生成 ZIP、备份或迁移。GitHub Issues 只读确认仍关闭。Modern Web Guidance icons 的 “make sure that all icons have a contrast of at least 3:1” 用于沿用对比清晰的 currentColor SVG 与可访问名称。配套 Pages 发布结果后续补记；本轮不操作线上 D1 或监控 Worker。

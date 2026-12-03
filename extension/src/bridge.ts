@@ -11,6 +11,7 @@ import { readGscPage } from './gsc-reader'
 import { readGscResources } from './gsc-resources'
 import { prepareGscPage } from './gsc-prepare'
 import { readBridgeRequest, type BridgeRequest } from './protocol'
+import type {LocalPromptLibrary,Prompt,PromptLibrarySync} from '../../shared/prompts'
 
 const pageAccessMessage='当前网页尚未授权读取。请在该网页点击 Chrome 工具栏中的「网站管理助手」图标后重试，或直接粘贴内容。'
 
@@ -82,6 +83,10 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    if(method==='PATCH'&&siteId&&path===`/api/websites/${siteId}`&&websiteStages.includes((body as any)?.stage)&&sites)await store.set({sites:{...sites,items:sites.items.map((site:any)=>site.id===Number(siteId)?{...site,stage:(body as any).stage}:site)}})
    const keep=(key:string)=>!(siteId&&(key===`context:${siteId}`||key===`gsc:${siteId}`)||path.startsWith('/api/prompts')&&key.startsWith('prompt')||path.startsWith('/api/domains')&&(key.startsWith('context:')||key==='catalog:domains')||path.endsWith('/extension-resource')&&key==='catalog:resources'||path==='/api/websites'&&key==='catalog:domains')
    await store.set({cache:Object.fromEntries(Object.entries(cache).filter(([key])=>keep(key)))})
+   if(path.startsWith('/api/prompts')){
+    const {promptLibrary}=await store.get('promptLibrary')
+    if(promptLibrary&&promptLibrary.owner===latest.draftOwner){const saved=result.data,items=typeof saved?.content==='string'?[...promptLibrary.items.filter((item:Prompt)=>item.id!==saved.id),saved]:promptLibrary.items;await store.set({promptLibrary:{...promptLibrary,items,checked_at:0}})}
+   }
   })}
   return result.data
  }
@@ -96,12 +101,12 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    const token=result.data.token
    generation++;await change(async previous=>{
     const owner=previous.draftOwner,identity=origin+'|'+message.username
-    if(owner&&owner!==identity)await store.remove(['toolDrafts','draft','pendingCapture','ahrefsReceipts'])
+    if(owner&&owner!==identity)await store.remove(['toolDrafts','draft','pendingCapture','ahrefsReceipts','promptLibrary'])
     await store.set({connection:{origin,token},draftOwner:identity})
     await store.remove(['sites','cooldowns','cache'])
    });return {origin}
   }
-  if(message.type==='LOGOUT'){generation++;await change(async()=>{await store.remove(['connection','sites','cooldowns','draft','pendingCapture','cache','toolDrafts','draftOwner','ahrefsReceipts'])});return null}
+  if(message.type==='LOGOUT'){generation++;await change(async()=>{await store.remove(['connection','sites','cooldowns','draft','pendingCapture','cache','toolDrafts','draftOwner','ahrefsReceipts','promptLibrary'])});return null}
   if(message.type==='AHREFS_PREVIEW'||message.type==='AHREFS_SAVE'){
    const local=await state(),connection=local.connection
    if(!connection?.token)throw new Error('请先登录')
@@ -198,13 +203,28 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    if(message.localOnly){const local=await state();if(!local.connection?.token)throw new Error('请先登录');const entry=local.cache?.[`catalog:${message.kind}`];return entry?.origin===local.connection.origin?entry.value:message.kind==='domains'?Object.entries(local.ahrefsReceipts||{}).map(([id,receipt]:[string,any])=>({id:Number(id),domain:receipt.domain})):[]}
    return cached(`catalog:${message.kind}`,5*60000,Boolean(message.force),()=>api(`/api/extension-catalog?kind=${message.kind}`))
   }
-  if(message.type==='PROMPTS'){
-   const q=message.q||''
-   const query=new URLSearchParams({q,page:String(message.page),page_size:'20'});if(message.favorite)query.set('favorite','1')
-   return cached('prompts:'+query,5*60000,Boolean(message.force),()=>api('/api/prompts?'+query))
-  }
-  if(message.type==='PROMPT'){
-   return cached(`prompt:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/prompts/${message.id}`))
+  if(message.type==='PROMPT_LIBRARY'){
+   const local=await state(),connection=local.connection,owner=local.draftOwner,{promptLibrary}=await store.get('promptLibrary')
+   if(!connection?.token||!owner)throw new Error('请先登录')
+   const previous:LocalPromptLibrary|null=promptLibrary?.version===1&&promptLibrary.owner===owner?promptLibrary:null
+   if(message.localOnly)return previous
+   if(!message.force&&previous&&Date.now()-previous.checked_at<300000)return previous
+   const version=generation,key=connection.token+'|'+version+'|prompt-library'
+   if(inFlight.has(key))return inFlight.get(key)
+   const pending=(async()=>{
+    const query=new URLSearchParams({view:'extension-sync',...(previous?{revision:previous.revision}:{})})
+    const result=await api('/api/prompts?'+query) as PromptLibrarySync
+    if(!result||! /^[a-f0-9]{64}$/.test(result.revision)||typeof result.unchanged!=='boolean'||result.unchanged&&(!previous||previous.revision!==result.revision))throw new Error('提示词同步版本格式无效，请更新配套服务')
+    if(!result.unchanged){
+     if(!Array.isArray(result.items))throw new Error('提示词同步格式无效')
+     const ids=new Set<number>()
+     for(const item of result.items){if(!item||!Number.isSafeInteger(item.id)||item.id<1||ids.has(item.id)||typeof item.title!=='string'||typeof item.content!=='string'||item.category_name!==null&&typeof item.category_name!=='string'||![0,1].includes(item.is_favorite)||typeof item.updated_at!=='string')throw new Error('提示词同步格式无效');ids.add(item.id)}
+    }
+    const snapshot:LocalPromptLibrary={version:1,owner,revision:result.revision,checked_at:Date.now(),items:result.unchanged?previous!.items:result.items as Prompt[]}
+    await change(async latest=>{if(latest.connection?.token!==connection.token||latest.draftOwner!==owner||generation!==version)throw new Error('工作区资料已变化，请重新同步');await store.set({promptLibrary:snapshot})})
+    return snapshot
+   })()
+   inFlight.set(key,pending);try{return await pending}finally{inFlight.delete(key)}
   }
   if(message.type==='TOOL_DRAFT'){
    if(typeof message.key!=='string'||! /^(?:(?:context|site-settings|renewal|maintenance|income|ahrefs|ahrefs-keywords|prompts|site-search):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')

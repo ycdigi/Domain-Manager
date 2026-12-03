@@ -14,8 +14,7 @@ export type BridgeRequest = Context & (
  | ({ type: 'GSC_STATUS' | 'CONTEXT'; id: number; localOnly?: boolean } & Refresh)
  | { type: 'CACHE_DEADLINE'; keys: string[] }
  | ({ type: 'CATALOG'; kind: string; localOnly?: boolean } & Refresh)
- | ({ type: 'PROMPTS'; q?: string; page: number; favorite?: boolean } & Refresh)
- | ({ type: 'PROMPT'; id: number } & Refresh)
+ | ({ type: 'PROMPT_LIBRARY'; localOnly?: boolean } & Refresh)
  | { type: 'TOOL_DRAFT'; key: string; value?: unknown; owner?: string | null; withOwner?: boolean }
  | { type: 'PANEL_SETTINGS'; value?: PanelSettings }
  | { type:'KEYWORD_AUTOMATION';action:'status'|'start'|'pause'|'resume';websiteId?:number;report?:{source_url:string;report_date:string} }
@@ -26,7 +25,7 @@ export type BridgeRequest = Context & (
  | { type: 'API'; path: string; method?: string; body?: unknown }
 )
 const object = (value: unknown): value is Record<string, any> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
-const types = new Set(['STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_AHREFS_KEYWORDS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','PROMPTS','PROMPT','TOOL_DRAFT','PANEL_SETTINGS','KEYWORD_AUTOMATION','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
+const types = new Set(['STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_AHREFS_KEYWORDS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','PROMPT_LIBRARY','TOOL_DRAFT','PANEL_SETTINGS','KEYWORD_AUTOMATION','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
 
 // Validate the envelope before touching external boundaries. Domain schemas remain with their consumers.
 export function readBridgeRequest(value: unknown): BridgeRequest {
@@ -47,9 +46,8 @@ export function readBridgeRequest(value: unknown): BridgeRequest {
   case 'SWITCH_GSC_RESOURCE': if (!strings('property')) throw new Error('GSC 资源无效'); break
   case 'PREPARE_GSC': if (!['pages','daily'].includes(value.mode)) throw new Error('GSC 读取模式无效'); break
   case 'CONTEXT': case 'GSC_STATUS': if (!Number.isSafeInteger(value.id) || value.id < 1) throw new Error('请选择网站'); break
-  case 'PROMPT': if (!Number.isSafeInteger(value.id) || value.id < 1) throw new Error('提示词编号无效'); break
   case 'CATALOG': if (!['domains','accounts','adsense','resources'].includes(value.kind)) throw new Error('资料类型无效'); break
-  case 'CACHE_DEADLINE': if (!Array.isArray(value.keys) || value.keys.length > 8 || value.keys.some((key: unknown) => typeof key !== 'string' || !/^(sites|context:\d+|catalog:(domains|accounts|adsense|resources)|prompts:.*|prompt:\d+)$/.test(key))) throw new Error('缓存标识无效'); break
+  case 'CACHE_DEADLINE': if (!Array.isArray(value.keys) || value.keys.length > 8 || value.keys.some((key: unknown) => typeof key !== 'string' || !/^(sites|context:\d+|catalog:(domains|accounts|adsense|resources))$/.test(key))) throw new Error('缓存标识无效'); break
   case 'AHREFS_PREVIEW': case 'AHREFS_SAVE': if (!Array.isArray(value.items) || !value.items.length || value.items.length > 100) throw new Error('每次处理 1–100 个域名'); break
   case 'CONSUME_CAPTURE': if (!strings('id')) throw new Error('待载入编号无效'); break
   case 'PENDING_CAPTURE': {
@@ -57,7 +55,6 @@ export function readBridgeRequest(value: unknown): BridgeRequest {
    if (capture !== null && (!object(capture) || !['id','mode','text','url','title'].every(key => typeof capture[key] === 'string'))) throw new Error('待载入内容格式无效')
    break
   }
-  case 'PROMPTS': if (value.q !== undefined && (typeof value.q !== 'string' || value.q.length > 1000) || !Number.isSafeInteger(value.page) || value.page < 1) throw new Error('搜索参数无效'); break
  }
  return value as BridgeRequest
 }

@@ -1,6 +1,7 @@
 import re
 """Exercise the daily workbench in a real unpacked MV3 extension with local fixtures."""
-import json,tempfile,pathlib,shutil,threading,subprocess
+import json,tempfile,pathlib,shutil,threading,subprocess,hashlib
+from urllib.parse import parse_qs,urlsplit
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from playwright.sync_api import sync_playwright,expect
 from extension_navigation import navigate,expect_tool
@@ -9,7 +10,8 @@ site=dict(id=1,name='Example',stage='验证',platform='Astro',platform_other=Non
 domain=dict(id=1,website_id=1,domain='example.test',registrar='r',registrar_date='2026-01-01',expiry_date='2026-12-10',is_primary=1)
 tasks=[dict(id=11,title='优化标题',task_type='SEO',status='待做',due_at=None,completion_summary=None,result_url=None),dict(id=13,title='检查部署',task_type='技术',status='待做',due_at=None,completion_summary=None,result_url=None),dict(id=12,title='复查效果',task_type='SEO复查',status='待跟进',due_at='2026-12-10',completion_summary=None,result_url=None)]
 requests=[];context_reads=[];gsc_status_reads=[];prompt_reads=[];fail=False;unauthorized=False;catalog_fail=False;chart_data=None
-prompts=[dict(id=9,title='原文测试',category_name='运营',excerpt='原始内容',is_favorite=0,content='\\- 原文\nC:\\tools\\run')]
+prompts=[dict(id=9,title='原文测试',category_name='运营',is_favorite=0,content='\\- 原文\nC:\\tools\\run'),dict(id=10,title='原文测试',category_name='技术',is_favorite=0,content='page two raw')]+[dict(id=index,title='Prompt '+str(index),category_name='Library',is_favorite=0,content='Full body '+str(index)) for index in range(20,45)]
+for prompt in prompts:prompt.update(category_id=1,created_at='2026-12-01T00:00:00Z',updated_at='2026-12-01T00:00:00Z')
 website_income=[dict(id=1,income_month='2026-11',source='Affiliate',currency='USD',amount=10,origin='website',memo='keep')]
 adsense_income=[dict(id=7,adsense_account_id=3,income_month='2026-11',amount_usd=100,amount_cny=700,transfer_date='2026-12-01',memo='keep')]
 class Handler(BaseHTTPRequestHandler):
@@ -27,10 +29,13 @@ class Handler(BaseHTTPRequestHandler):
    context_reads.append(path);one='/1/' in path;data=dict(website=site if one else {**site,'id':2,'name':'Other','next_action':'Other action'},domains=[domain] if one else [],tasks=[t for t in tasks if t['status']!='已完成'] if one else [],gsc=chart_data if one else None)
   elif path.startswith('extension-catalog?kind='):
    kind=path.split('kind=')[1];status=500 if catalog_fail else 200;data={'domains':[domain,{**domain,'id':2,'domain':'other.test'}],'accounts':[dict(id=2,name='Cloudflare',provider='cloudflare',status='正常')],'resources':[],'adsense':[dict(id=3,name='AdSense main',currency='USD',status='正常')]}[kind]
-  elif path.startswith('prompts?'):prompt_reads.append(path);data=dict(items=[dict(id=10,title='原文测试',category_name='技术',excerpt='第二页',is_favorite=0)] if 'page=2' in path else [{k:v for k,v in prompts[0].items() if k!='content'}],total=21,page=2 if 'page=2' in path else 1,page_size=20)
+  elif path.startswith('prompts?'):
+   prompt_reads.append(path);revision=hashlib.sha256(json.dumps(prompts,sort_keys=True).encode()).hexdigest();unchanged=parse_qs(urlsplit(path).query).get('revision',[''])[0]==revision;data=dict(revision=revision,unchanged=unchanged,**({} if unchanged else dict(items=prompts)))
+  elif path=='prompts':
+   requests.append((self.command,path,body));data=dict(id=50,category_id=1,is_favorite=0,created_at='2026-12-04',updated_at='2026-12-04',**body);prompts.append(data)
   elif path=='prompts/10':data=dict(id=10,title='原文测试',content='page two raw')
   elif path=='prompts/9':
-   if self.command=='PATCH':prompts[0].update(body);requests.append((self.command,path,body))
+   if self.command=='PATCH':prompts[0].update({**body,'is_favorite':int(body['is_favorite'])});requests.append((self.command,path,body))
    data=prompts[0]
   elif path=='domains/1':requests.append((self.command,path,body));domain.update(body);data=domain
   elif path=='websites/1/tasks':requests.append((self.command,path,body));data=dict(id=14,**body)
@@ -109,7 +114,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
    navigate(panel,nav);expect(panel.get_by_role('button',name='更多工具',exact=True)).to_be_enabled();expect_tool(panel,nav)
    assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth'),(width,nav)
    small_controls=panel.locator('input:not([type=checkbox]):not([type=file]),select,textarea').evaluate_all("nodes=>nodes.filter(el=>el.getClientRects().length&&parseFloat(getComputedStyle(el).fontSize)<16).map(el=>[el.id,getComputedStyle(el).fontSize])");assert not small_controls,(nav,small_controls)
-   missing=panel.locator('button').evaluate_all("nodes=>nodes.filter(b=>b.offsetParent!==null&&!b.closest('nav,.md-views,.context-tasks')&&!b.matches('.prompt-title,.setting-toggle,.setting-reset,.site-state,.gsc-metric')&&!b.querySelector('svg,img')).map(b=>b.textContent.trim())");assert not missing,(nav,missing)
+   missing=panel.locator('button').evaluate_all("nodes=>nodes.filter(b=>b.offsetParent!==null&&!b.closest('nav,.md-views,.context-tasks,.prompt-list thead')&&!b.matches('.prompt-title,.setting-toggle,.setting-reset,.site-state,.gsc-metric')&&!b.querySelector('svg,img')).map(b=>b.textContent.trim())");assert not missing,(nav,missing)
    assert panel.get_by_role('navigation',name='收集入口').bounding_box()['height']<=44
    footer=panel.get_by_role('contentinfo');more=footer.get_by_role('button',name='更多操作',exact=True)
    last=footer.get_by_role('button',name='识别 Ahrefs').bounding_box();assert 7.9<=more.bounding_box()['x']-last['x']-last['width']<=8.1,(width,nav,more.bounding_box())
@@ -175,8 +180,8 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   plot=module.locator('svg[role="img"]');plot.focus();panel.keyboard.press('End');expect(module.locator('.gsc-day-detail')).to_be_visible();panel.keyboard.press('Escape');expect(module.locator('.gsc-day-detail')).to_have_count(0)
   assert module.bounding_box()['y']<=receipt.bounding_box()['y'] and receipt.bounding_box()['y']+receipt.bounding_box()['height']<=module.bounding_box()['y']+module.bounding_box()['height']
  panel.set_viewport_size({'width':430,'height':1000});panel.get_by_label('目标网站',exact=True).focus();panel.locator('main').evaluate('el=>el.scrollTop=0');panel.screenshot(path='/tmp/domain-unslop-workbench.png')
- panel.set_viewport_size({'width':640,'height':1000});panel.evaluate('async()=>{const tab=await chrome.tabs.getCurrent();await chrome.tabs.setZoom(tab.id,2)}');panel.wait_for_function('innerWidth<=320')
- assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ panel.set_viewport_size({'width':640,'height':1000});panel.evaluate('async()=>{const tab=await chrome.tabs.getCurrent();await chrome.tabs.setZoom(tab.id,2)}');panel.wait_for_function('()=>innerWidth<=320')
+ panel.wait_for_function('()=>document.documentElement.scrollWidth<=innerWidth',timeout=5000)
  expect(card.locator('.gsc-metric')).to_have_count(4);expect(panel.get_by_role('toolbar',name='快捷工具')).to_be_visible()
  panel.evaluate('async()=>{const tab=await chrome.tabs.getCurrent();await chrome.tabs.setZoom(tab.id,1)}')
  panel.set_viewport_size({'width':430,'height':1000})
@@ -194,19 +199,35 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   suggestion=panel.get_by_role('button',name=re.compile('使用当前网站$'))
   if visible:expect(suggestion).to_be_visible()
   else:expect(suggestion).to_have_count(0)
- panel.get_by_role('button',name=re.compile('使用当前网站$')).click();expect(panel.get_by_label('目标网站',exact=True)).to_have_value('2')
+ panel.get_by_role('button',name=re.compile('使用当前网站$')).evaluate('el=>el.click()');expect(panel.get_by_label('目标网站',exact=True)).to_have_value('2')
  expect_tool(panel,'维护')
  panel.get_by_label('目标网站',exact=True).select_option('1');source_page.close()
  # Renewal requires recognition before a precise one-field update.
  navigate(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料');renew.get_by_label('续费页面内容').fill('Domain: example.test');renew.get_by_role('button',name='识别到期日',exact=True).click();expect(renew.get_by_role('alert')).to_be_visible();expect(renew.get_by_label('续费页面内容')).to_have_value('Domain: example.test');renew.get_by_label('续费页面内容').fill('Domain: example.test\nRegistration: 2026-01-01\nExpires: 2028-01-01');renew.get_by_role('button',name='识别到期日',exact=True).click();expect(renew.get_by_label('新的到期日')).to_have_value('2028-01-01');expect(renew.get_by_role('alert')).to_have_count(0);renew.get_by_role('button',name='更新到期日').click();expect(renew.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','domains/1',dict(expiry_date='2028-01-01'))
  # Switching domains retains each unfinished expiry edit and raw source.
  renew.get_by_label('新的到期日').fill('2029-01-01');renew.get_by_label('续费页面内容').fill('Domain A draft');renew.get_by_label('已有域名').select_option('2');expect(renew.get_by_label('新的到期日')).to_have_value('');renew.get_by_label('新的到期日').fill('2030-01-01');renew.get_by_label('已有域名').select_option('1');expect(renew.get_by_label('新的到期日')).to_have_value('2029-01-01');expect(renew.get_by_label('续费页面内容')).to_have_value('Domain A draft');panel.reload();expect_tool(panel,'MD');navigate(panel,'续费');expect(renew.get_by_label('新的到期日')).to_have_value('2029-01-01')
- # Search is explicit; preview/copy retains raw text, favorite changes only the favorite flag.
- navigate(panel,'提示词');library=panel.get_by_role('region',name='搜索已有提示词');library.get_by_role('searchbox',name='搜索提示词').fill('原文');library.get_by_role('button',name='搜索',exact=True).click();library.get_by_role('button',name=re.compile('^(运营|技术) · 原文测试$')).click();expect(library.get_by_label('提示词原文')).to_have_value(prompts[0]['content']);library.get_by_role('button',name='收藏',exact=True).click();expect(library.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','prompts/9',dict(is_favorite=True))
- library.get_by_role('button',name='复制原文').click();expect(library.get_by_role('status')).to_contain_text('已复制');panel.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw new Error('fixture clipboard denied')};return null}");library.get_by_role('button',name='复制原文').click();expect(library.get_by_role('alert')).to_contain_text('clipboard denied');expect(library.get_by_label('提示词原文')).to_have_value(prompts[0]['content'])
- before=len(prompt_reads);library.get_by_label('只看收藏').check();expect(library.get_by_role('button',name='搜索',exact=True)).to_be_enabled();assert len(prompt_reads)==before+1 and 'favorite=1' in prompt_reads[-1]
- library.get_by_label('只看收藏').uncheck();expect(library.get_by_role('button',name='搜索',exact=True)).to_be_enabled()
- library.get_by_role('button',name='下一页').click();expect(library.get_by_role('button',name='技术 · 原文测试',exact=True)).to_be_visible();library.get_by_role('button',name=re.compile('^(运营|技术) · 原文测试$')).click();expect(library.get_by_label('提示词原文')).to_have_value('page two raw');library.get_by_role('button',name='上一页').click();expect(library.get_by_role('button',name='运营 · 原文测试',exact=True)).to_be_visible()
+ navigate(panel,'提示词');library=panel.get_by_role('region',name='搜索已有提示词');expect(library.locator('.prompt-list tbody tr')).to_have_count(len(prompts))
+ expect(library.get_by_role('heading',name='提示词',exact=True)).to_have_count(0);assert library.locator('label[for="prompt-search"]').get_attribute('class')=='sr-only'
+ toolbar=library.locator('.prompt-toolbar');assert toolbar.get_by_role('button',name='只看收藏',exact=True).inner_text()==''
+ for width in [320,360,430,640]:
+  panel.set_viewport_size(dict(width=width,height=900));buttons=toolbar.locator('button');assert len({round(box.bounding_box()['y']) for box in buttons.all()})==1;assert toolbar.get_by_role('button',name='只看收藏').bounding_box()['x']<toolbar.locator('input').bounding_box()['x'];assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ panel.set_viewport_size(dict(width=430,height=1000));before=len(prompt_reads)
+ library.get_by_role('searchbox',name='搜索提示词').fill('原文');expect(library.locator('tbody tr')).to_have_count(2)
+ library.get_by_role('button',name='运营 · 原文测试',exact=True).click();expect(library.get_by_label('提示词原文',exact=True)).to_have_value(prompts[0]['content']);library.get_by_role('button',name='收藏',exact=True).click();expect(library.locator('.inline-notice')).to_contain_text('已更新');assert requests[-1]==('PATCH','prompts/9',dict(is_favorite=True))
+ panel.evaluate('()=>{window.copied=[];navigator.clipboard.writeText=async text=>window.copied.push(text)}');library.get_by_role('button',name='复制原文').click();expect(library.locator('.inline-notice')).to_contain_text('已复制');assert panel.evaluate('window.copied')==[prompts[0]['content']]
+ library.get_by_role('button',name='只看收藏').click();expect(library.locator('tbody tr')).to_have_count(1);library.get_by_role('button',name='只看收藏').click();expect(library.locator('tbody tr')).to_have_count(2);assert len(prompt_reads)==before
+ library.get_by_role('button',name='技术 · 原文测试',exact=True).click();expect(library.get_by_label('提示词原文',exact=True)).to_have_value('page two raw');library.locator('tbody tr').filter(has=panel.get_by_role('button',name='技术 · 原文测试')).get_by_role('button',name='复制正文：原文测试').click();assert panel.evaluate('window.copied')[-1]=='page two raw'
+ panel.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw new Error('fixture clipboard denied')}}");library.get_by_role('button',name='复制原文').click();expect(library.get_by_role('alert')).to_contain_text('clipboard denied');expect(library.get_by_label('提示词原文',exact=True)).to_have_value('page two raw');library.get_by_role('button',name='关闭提示',exact=True).click()
+ library.get_by_role('button',name='同步提示词',exact=True).click();expect(library.get_by_role('button',name='同步提示词')).to_be_enabled();assert 'revision=' in prompt_reads[-1]
+ prompts[1]['content']='Remote revised body';prompts[1]['category_name']='Remote';library.get_by_role('button',name='同步提示词',exact=True).click();expect(library.get_by_role('button',name='同步提示词',exact=True)).to_be_enabled()
+ assert worker.evaluate("async()=>{const {promptLibrary}=await chrome.storage.local.get('promptLibrary');return promptLibrary.items.find(item=>item.id===10).content}")=='Remote revised body',(prompt_reads,library.inner_text())
+ expect(library.get_by_label('提示词原文',exact=True)).to_have_value('Remote revised body')
+ assert worker.evaluate("async()=>{const {promptLibrary}=await chrome.storage.local.get('promptLibrary');return promptLibrary.items.find(item=>item.id===10).content}")=='Remote revised body'
+ panel.evaluate("()=>{window.promptSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='PROMPT_LIBRARY'&&!message.localOnly?Promise.resolve({ok:false,error:'offline fixture'}):window.promptSend(message)}");library.get_by_role('button',name='同步提示词').click();expect(library.get_by_role('alert')).to_contain_text('保留本地副本');expect(library.get_by_label('提示词原文',exact=True)).to_have_value('Remote revised body');library.get_by_role('button',name='关闭提示',exact=True).click();panel.evaluate('chrome.runtime.sendMessage=window.promptSend')
+ library.get_by_role('searchbox',name='搜索提示词').fill('Remote revised body');expect(library.locator('tbody tr')).to_have_count(1);prompts.pop(1);library.get_by_role('button',name='同步提示词').click();expect(library.locator('tbody tr')).to_have_count(0);expect(library.get_by_label('提示词原文',exact=True)).to_have_count(0)
+ library.get_by_role('searchbox',name='搜索提示词').fill('');library.get_by_role('button',name='添加提示词',exact=True).click();adding=panel.get_by_role('form',name='快捷添加提示词');expect(adding).to_be_visible();assert panel.locator('#prompt-add-form').bounding_box()['y']<library.locator('.prompt-list').bounding_box()['y']
+ adding.get_by_label('粘贴原始内容',exact=True).fill('运营.新增本地\n\\- 新正文\nC:\\tools');adding.get_by_role('button',name='识别',exact=True).click();adding.get_by_role('button',name='添加提示词',exact=True).click();expect(library.get_by_role('button',name='运营 · 新增本地',exact=True)).to_be_visible();assert requests[-1][2]['content']=='\\- 新正文\nC:\\tools'
+ library.locator('.prompt-toolbar').get_by_role('button',name='添加提示词',exact=True).click();panel.locator('main').evaluate('el=>el.scrollTop=0');panel.screenshot(path='/tmp/domain-prompts-local-library.png')
  # A preview is invalidated as soon as its address changes.
  navigate(panel,'维护');panel.get_by_label('目标网站',exact=True).select_option('1');maintenance=panel.get_by_role('region',name='维护地址',exact=True);maintenance.get_by_label('新的维护地址').fill('https://github.com/acme/demo/tree/main?token=SECRET');maintenance.get_by_role('button',name='检查并预览').click();expect(maintenance.get_by_role('button',name='确认更新')).to_be_visible();maintenance.get_by_label('新的维护地址').fill('https://github.com/acme/other');expect(maintenance.get_by_role('button',name='确认更新')).to_have_count(0);maintenance.get_by_role('button',name='检查并预览').click();maintenance.get_by_role('button',name='确认更新').click();expect(maintenance.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','websites/1',dict(github_push_url='https://github.com/acme/other.git'))
  maintenance.get_by_label('维护用途').select_option('resource');maintenance.get_by_label('服务账号').select_option('2');maintenance.get_by_label('资源名称').fill('demo');maintenance.get_by_label('项目或仓库地址').fill('https://dash.cloudflare.com/abc/pages/view/demo/production?token=SECRET');maintenance.get_by_role('button',name='检查并预览').click();maintenance.get_by_role('button',name='确认更新').click();expect(maintenance.get_by_role('status')).to_contain_text('已更新');assert requests[-1][2]['resource_url']=='https://dash.cloudflare.com/abc/pages/view/demo' and requests[-1][2]['account_id']==2

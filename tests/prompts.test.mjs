@@ -19,6 +19,18 @@ after(async()=>{store.close();await server.close()})
 const ctx = (body, method='POST', id='1', query='') => ({env:{DB:store.db,USER:'test',PASS:'secret'},params:{id},request:new Request(`https://example.test/api/prompts${query}`,{method,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})})})
 const call = async(fn, context, status=200)=>{assert.equal(typeof fn,'function','prompt endpoint must exist');const res=await fn(context);const body=await res.json();assert.equal(res.status,status,JSON.stringify(body));return body.data}
 const create = fields => call(list.onRequestPost,ctx({title:'自动化',content:'\n1\\. 原文\\\n  C:\\tools\\run\n<script>alert(1)</script>\n',category_name:'运营',...fields}),201)
+test('extension sync includes every raw body and detects same-time edits, favorites, category changes and deletions',async()=>{
+ const first=await create(),second=await create({title:'Second'})
+ const sync=version=>call(list.onRequestGet,ctx(undefined,'GET','1','?view=extension-sync'+(version?'&revision='+version:'')))
+ let result=await sync()
+ assert.match(result.revision,/^[a-f0-9]{64}$/);assert.equal(result.items.length,2);assert.equal(result.items.find(row=>row.id===first.id).content,first.content)
+ const unchanged=await sync(result.revision);assert.equal(unchanged.unchanged,true);assert.equal(unchanged.items,undefined)
+ for(const sql of ["UPDATE prompts SET content='same timestamp new body' WHERE id="+first.id,"UPDATE prompts SET is_favorite=1 WHERE id="+first.id,"UPDATE prompt_categories SET name='Renamed' WHERE id="+first.category_id,"DELETE FROM prompts WHERE id="+second.id]){
+  store.sql(sql);const next=await sync(result.revision);assert.notEqual(next.revision,result.revision);assert.equal(next.unchanged,false);result=next
+ }
+ store.sql('DELETE FROM prompts');assert.deepEqual((await sync(result.revision)).items,[])
+ await call(list.onRequestGet,ctx(undefined,'GET','1','?view=extension-sync&revision=bad'),400)
+})
 test('paste parser preserves the body byte for byte, including CRLF, blank lines and escapes',()=>{
  assert.equal(typeof parser.parsePromptPaste,'function')
  const body='\r\n1\\. 读取项目\\\r\n\\- 保留原文\r\n  C:\\tools\\run\r\n'
