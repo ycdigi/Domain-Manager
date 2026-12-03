@@ -1,20 +1,16 @@
 <template>
- <section aria-label="Ahrefs 关键词">
-  <div class="field-heading"><h2>当前页关键词</h2><IconButton icon="refresh" label="读取当前关键词表格" :disabled="busy" @click="capture(false)" /></div>
-  <p class="hint">确认网站并开始一次，之后手动翻页自动去重入库；收起侧栏仍继续。不会代替你翻页，K/M 为近似值。</p>
-  <div v-if="automation.status!=='stopped'" class="collector-status" :data-state="automation.status"><span role="status"><strong>{{ automation.status==='running'?'自动采集中':'已暂停' }}</strong> · 已采集 {{ automation.keyword_count }} 词 · {{ automation.page_count }} 页<span v-if="automation.pending_count"> · 待发送 {{ automation.pending_count }} 页</span></span><div class="actions"><button v-if="automation.status==='running'" type="button" :disabled="busy" @click="control('pause')">暂停采集</button><button v-else type="button" :disabled="busy" @click="control('resume')">继续采集</button></div></div>
+ <section class="keyword-collector" aria-label="Ahrefs 关键词">
+  <div class="keyword-controls" role="group" aria-label="关键词采集操作"><slot name="kind" /><label for="keyword-website" class="sr-only">关键词所属网站</label><select id="keyword-website" v-model="websiteId" :title="sites.find(site=>String(site.id)===websiteId)?.domains[0]||'所属网站'" :disabled="busy||automation.status==='running'"><option value="">所属网站</option><option v-for="site in sites" :key="site.id" :value="String(site.id)">{{ site.domains[0]||'网站 #'+site.id }}</option></select><IconButton icon="read" label="读取当前关键词表格" :disabled="busy" @click="capture(false)" /><a v-if="libraryUrl" class="icon-button" :href="libraryUrl" target="_blank" rel="noopener noreferrer" aria-label="打开关键词库" title="打开关键词库"><ActionIcon name="external" /></a></div>
+  <div class="keyword-meta"><span class="hint">{{ snapshot?snapshot.report_date+' · '+(target?.country==='allByLocation'?'多国家':target?.country.toUpperCase())+' · 本页 '+snapshot.rows.length+' 词':'读取表格后确认采集' }}</span><HelpTip label="关键词采集规则"><span v-if="target">来源：{{ target.domain }}。{{ target.country==='allByLocation'?'按国家／地区报告。':'' }}</span>确认网站并开始一次，之后手动翻页自动去重入库；收起侧栏仍继续。不会代替你翻页，K/M 为近似值。同网站、同报告日期和范围自动合并；换日期、域名或筛选范围后需重新开始。关闭标签页或重启浏览器即停止。</HelpTip></div>
+  <div v-if="automation.status!=='stopped'" class="collector-status" :data-state="automation.status"><span role="status"><strong>{{ automation.status==='running'?'自动采集中':'已暂停' }}</strong> · 已采集 {{ automation.keyword_count }} 词 · {{ automation.page_count }} 页<span v-if="automation.pending_count"> · 待发送 {{ automation.pending_count }} 页</span></span></div>
   <p v-if="automation.error" class="error" role="alert">{{ automation.error }}</p>
-  <a v-if="libraryUrl" :href="libraryUrl" target="_blank" rel="noopener noreferrer">打开关键词库</a>
   <ErrorNotice v-model="error" />
   <template v-if="snapshot">
-   <p class="data-source">{{ target?.domain }} · 报告 {{ snapshot.report_date }} · {{ target?.country==='allByLocation'?'按国家／地区':target?.country.toUpperCase() }} · 已读 {{ snapshot.rows.length }} 行（当前页，非全站）</p>
-   <label for="keyword-website">所属网站</label><select id="keyword-website" v-model="websiteId" aria-label="关键词所属网站" :disabled="busy||automation.status==='running'"><option value="">请选择匹配网站</option><option v-for="site in sites" :key="site.id" :value="String(site.id)">{{ site.domains[0]||'网站 #'+site.id }}</option></select>
-   <p v-if="!matched" class="hint">报告域名须与所属网站的关联域名一致；请检查或刷新网站资料。</p>
-   <div class="keyword-table-scroll" tabindex="0" role="region" aria-label="关键词采集预览"><table class="keyword-table"><caption>当前表格关键词预览</caption><thead><tr><th scope="col">关键词</th><th scope="col">国家</th><th scope="col">排名</th><th scope="col">搜索量</th><th scope="col">KD</th><th scope="col">预估流量</th><th scope="col">URL</th></tr></thead><tbody><tr v-for="row in snapshot.rows" :key="row.country+':'+row.keyword"><th scope="row">{{ row.keyword }}</th><td>{{ row.country.toUpperCase() }}</td><td>{{ row.position }}</td><td>{{ row.volume??'—' }}</td><td>{{ row.kd??'—' }}</td><td>{{ row.traffic??'—' }}</td><td><a :href="row.url" target="_blank" rel="noopener noreferrer">{{ row.url }}</a></td></tr></tbody></table></div>
-   <button v-if="automation.status!=='running'" type="button" class="primary" :disabled="busy||!matched||!ready" @click="control('start')"><ActionIcon name="save" />确认网站并开始自动采集</button>
-   <p class="hint">同网站、同报告日期和范围自动合并；换日期、域名或筛选范围后需重新开始。关闭标签页或重启浏览器即停止。</p>
+   <p v-if="!matched" class="hint">当前报告 {{ target?.domain }} 与所选网站不匹配，请核对所属网站。</p>
+   <div class="keyword-table-scroll" tabindex="0" role="region" aria-label="关键词采集预览"><table class="keyword-table"><caption class="sr-only">当前表格关键词预览</caption><thead><tr><th scope="col">关键词</th><th scope="col">国家</th><th scope="col">排名</th><th scope="col">搜索量</th><th scope="col">KD</th><th scope="col">预估流量</th><th scope="col">URL</th></tr></thead><tbody><tr v-for="row in snapshot.rows" :key="row.country+':'+row.keyword"><th scope="row">{{ row.keyword }}</th><td>{{ row.country.toUpperCase() }}</td><td>{{ row.position }}</td><td>{{ row.volume??'—' }}</td><td>{{ row.kd??'—' }}</td><td>{{ row.traffic??'—' }}</td><td><a :href="row.url" target="_blank" rel="noopener noreferrer">{{ row.url }}</a></td></tr></tbody></table></div>
   </template>
   <InlineNotice v-model="notice" />
+  <div v-if="snapshot||automation.status!=='stopped'" class="keyword-actions"><button v-if="automation.status==='running'" type="button" :disabled="busy" @click="control('pause')">暂停采集</button><template v-else><button v-if="automation.status==='paused'" type="button" :disabled="busy" @click="control('resume')">继续采集</button><button v-if="snapshot" type="button" class="primary" :disabled="busy||!matched||!ready" @click="control('start')"><ActionIcon name="save" />确认网站并开始自动采集</button></template></div>
  </section>
 </template>
 <script setup lang="ts">
@@ -24,6 +20,7 @@ import {matchWebsite,type SiteOption} from './model'
 import {rpc} from './rpc'
 import {useToolDraft} from './local-draft'
 import IconButton from './components/IconButton.vue'
+import HelpTip from './components/HelpTip.vue'
 import ActionIcon from './components/ActionIcon.vue'
 import ErrorNotice from './components/ErrorNotice.vue'
 import InlineNotice from './components/InlineNotice.vue'

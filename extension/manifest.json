@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "网站管理助手（私有）",
-  "version": "0.4.29",
+  "version": "0.4.30",
   "minimum_chrome_version": "116",
   "description": "Markdown 编辑、网站文章库、GSC 榜单、网站待办与提示词的私人侧栏。",
   "permissions": ["sidePanel", "storage", "contextMenus", "activeTab", "scripting", "tabs"],
