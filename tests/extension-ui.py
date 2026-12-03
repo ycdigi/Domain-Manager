@@ -95,8 +95,8 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  expect(panel.get_by_role('alert')).to_contain_text('不同');expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_visible();expect(panel.locator('.gsc-preview-heading')).to_contain_text('11-28');expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled()
  gsc.set_content(daily_fixture());gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
  panel.set_viewport_size({'width':320,'height':900})
- # ResizeObserver switches the existing toolbar to icons before checking the final layout.
- expect(panel.get_by_role('toolbar',name='快捷工具')).to_have_class(re.compile('icons-only'))
+ # The shorter content toolbar keeps its labels visible at narrow widths.
+ expect(panel.get_by_role('toolbar',name='快捷工具')).not_to_have_class(re.compile('icons-only'))
  expect(panel.get_by_role('region',name='GSC 整站每日数据预览',exact=True)).to_have_count(0)
  assert panel.locator('.gsc-summary > div').count()==4
  assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
@@ -117,7 +117,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  navigate(panel,'提示词');panel.get_by_role('button',name='添加提示词',exact=True).click();raw='【提示词标题】运营.测试\n\\- 原文\nC:\\tools\\run';panel.get_by_label('粘贴原始内容',exact=True).fill(raw);panel.get_by_role('button',name='识别',exact=True).click();expect(panel.get_by_label('正文')).to_have_value('\\- 原文\nC:\\tools\\run');panel.get_by_role('form',name='快捷添加提示词').get_by_role('button',name='添加提示词',exact=True).click();expect(panel.get_by_role('alert')).to_contain_text('已有同名');panel.get_by_role('button',name='查看已有条目',exact=True).click();expect(panel.get_by_text('Original body',exact=True)).to_be_visible();prompt_fail=False;panel.get_by_label('标题',exact=True).fill('新的标题');panel.get_by_role('form',name='快捷添加提示词').get_by_role('button',name='添加提示词',exact=True).click();expect(panel.locator('#prompt-add-form .inline-notice')).to_contain_text('提示词已添加');assert requests[-1][1]['content']=='\\- 原文\nC:\\tools\\run'
  # Local drafts survive sidebar recreation, with no API traffic on a cached reopen.
  panel.get_by_label('粘贴原始内容',exact=True).fill('待整理草稿');panel.reload();navigate(panel,'提示词');expect(panel.get_by_label('粘贴原始内容',exact=True)).to_have_value('待整理草稿');assert len(list_reads)==expected_reads,(expected_reads,len(list_reads),list_reads)
- panel.set_viewport_size({'width':320,'height':900});expect(panel.get_by_role('toolbar',name='快捷工具')).to_have_class(re.compile('icons-only'));assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth');panel.set_viewport_size({'width':430,'height':1000})
+ panel.set_viewport_size({'width':320,'height':900});expect(panel.get_by_role('toolbar',name='快捷工具')).not_to_have_class(re.compile('icons-only'));assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth');panel.set_viewport_size({'width':430,'height':1000})
  stored=worker.evaluate('chrome.storage.local.get(null)');assert 'fixture-password' not in json.dumps(stored)
  # Right-click/toolbar captures arrive through trusted local storage and do not overwrite drafts.
  worker.evaluate("chrome.storage.local.set({pendingCapture:{id:'fixture-capture',mode:'prompts',title:'Selected text',text:'运营.从网页收集\\n保持原文',url:'https://example.test/'}})")

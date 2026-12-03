@@ -38,7 +38,7 @@
    </section>
    <section v-else-if="ui.tab==='site-search'"><SiteSearchCollector ref="siteSearchCollector" v-if="websiteId" :key="websiteId" :website-id="Number(websiteId)" :sites="sites" @busy="childBusy=$event" /><p v-else class="hint">请选择查询域名对应的网站</p></section>
    <form v-else-if="ui.tab==='quick'" aria-label="快捷录入" @submit.prevent="saveQuick"><fieldset :disabled="busy">
-    <div class="field-heading"><label for="quick-kind">录入内容</label><HelpTip v-if="ui.quick.kind==='ahrefs'" label="Ahrefs 更新规则">超过 15 天且 Organic keywords 变化才更新。仅采集已加载项目，K/M 为近似值。</HelpTip></div><select id="quick-kind" v-model="ui.quick.kind" :disabled="busy"><option value="metrics">网站指标</option><option value="ahrefs">Ahrefs 指标</option><option value="ahrefs-keywords">Ahrefs 关键词</option><option value="website">新增网站</option><option value="domain">新增域名</option><option value="work">工作登记</option><option value="task">网站任务</option><option value="note">运营想法</option></select>
+    <div class="field-heading inline"><label for="quick-kind" class="sr-only">录入内容</label><select id="quick-kind" v-model="ui.quick.kind" :disabled="busy"><option value="metrics">网站指标</option><option value="ahrefs">Ahrefs 指标</option><option value="ahrefs-keywords">Ahrefs 关键词</option><option value="website">新增网站</option><option value="domain">新增域名</option><option value="work">工作登记</option><option value="task">网站任务</option><option value="note">运营想法</option></select><HelpTip v-if="ui.quick.kind==='ahrefs'" label="Ahrefs 更新规则">超过 15 天且 Organic keywords 变化才更新。仅采集已加载项目，K/M 为近似值。</HelpTip></div>
     <AhrefsCollector ref="ahrefsCollector" v-if="ui.quick.kind==='ahrefs'" @busy="childBusy=$event" /><AhrefsKeywordsCollector ref="keywordCollector" v-else-if="ui.quick.kind==='ahrefs-keywords'" :sites="sites" @busy="childBusy=$event" /><fieldset v-else class="form-section"><legend>{{ quickTitles[ui.quick.kind] }}</legend>
     <template v-if="ui.quick.kind==='metrics'"><details><summary>识别内容数量</summary><div class="field-heading"><label for="counts-raw">明确的统计字段</label><div class="inline"><IconButton icon="read" label="读取 WordPress 已发布数" :disabled="busy" @click="captureCounts">WP</IconButton><IconButton icon="search" label="识别统计文字" @click="previewCounts" :disabled="busy||!countsRaw.trim()" /></div></div><textarea id="counts-raw" v-model="countsRaw" rows="3" @input="countsPreview=null" /><div v-if="countsPreview"><p class="hint">{{ countsSource }}</p><pre>{{ countsPreview }}</pre><label v-if="countsUrl&&matchWebsite(sites,countsUrl)!==Number(websiteId)" class="check"><input v-model="countsConfirmed" type="checkbox" />已核对来源归属</label><button type="button" @click="applyCounts" :disabled="!websiteId||!countsConfirmed"><ActionIcon name="download" />检查后带入数量</button></div></details><div class="two"><div v-for="field in countFields" :key="field.key"><label :for="field.key">{{ field.label }}</label><input :id="field.key" v-model="ui.quick[field.key]" type="number" min="0" step="1" /></div></div><label for="metric-date">统计日期</label><input id="metric-date" v-model="ui.quick.date" type="date" required /></template>
     <template v-else-if="['website','domain'].includes(ui.quick.kind)"><template v-if="ui.quick.kind==='website'"><label for="site-name">网站名称</label><input id="site-name" v-model.trim="ui.quick.name" required maxlength="200" /></template><div class="field-heading"><label for="domain">域名</label><IconButton icon="link" label="带入当前域名" @click="capturePage" :disabled="busy" /></div><input id="domain" v-model.trim="ui.quick.domain" required placeholder="example.com" autocapitalize="none" spellcheck="false" /><label for="registrar">注册商</label><input id="registrar" v-model.trim="ui.quick.registrar" required /><div class="two"><div><label for="registered">注册日期</label><input id="registered" v-model="ui.quick.registrar_date" type="date" required /></div><div><label for="expires">到期日期</label><input id="expires" v-model="ui.quick.expiry_date" type="date" required /></div></div></template>
@@ -58,7 +58,7 @@
    <InlineNotice v-model="notice" /></form></div></PromptLibrary></section>
   </template>
  </main>
- <QuickBar v-if="authenticated" :busy="busy" :collector="actionCollector" :permission-required="ahrefsPermissionRequired" @action="shortcut" />
+ <QuickBar v-if="authenticated" :busy="busy" :permission-required="ahrefsPermissionRequired" @action="shortcut" />
  <ToolBindings v-if="authenticated&&bindingsOpen" :initial="bindings" :owner="draftOwner" @close="bindingsOpen=false" @saved="bindingsSaved" />
  <PanelSettings v-if="authenticated&&settingsOpen" @close="settingsOpen=false" @busy="childBusy=$event" />
 </template>
@@ -337,10 +337,9 @@ const showDuplicate=()=>run(async()=>{duplicate.value=await rpc({type:'API',path
 const shortcut=(key:string)=>{
  if(busy.value)return
  if(key==='logout'){void logout();return}
- if(['gsc','ahrefs'].includes(key)&&(!actionCollector.value?.ready||actionCollector.value.kind!==key))return
- const choosingTool=['markdown','gsc','ahrefs','counts','prompt','note'].includes(key)
+ const choosingTool=['markdown','counts','prompt','note'].includes(key)
  // Permission requests remain on the original user gesture, before flushing or mounting.
- const permission=key==='allow-ahrefs'||key==='ahrefs'?chrome.permissions.request({origins:['https://app.ahrefs.com/*']}):null
+ const permission=key==='allow-ahrefs'?chrome.permissions.request({origins:['https://app.ahrefs.com/*']}):null
  return run(async()=>{
   if(permission&&!await permission)throw new Error('未允许读取 Ahrefs，请在更多操作中重新授权')
   if(choosingTool)await readCurrent()
@@ -350,13 +349,6 @@ const shortcut=(key:string)=>{
   if(key==='settings'){settingsOpen.value=true;return}
   if(key==='allow-ahrefs'){await readCurrent();return}
   if(key==='markdown'){ui.tab='markdown';return}
-  if(key==='gsc'){
-   if(currentSiteId.value&&ui.manualPage!==pageIdentity.value)setWebsite(String(currentSiteId.value))
-   ui.tab='gsc';await nextTick();await loadGscStatus()
-   if(gscStatusError.value)throw new Error(gscStatusError.value)
-   await readGsc();return
-  }
-  if(key==='ahrefs'){const keywords=currentPage.value.url.startsWith('https://app.ahrefs.com/site-explorer/organic-keywords');openQuick(keywords?'ahrefs-keywords':'ahrefs');await nextTick();if(keywords)await keywordCollector.value?.capture(true);else await ahrefsCollector.value?.capture(true);return}
   if(key==='counts'){openQuick('metrics');await readCounts();await nextTick();const details=document.getElementById('counts-raw')?.closest('details');if(details)details.open=true;return}
   if(key==='prompt'){
    ui.tab='prompts';promptOpen.value=true

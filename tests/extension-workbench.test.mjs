@@ -125,6 +125,16 @@ test('full prompt library persists bodies, compares versions, retains failed syn
  t.state.draftOwner='https://example.test|other';assert.equal(await bridge({type:'PROMPT_LIBRARY',localOnly:true}),null)
  await bridge({type:'LOGOUT'});assert.equal(t.state.promptLibrary,undefined)
 })
+test('prompt body edits send only body fields and update the complete local receipt',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ const original={id:9,title:'Keep title',category_name:'Ops',category_id:1,content:'old',is_favorite:1,created_at:'2026-12-01',updated_at:'2026-12-01'}
+ t.state.draftOwner='owner';t.state.promptLibrary={version:1,owner:'owner',revision:'a'.repeat(64),checked_at:Date.now(),items:[original]}
+ const saved={...original,content:'\\- 新正文\r\nC:\\tools'},requests=[]
+ const bridge=createBridge(t.browser,async(url,options)=>{requests.push([url,options]);return Response.json({data:saved})})
+ assert.deepEqual(await bridge({type:'API',path:'/api/prompts/9',method:'PATCH',body:{content:saved.content,expected_content:original.content}}),saved)
+ assert.equal(requests[0][1].method,'PATCH');assert.deepEqual(JSON.parse(requests[0][1].body),{content:saved.content,expected_content:original.content});assert.equal(t.state.promptLibrary.items[0].content,saved.content);assert.equal(t.state.promptLibrary.checked_at,0)
+ await assert.rejects(bridge({type:'API',path:'/api/prompts/9',method:'DELETE'}),/接口/)
+})
 test('incomplete and late prompt sync responses never replace the complete local library',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport();t.state.draftOwner='owner'
  const original={version:1,owner:'owner',revision:'a'.repeat(64),checked_at:0,items:[]};t.state.promptLibrary=original

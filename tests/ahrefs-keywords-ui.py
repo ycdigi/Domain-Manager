@@ -44,14 +44,14 @@ with tempfile.TemporaryDirectory(prefix='domain-keywords-') as tmp,sync_playwrig
  expect(panel.get_by_label('原始 Markdown',exact=True)).to_be_visible();page.close();page=context.new_page();page.goto(URL);page.bring_to_front()
  expect(panel.get_by_label('录入内容')).to_have_value('ahrefs-keywords')
  scope=panel.get_by_role('region',name='Ahrefs 关键词',exact=True)
- expect(panel.get_by_role('button',name='识别 Ahrefs',exact=True)).to_have_attribute('aria-disabled','false');panel.get_by_role('button',name='识别 Ahrefs',exact=True).evaluate('el=>el.click()')
+ expect(scope.get_by_role('button',name='读取当前关键词表格',exact=True)).to_be_enabled();scope.get_by_role('button',name='读取当前关键词表格',exact=True).evaluate('el=>el.click()')
  expect(scope.get_by_role('button',name='确认网站并开始自动采集',exact=True)).to_be_enabled();assert not writes
  scope.get_by_role('button',name='读取当前关键词表格',exact=True).evaluate('el=>el.click()')
  expect(scope.get_by_role('button',name='确认网站并开始自动采集',exact=True)).to_be_enabled();expect(scope.get_by_label('关键词所属网站',exact=True)).to_have_value('1');assert not writes
  panel.evaluate("()=>{window.keywordPermissionRequest=chrome.permissions.request.bind(chrome.permissions);chrome.permissions.request=async()=>false}");scope.get_by_role('button',name='读取当前关键词表格',exact=True).evaluate('el=>el.click()');expect(scope.get_by_role('alert')).to_contain_text('未允许读取 Ahrefs');expect(scope.get_by_role('table')).to_contain_text('boat lien search');assert not writes
  panel.evaluate('()=>{chrome.permissions.request=window.keywordPermissionRequest}');scope.get_by_role('button',name='读取当前关键词表格',exact=True).evaluate('el=>el.click()');expect(scope.get_by_role('alert')).to_have_count(0)
  assert not any('ahrefs-keywords' in path for method,path in reads)
- expect(panel.get_by_role('button',name='识别 Ahrefs',exact=True)).to_have_attribute('aria-disabled','false')
+ expect(scope.get_by_role('button',name='读取当前关键词表格',exact=True)).to_be_enabled()
  for width in [320,430,640]:
   panel.set_viewport_size(dict(width=width,height=1000))
   panel.wait_for_function('()=>document.documentElement.scrollWidth<=innerWidth')

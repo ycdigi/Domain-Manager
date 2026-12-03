@@ -56,6 +56,16 @@ test('create, edit and favorite preserve text and content ordering timestamps',a
  await call(detail.onRequestDelete,ctx(undefined,'DELETE',String(first.id)))
  await call(detail.onRequestGet,ctx(undefined,'GET',String(first.id)),404)
 })
+test('body-only updates preserve metadata and atomically reject changed cloud bodies',async()=>{
+ const first=await create(),content='\\- edited\r\nC:\\tools'
+ store.sql("UPDATE prompts SET title='Cloud title',is_favorite=1 WHERE id=?",[first.id])
+ const saved=await call(detail.onRequestPatch,ctx({content,expected_content:first.content},'PATCH',String(first.id)))
+ assert.equal(saved.content,content);assert.equal(saved.title,'Cloud title');assert.equal(saved.category_id,first.category_id);assert.equal(saved.is_favorite,1)
+ const repeated=await call(detail.onRequestPatch,ctx({content,expected_content:first.content},'PATCH',String(first.id)));assert.equal(repeated.updated_at,saved.updated_at)
+ await call(detail.onRequestPatch,ctx({content:'Stale overwrite',expected_content:first.content},'PATCH',String(first.id)),409)
+ assert.equal((await call(detail.onRequestGet,ctx(undefined,'GET',String(first.id)))).content,content)
+ for(const fields of [{content:'',expected_content:content},{content:'body'},{content:'body',expected_content:content,title:'Forbidden'},{content:'body',expected_content:content,is_favorite:false}])await call(detail.onRequestPatch,ctx(fields,'PATCH',String(first.id)),400)
+})
 test('duplicates are case insensitive, include uncategorized prompts, and roll back category creation',async()=>{
  const first=await create({title:'Report'})
  const conflict=await call(list.onRequestPost,ctx({title:'report',category_name:'运营',content:'changed'}),409)

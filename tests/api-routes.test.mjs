@@ -50,6 +50,12 @@ test('compiled prompt sync is authenticated and returns exact bodies only when t
  const unchanged=(await (await runtime.dispatchFetch(url+'&revision='+first.revision,{headers})).json()).data;assert.equal(unchanged.unchanged,true);assert.equal(unchanged.items,undefined)
  await db.prepare("UPDATE prompts SET content='Updated natively' WHERE title='Native sync'").run()
  const changed=(await (await runtime.dispatchFetch(url+'&revision='+first.revision,{headers})).json()).data;assert.notEqual(changed.revision,first.revision);assert.equal(changed.items[0].content,'Updated natively')
+ const prompt=changed.items[0],detailUrl='https://example.test/api/prompts/'+prompt.id,newBody='\\- Only body\r\nC:\\tools'
+ const patch=body=>runtime.dispatchFetch(detailUrl,{method:'PATCH',headers,body:JSON.stringify(body)})
+ const savedBody=await patch({content:newBody,expected_content:prompt.content});assert.equal(savedBody.status,200)
+ const receipt=(await savedBody.json()).data;assert.equal(receipt.content,newBody);assert.equal(receipt.title,prompt.title);assert.equal(receipt.category_id,prompt.category_id)
+ assert.equal((await patch({content:'Stale overwrite',expected_content:prompt.content})).status,409)
+ assert.equal((await db.prepare('SELECT content FROM prompts WHERE id=?').bind(prompt.id).first()).content,newBody)
 })
 
 test('native D1 atomically replaces legacy AI tables and rolls back an interrupted batch',async()=>{

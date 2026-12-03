@@ -292,3 +292,19 @@ GSC 零散的根因是父模块没有共同表面，而 compact 清掉边界、�
 最终两端构建、Functions／monitor 类型、cleanup（214 源／28 CSS）、维护引用（82 Markdown／87 归档）及 diff 检查通过。manifest／README 与唯一加载目录 dist-extension 4 一致，版本 0.4.28；保留既有 Web 大包警告。日志在 /tmp/domain-prompts-final-*.log，未生成 ZIP、备份或迁移。GitHub Issues 只读确认仍关闭。Modern Web Guidance icons 的 “make sure that all icons have a contrast of at least 3:1” 用于沿用对比清晰的 currentColor SVG 与可访问名称。配套 Pages 发布结果后续补记；本轮不操作线上 D1 或监控 Worker。
 
 功能提交 18683261c7c09be75c7f9e13c59f349238897f78 已推送 main。配套 Pages 手动部署 37d91196-2e4d-4b4b-91a9-2edc23a304dc 完成；部署目录同时显示 Git 自动部署 064649a1-d83a-4bd2-ac22-a086a8af53ad 为 Active，两者 Source 均为 1868326。生产域名十六项只读鉴权／路由探测通过（含提示词同步 401 JSON、缺失路由 404），不读取真实提示词正文、不写入生产测试记录；这不代替真实账号跨端更新验收。逐文件清单精确覆盖 588 文件且全部当前哈希相符。后续记录提交只更新本节及台账，不改变已验证的运行代码；用户在 Chrome 扩展管理页重新加载原 dist-extension 4。
+
+## 2026-12-04 条目编辑、控件边界与导航收口（0.4.29）
+
+按用户逐项确认，提示词显示实际 ID，每行收藏／复制／修改正文，原文直接在对应条目下展开；只修改正文，不增加分类或标题编辑。每条未提交原文和修改留本机，收起、筛选、切换工具及同步保留，复制使用当前修改。保存仅 PATCH content 与 expected_content，服务端原子核对旧正文、仅更新正文；同文重试幂等、冲突返回 409，标题、分类、收藏及 ID 不变。原 Web PUT 与收藏 PATCH 保留，复用现有白名单与完整本地回执，无数据库结构或权限变更。
+
+根因复查：脱离条目的详情是模板放在列表之后；网站待办同源，编辑表单一并移回所属任务。提示词标题按下的内框来自共享 button:active 阴影，已在共享规则排除标题，改为整行背景及键盘细轮廓；去掉局部下划线及 hover 块。默认选择框缺框来自 Site 自有透明覆盖，聚焦粗框来自边框叠加 outline，已退出覆盖、统一常态一像素灰框及聚焦一像素蓝框，高对比模式保留系统轮廓。
+
+头部固定网站、Site、续费、维护、更多五个位置；更多收纳 GSC／录入／提示词／收入／MD，并显示当前次级工具。底栏仅 MD／Note／Prompt／更多操作，退出冗余 GSC／Ahrefs 分支、样式和图标；二份 PNG 按原路径退役到 remove，字节哈希保持，修复历史盘点链接并更新 moves.json。自动网址识别、已授权报告预览、页面内重读、Ahrefs 必要授权、GSC 更新资格及关键词翻页不变。用户最后要求将 Ahrefs 采集时间移到读取按钮前，已与标题同行，退出独立灰底行；其他包含报告范围／查询的来源摘要保留。随后按用户截图移除可见“录入内容”标题，保留 sr-only 标签并将规则问号移至选择框右侧。自然流量换行根因为共用 56px 固定列宽，Ahrefs 预览改按内容分配列宽、表头与数字不换行，保留已有表内横向滚动，不隐藏列或缩小字号。
+
+回归先在旧构建分别复现条目操作缺失、任务编辑位置、Site 透明边框、标题按下内框、旧导航，以及正文 PATCH 被原收藏接口拒绝。最后新增采集时间同行断言也先在旧模板失败（标题行没有采集时间），实现后在 320／360／430／640px 全通过，核对标题→时间→读取的空间顺序及无横向溢出，截图已查看。日志为系统临时目录 /tmp/domain-capture-heading-{red,green}.log，不纳入仓库。
+
+本次全套 440 项 Node 全通过，涵盖编译 Pages＋隔离原生 D1 的正文保真、只改正文及过期 409。六组隔离 MV3（workbench、toolbar、Markdown、settings、Ahrefs 概览及关键词）与 24 个上下文场景通过，包含完整本地库、编辑失败／冲突保留、同步与删除、MD 往返保留正文、任务草稿、原生／降级菜单键盘、GSC 双表合并与冷却、绑定／授权／来源变化、关键词翻页／去重／补传、七页 PDF／Word 导出及共享控件边界。最后采集行改动后 Ahrefs 概览整套再次通过。随后紧凑录入行与表头增加同组断言，先复现原可见标签，再回归选择框／问号位置与全部表头的单行及内容不溢出列。夹具 textarea 的 CRLF 按浏览器实际 LF 编辑行为核对，Node／原生 D1 仍验证原始 CRLF 精确保留；导航变动后更新原菜单点击、自动报告页面与已退出底栏的定位，未改生产行为迎合旧脚本。Object.hasOwn 曾被现有 Web TS lib 拒绝，改用 hasOwnProperty.call 后构建通过，没有调整依赖或类型配置。该兼容性修正后正文、后台及编译原生 D1 定向 62 项再次通过；最终紧凑录入及列宽改动后 Ahrefs 与工作台 MV3 再次通过，manifest／README 与原加载目录逐字节一致。
+
+两端构建、Functions／monitor 类型、cleanup（214 源／28 CSS）、维护引用（82 Markdown／89 归档）及 diff 检查通过；原有 Web 主包大于 500kB 警告保留。插件仅输出 dist-extension 4，版本 0.4.29，不生成 ZIP。Modern Web Guidance 的 accessibility 用 aria-expanded／aria-pressed 表达状态；forms 提醒不能取消焦点且没有高对比替代，使用单像素焦点及 forced-colors 系统色；css-layout 用 flex 与内容最小宽度承载采集标题行，保持 DOM 与视觉顺序一致。各页分析及未实施建议在 batches.md，未额外增加功能。
+
+未验证：用户真实 Chrome 重载后的视觉和真实 GSC／Ahrefs、真实账号跨端更新、生产正文保存及桌面 Word 打开。独立 tests/extension-ui.py 上轮 GSC 十行预览断言失败，本轮只更新已退出导航定位、未完整重跑，仍标未验证；定向 GSC 上下文不能替代该独立全场景。未写生产测试业务数据、未操作线上 D1 或重发监控 Worker。GitHub Issues 只读确认仍关闭，没有修改设置。配套正文 PATCH 需要发布 Pages，发布及最终台账核验结果随后补记。

@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True)
  assert not panel.evaluate("chrome.permissions.contains({origins:['https://app.ahrefs.com/*']})")
  panel.evaluate("()=>{window.requestedOrigins=[];chrome.permissions.request=async request=>{window.requestedOrigins.push(request.origins);return false}}")
- page.bring_to_front();expect(panel.get_by_role('button',name='识别 Ahrefs',exact=True)).to_have_attribute('aria-disabled','true')
+ page.bring_to_front();expect(panel.get_by_role('contentinfo').get_by_role('button',name='识别 Ahrefs',exact=True)).to_have_count(0)
  panel.evaluate("document.querySelector('[aria-label=\"更多操作\"]').click()")
  expect(panel.get_by_role('menuitem',name='允许读取 Ahrefs',exact=True)).to_be_visible()
  panel.get_by_role('menuitem',name='允许读取 Ahrefs',exact=True).evaluate('el=>el.click()')
@@ -71,10 +71,21 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  expect(scope.get_by_role('alert')).to_contain_text('未允许读取 Ahrefs');expect(scope.get_by_role('button',name='确认保存 1 个域名')).to_be_enabled();expect(scope.locator('tbody tr')).to_have_count(1);assert len(reads)==0 and not writes
  panel.evaluate("chrome.permissions.request=async()=>true")
  assert scope.locator('tbody tr').first.locator('td').last.inner_text()=='28'
- for width in [320,430,640]:
-  panel.set_viewport_size({'width':width,'height':900});expect(panel.get_by_role('toolbar',name='快捷工具')).to_have_class(re.compile('icons-only')) if width==320 else expect(panel.get_by_role('toolbar',name='快捷工具')).not_to_have_class(re.compile('icons-only'));assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+ panel.get_by_role('button',name='关闭提示',exact=True).evaluate('el=>el.click()')
+ for width in [320,360,430,640]:
+  panel.set_viewport_size({'width':width,'height':900});expect(panel.get_by_role('toolbar',name='快捷工具')).not_to_have_class(re.compile('icons-only'));assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
   assert len(set(panel.get_by_role('navigation',name='收集入口').locator('button:visible').evaluate_all('(nodes)=>nodes.map(n=>Math.round(n.getBoundingClientRect().top))')))==1
- panel.set_viewport_size({'width':430,'height':1000});scope.get_by_role('button',name='确认保存 1 个域名').click();expect(scope.get_by_role('status')).to_contain_text('已保存 1 个域名');assert len(writes)==1 and writes[0]['items'][0]['domain_id']==7 and writes[0]['items'][0]['domain']=='example.test'
+  kind=panel.get_by_label('录入内容',exact=True);help=panel.get_by_role('button',name='Ahrefs 更新规则',exact=True)
+  expect(panel.locator('label[for="quick-kind"]')).to_have_class('sr-only')
+  kind_box=kind.bounding_box();help_box=help.bounding_box();assert kind_box['x']+kind_box['width']<=help_box['x'] and abs(kind_box['y']-help_box['y'])<1,(width,kind_box,help_box)
+  for header in scope.locator('thead th').all():
+   expect(header).to_have_css('white-space','nowrap')
+   assert header.evaluate('el=>el.scrollWidth<=el.clientWidth'),(width,header.inner_text())
+  heading=scope.locator('.field-heading');expect(heading).to_contain_text('采集于 ');expect(scope.locator('p.data-source')).to_have_count(0)
+  boxes=heading.locator('h2,.hint,button').evaluate_all('nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}})')
+  assert len(boxes)==3 and boxes[0]['right']<=boxes[1]['left'] and boxes[1]['right']<=boxes[2]['left'] and max(box['top'] for box in boxes)<min(box['bottom'] for box in boxes),(width,boxes)
+ panel.set_viewport_size({'width':430,'height':1000});panel.screenshot(path='/tmp/domain-ahrefs-capture-heading.png',full_page=True)
+ scope.get_by_role('button',name='确认保存 1 个域名').click();expect(scope.get_by_role('status')).to_contain_text('已保存 1 个域名');assert len(writes)==1 and writes[0]['items'][0]['domain_id']==7 and writes[0]['items'][0]['domain']=='example.test'
  for keywords,message in [(28,'关键词未变'),(29,'未超过 15 天')]:
   page.set_content(fixture(keywords));page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()");expect(scope.get_by_role('button',name='读取 Ahrefs 当前页')).to_be_enabled();expect(scope.get_by_role('region',name='Ahrefs 预览')).to_have_count(0);scope.locator('details').evaluate('el=>el.open=true');expect(scope.get_by_text(message,exact=False)).to_be_visible();expect(scope.get_by_role('button',name='确认保存 0 个域名')).to_have_count(0);assert len(reads)==0 and len(writes)==1
   expect(scope.locator('tbody tr')).to_have_count(0)

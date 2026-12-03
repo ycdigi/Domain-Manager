@@ -35,7 +35,12 @@ class Handler(BaseHTTPRequestHandler):
    requests.append((self.command,path,body));data=dict(id=50,category_id=1,is_favorite=0,created_at='2026-12-04',updated_at='2026-12-04',**body);prompts.append(data)
   elif path=='prompts/10':data=dict(id=10,title='原文测试',content='page two raw')
   elif path=='prompts/9':
-   if self.command=='PATCH':prompts[0].update({**body,'is_favorite':int(body['is_favorite'])});requests.append((self.command,path,body))
+   if self.command=='PATCH':
+    requests.append((self.command,path,body))
+    if 'is_favorite' in body:prompts[0]['is_favorite']=int(body['is_favorite'])
+    else:
+     status=500 if fail else 409 if prompts[0]['content'] not in [body['expected_content'],body['content']] else 200
+     if status==200:prompts[0]['content']=body['content']
    data=prompts[0]
   elif path=='domains/1':requests.append((self.command,path,body));domain.update(body);data=domain
   elif path=='websites/1/tasks':requests.append((self.command,path,body));data=dict(id=14,**body)
@@ -53,7 +58,7 @@ class Handler(BaseHTTPRequestHandler):
   elif path=='websites/1/tasks/11':
    requests.append((self.command,path,body));tasks[0].update(body);data=tasks[0]
   else:raise AssertionError((self.command,path))
-  self.send_response(status);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps(dict(status=status,message='保存失败' if status==500 else '成功',data=data)).encode())
+  self.send_response(status);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps(dict(status=status,message='保存失败' if status==500 else '云端正文已变化，本机修改已保留，请同步后核对' if status==409 else '成功',data=data)).encode())
 http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_address[1])
 with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_playwright() as p:
  unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension 4',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://other.test/*','https://example.test/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
@@ -78,6 +83,8 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  assert worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');return sites}")==unsupported_sites
  worker.evaluate("sites=>chrome.storage.local.set({sites})",original_sites)
  panel.reload();expect_tool(panel,'MD');navigate(panel,'网站');expect(panel.get_by_label('目标网站',exact=True).locator('option[value="1"]')).to_have_text('example.test');panel.get_by_label('目标网站',exact=True).select_option('1')
+ assert panel.locator('.tool-primary button').all_text_contents()==['网站','Site','续费','维护']
+ expect(panel.get_by_role('contentinfo').get_by_role('button',name='智能识别 GSC')).to_have_count(0);expect(panel.get_by_role('contentinfo').get_by_role('button',name='识别 Ahrefs')).to_have_count(0)
  assert panel.get_by_role('navigation',name='收集入口').bounding_box()['height']<=44
  assert not gsc_status_reads
  # Rules stay beside the site label; help must not move the capture controls or query the API.
@@ -114,12 +121,15 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
    navigate(panel,nav);expect(panel.get_by_role('button',name='更多工具',exact=True)).to_be_enabled();expect_tool(panel,nav)
    assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth'),(width,nav)
    small_controls=panel.locator('input:not([type=checkbox]):not([type=file]),select,textarea').evaluate_all("nodes=>nodes.filter(el=>el.getClientRects().length&&parseFloat(getComputedStyle(el).fontSize)<16).map(el=>[el.id,getComputedStyle(el).fontSize])");assert not small_controls,(nav,small_controls)
+   for control in panel.locator('select:visible:enabled').all():
+    panel.get_by_role('button',name='更多工具',exact=True).focus();expect(control).to_have_css('border-top-style','solid');expect(control).to_have_css('border-top-width','1px');expect(control).to_have_css('border-top-color','rgb(133, 133, 142)')
+    control.focus();expect(control).to_have_css('border-top-color','rgb(32, 107, 234)');expect(control).to_have_css('outline-width','0px');expect(control).to_have_css('box-shadow','none')
    missing=panel.locator('button').evaluate_all("nodes=>nodes.filter(b=>b.offsetParent!==null&&!b.closest('nav,.md-views,.context-tasks,.prompt-list thead')&&!b.matches('.prompt-title,.setting-toggle,.setting-reset,.site-state,.gsc-metric')&&!b.querySelector('svg,img')).map(b=>b.textContent.trim())");assert not missing,(nav,missing)
    assert panel.get_by_role('navigation',name='收集入口').bounding_box()['height']<=44
    footer=panel.get_by_role('contentinfo');more=footer.get_by_role('button',name='更多操作',exact=True)
-   last=footer.get_by_role('button',name='识别 Ahrefs').bounding_box();assert 7.9<=more.bounding_box()['x']-last['x']-last['width']<=8.1,(width,nav,more.bounding_box())
+   last=footer.get_by_role('button',name='Prompt：添加提示词').bounding_box();assert 7.9<=more.bounding_box()['x']-last['x']-last['width']<=8.1,(width,nav,more.bounding_box())
    assert footer.bounding_box()['y']+footer.bounding_box()['height']<=900
-   expect(footer.locator('.quick-action')).to_have_count(6)
+   expect(footer.locator('.quick-action')).to_have_count(4)
    assert footer.bounding_box()['y']>=panel.locator('main').bounding_box()['y']+panel.locator('main').bounding_box()['height']-1
    if width==430:
     panel.evaluate('window.scrollTo(0,0)');captures.append((nav,Image.open(io.BytesIO(panel.screenshot())).convert('RGB')))
@@ -135,7 +145,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  for index,(name,capture) in enumerate(captures):
   x=(index%4)*430;y=(index//4)*928;sheet.paste(capture,(x,y+28));draw.text((x+12,y+6),str(index+1),fill='#20242b')
  sheet.save('/tmp/domain-extension-compact-surfaces.png')
- navigate(panel,'录入');panel.get_by_label('页面总量',exact=True).focus();panel.keyboard.press('Tab');expect(panel.get_by_label('计算器数量',exact=True)).to_be_focused();assert panel.get_by_label('计算器数量',exact=True).evaluate("getComputedStyle(document.activeElement).outlineStyle")!='none'
+ navigate(panel,'录入');panel.get_by_label('页面总量',exact=True).focus();panel.keyboard.press('Tab');expect(panel.get_by_label('计算器数量',exact=True)).to_be_focused();expect(panel.get_by_label('计算器数量',exact=True)).to_have_css('border-top-color','rgb(32, 107, 234)');expect(panel.get_by_label('计算器数量',exact=True)).to_have_css('outline-width','0px')
  assert len(gsc_status_reads)==0
  navigate(panel,'GSC');panel.get_by_label('目标网站',exact=True).select_option('');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();panel.get_by_label('目标网站',exact=True).select_option('1')
  panel.set_viewport_size({'width':430,'height':1000});navigate(panel,'网站')
@@ -147,7 +157,11 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  site['stage']='增长';panel.get_by_role('button',name='刷新网站列表',exact=True).click();expect(card.locator('.context-title .hint')).to_have_text('增长')
  fail=True;card.get_by_role('button',name='保存下一步',exact=True).click();expect(card.get_by_role('alert')).to_contain_text('保存失败');expect(card.get_by_label('下一步',exact=True)).to_have_value('站点一的草稿');fail=False
  card.get_by_role('button',name='保存下一步',exact=True).click();expect(card.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','websites/1',dict(next_action='站点一的草稿'));assert len(context_reads)==4
- card.get_by_role('button',name=re.compile('优化标题')).click();card.get_by_label('完成摘要').fill('任务一草稿');card.get_by_role('button',name=re.compile('检查部署')).click();card.get_by_label('完成摘要').fill('任务二草稿');card.get_by_role('button',name=re.compile('优化标题')).click();expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');panel.reload();expect_tool(panel,'MD');navigate(panel,'网站');expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');card.get_by_label('任务状态',exact=True).select_option('已完成');card.get_by_label('完成摘要').fill('已修改标题');card.get_by_role('button',name='更新任务',exact=True).click();expect(card.get_by_role('status')).to_contain_text('任务已更新');assert requests[-1]==('PUT','websites/1/tasks/11',dict(status='已完成',completion_summary='已修改标题'))
+ card.get_by_role('button',name=re.compile('优化标题')).click()
+ task_row=card.locator('.context-tasks li').filter(has=panel.get_by_role('button',name=re.compile('优化标题')))
+ expect(task_row.get_by_role('form',name='更新已有任务')).to_be_visible()
+ assert task_row.evaluate("row=>row.querySelector('button').getAttribute('aria-controls')===row.querySelector('form').id")
+ card.get_by_label('完成摘要').fill('任务一草稿');card.get_by_role('button',name=re.compile('检查部署')).click();card.get_by_label('完成摘要').fill('任务二草稿');card.get_by_role('button',name=re.compile('优化标题')).click();expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');panel.reload();expect_tool(panel,'MD');navigate(panel,'网站');expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');card.get_by_label('任务状态',exact=True).select_option('已完成');card.get_by_label('完成摘要').fill('已修改标题');card.get_by_role('button',name='更新任务',exact=True).click();expect(card.get_by_role('status')).to_contain_text('任务已更新');assert requests[-1]==('PUT','websites/1/tasks/11',dict(status='已完成',completion_summary='已修改标题'))
  expect(card.get_by_text('复查：复查效果',exact=False)).to_be_visible();expect(card.get_by_role('button',name=re.compile('复查效果'))).to_have_count(0)
  settings=card.get_by_role('region',name='常用设置',exact=True)
  before=len(requests)
@@ -206,25 +220,54 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  navigate(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料');renew.get_by_label('续费页面内容').fill('Domain: example.test');renew.get_by_role('button',name='识别到期日',exact=True).click();expect(renew.get_by_role('alert')).to_be_visible();expect(renew.get_by_label('续费页面内容')).to_have_value('Domain: example.test');renew.get_by_label('续费页面内容').fill('Domain: example.test\nRegistration: 2026-01-01\nExpires: 2028-01-01');renew.get_by_role('button',name='识别到期日',exact=True).click();expect(renew.get_by_label('新的到期日')).to_have_value('2028-01-01');expect(renew.get_by_role('alert')).to_have_count(0);renew.get_by_role('button',name='更新到期日').click();expect(renew.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','domains/1',dict(expiry_date='2028-01-01'))
  # Switching domains retains each unfinished expiry edit and raw source.
  renew.get_by_label('新的到期日').fill('2029-01-01');renew.get_by_label('续费页面内容').fill('Domain A draft');renew.get_by_label('已有域名').select_option('2');expect(renew.get_by_label('新的到期日')).to_have_value('');renew.get_by_label('新的到期日').fill('2030-01-01');renew.get_by_label('已有域名').select_option('1');expect(renew.get_by_label('新的到期日')).to_have_value('2029-01-01');expect(renew.get_by_label('续费页面内容')).to_have_value('Domain A draft');panel.reload();expect_tool(panel,'MD');navigate(panel,'续费');expect(renew.get_by_label('新的到期日')).to_have_value('2029-01-01')
- navigate(panel,'提示词');library=panel.get_by_role('region',name='搜索已有提示词');expect(library.locator('.prompt-list tbody tr')).to_have_count(len(prompts))
+ navigate(panel,'提示词');library=panel.get_by_role('region',name='搜索已有提示词');entries=library.locator('.prompt-list tbody tr').filter(has=panel.locator('.prompt-title'));expect(entries).to_have_count(len(prompts))
  expect(library.get_by_role('heading',name='提示词',exact=True)).to_have_count(0);assert library.locator('label[for="prompt-search"]').get_attribute('class')=='sr-only'
  toolbar=library.locator('.prompt-toolbar');assert toolbar.get_by_role('button',name='只看收藏',exact=True).inner_text()==''
  for width in [320,360,430,640]:
   panel.set_viewport_size(dict(width=width,height=900));buttons=toolbar.locator('button');assert len({round(box.bounding_box()['y']) for box in buttons.all()})==1;assert toolbar.get_by_role('button',name='只看收藏').bounding_box()['x']<toolbar.locator('input').bounding_box()['x'];assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
  panel.set_viewport_size(dict(width=430,height=1000));before=len(prompt_reads)
- library.get_by_role('searchbox',name='搜索提示词').fill('原文');expect(library.locator('tbody tr')).to_have_count(2)
- library.get_by_role('button',name='运营 · 原文测试',exact=True).click();expect(library.get_by_label('提示词原文',exact=True)).to_have_value(prompts[0]['content']);library.get_by_role('button',name='收藏',exact=True).click();expect(library.locator('.inline-notice')).to_contain_text('已更新');assert requests[-1]==('PATCH','prompts/9',dict(is_favorite=True))
- panel.evaluate('()=>{window.copied=[];navigator.clipboard.writeText=async text=>window.copied.push(text)}');library.get_by_role('button',name='复制原文').click();expect(library.locator('.inline-notice')).to_contain_text('已复制');assert panel.evaluate('window.copied')==[prompts[0]['content']]
- library.get_by_role('button',name='只看收藏').click();expect(library.locator('tbody tr')).to_have_count(1);library.get_by_role('button',name='只看收藏').click();expect(library.locator('tbody tr')).to_have_count(2);assert len(prompt_reads)==before
- library.get_by_role('button',name='技术 · 原文测试',exact=True).click();expect(library.get_by_label('提示词原文',exact=True)).to_have_value('page two raw');library.locator('tbody tr').filter(has=panel.get_by_role('button',name='技术 · 原文测试')).get_by_role('button',name='复制正文：原文测试').click();assert panel.evaluate('window.copied')[-1]=='page two raw'
- panel.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw new Error('fixture clipboard denied')}}");library.get_by_role('button',name='复制原文').click();expect(library.get_by_role('alert')).to_contain_text('clipboard denied');expect(library.get_by_label('提示词原文',exact=True)).to_have_value('page two raw');library.get_by_role('button',name='关闭提示',exact=True).click()
+ library.get_by_role('searchbox',name='搜索提示词').fill('原文');expect(entries).to_have_count(2)
+ first_row=entries.filter(has=panel.get_by_role('button',name='运营 · 原文测试',exact=True));second_row=entries.filter(has=panel.get_by_role('button',name='技术 · 原文测试',exact=True))
+ expect(library.get_by_role('columnheader',name='ID',exact=True)).to_be_visible();expect(first_row.locator('td').first).to_have_text('9')
+ first_row.get_by_role('button',name='运营 · 原文测试',exact=True).hover();expect(first_row.get_by_role('button',name='运营 · 原文测试',exact=True)).not_to_have_css('text-decoration-line','underline')
+ expect(first_row.get_by_role('button',name='运营 · 原文测试',exact=True)).to_have_css('background-color','rgba(0, 0, 0, 0)')
+ assert len(set(first_row.locator('td,th').evaluate_all('cells=>cells.map(cell=>getComputedStyle(cell).backgroundColor)')))==1
+ first_row.get_by_role('button',name='运营 · 原文测试',exact=True).hover();panel.mouse.down();expect(first_row.get_by_role('button',name='运营 · 原文测试',exact=True)).to_have_css('box-shadow','none');expect(first_row.get_by_role('button',name='运营 · 原文测试',exact=True)).to_have_css('border-top-width','0px');panel.screenshot(path='/tmp/domain-prompts-title-pressed.png');panel.mouse.move(0,0);panel.mouse.up()
+ for row in [first_row,second_row]:expect(row.locator('.prompt-actions button')).to_have_count(3)
+ first_row.get_by_role('button',name='收藏：运营 · 原文测试',exact=True).click();expect(library.locator('.inline-notice')).to_contain_text('已更新');assert requests[-1]==('PATCH','prompts/9',dict(is_favorite=True));expect(library.get_by_label('提示词原文',exact=True)).to_have_count(0)
+ first_row.get_by_role('button',name='运营 · 原文测试',exact=True).focus();panel.keyboard.press('Enter');expect(library.get_by_label('提示词原文',exact=True)).to_have_value(prompts[0]['content'])
+ expect(first_row.get_by_role('button',name='运营 · 原文测试',exact=True)).to_have_css('outline-width','0px')
+ original_body=prompts[0]['content'];edited_body=original_body+'\n\\- 只修改正文'
+ library.get_by_label('提示词原文',exact=True).fill(edited_body);expect(library.get_by_role('button',name='保存正文',exact=True)).to_be_visible();assert prompts[0]['content']==original_body
+ navigate(panel,'MD');navigate(panel,'提示词');expect(library.get_by_label('提示词原文',exact=True)).to_have_value(edited_body);expect(library.get_by_role('textbox',name='分类',exact=True)).to_have_count(0);expect(library.get_by_role('textbox',name='标题',exact=True)).to_have_count(0)
+ first_row.get_by_role('button',name='收起正文：运营 · 原文测试',exact=True).click();first_row.get_by_role('button',name='修改正文：运营 · 原文测试',exact=True).click();expect(library.get_by_label('提示词原文',exact=True)).to_have_value(edited_body)
+ fail=True;library.get_by_role('button',name='保存正文',exact=True).click();expect(library.get_by_role('alert')).to_contain_text('保存失败');expect(library.get_by_label('提示词原文',exact=True)).to_have_value(edited_body);fail=False;library.get_by_role('button',name='关闭提示',exact=True).click()
+ library.get_by_role('button',name='保存正文',exact=True).click();expect(library.locator('.inline-notice')).to_contain_text('正文已保存');assert requests[-1]==('PATCH','prompts/9',dict(content=edited_body,expected_content=original_body));expect(library.get_by_role('button',name='保存正文',exact=True)).to_have_count(0)
+ assert first_row.evaluate("row=>row.nextElementSibling.querySelector('textarea').value")==prompts[0]['content']
+ expect(first_row.get_by_role('button',name='收起正文：运营 · 原文测试',exact=True)).to_have_attribute('aria-expanded','true')
+ panel.evaluate('()=>{window.copied=[];navigator.clipboard.writeText=async text=>window.copied.push(text)}');first_row.get_by_role('button',name='复制正文：运营 · 原文测试',exact=True).click();expect(library.locator('.inline-notice')).to_contain_text('已复制');assert panel.evaluate('window.copied')==[prompts[0]['content']]
+ local_edit=edited_body+'\n本机未保存';library.get_by_label('提示词原文',exact=True).fill(local_edit);prompts[0]['content']='Cloud revised body'
+ library.get_by_role('button',name='保存正文',exact=True).click();expect(library.get_by_role('alert')).to_contain_text('云端正文已变化');expect(library.get_by_label('提示词原文',exact=True)).to_have_value(local_edit);assert prompts[0]['content']=='Cloud revised body'
+ first_row.get_by_role('button',name='复制正文：运营 · 原文测试',exact=True).click();assert panel.evaluate('window.copied')[-1]==local_edit;library.get_by_role('button',name='同步提示词',exact=True).click();expect(library.get_by_role('button',name='同步提示词',exact=True)).to_be_enabled();library.get_by_role('button',name='取消修改',exact=True).click();expect(library.get_by_label('提示词原文',exact=True)).to_have_value('Cloud revised body')
+ first_row.get_by_role('button',name='收起正文：运营 · 原文测试',exact=True).click();expect(library.get_by_label('提示词原文',exact=True)).to_have_count(0)
+ first_row.get_by_role('button',name='修改正文：运营 · 原文测试',exact=True).click();library.get_by_role('searchbox',name='搜索提示词').fill('page two raw');expect(library.get_by_label('提示词原文',exact=True)).to_have_count(0);library.get_by_role('searchbox',name='搜索提示词').fill('原文')
+ before=len(prompt_reads);library.get_by_role('button',name='只看收藏').click();expect(entries).to_have_count(1);library.get_by_role('button',name='只看收藏').click();expect(entries).to_have_count(2);assert len(prompt_reads)==before
+ second_row.get_by_role('button',name='技术 · 原文测试',exact=True).click();expect(library.get_by_label('提示词原文',exact=True)).to_have_value('page two raw');second_row.get_by_role('button',name='复制正文：技术 · 原文测试',exact=True).click();assert panel.evaluate('window.copied')[-1]=='page two raw'
+ assert second_row.evaluate("row=>row.nextElementSibling.querySelector('textarea').value")=='page two raw'
+ for width in [320,360,430,640]:
+  panel.set_viewport_size(dict(width=width,height=1000))
+  panel.wait_for_function('()=>document.documentElement.scrollWidth<=innerWidth')
+  assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth'),(width,panel.evaluate("({width:innerWidth,scroll:document.documentElement.scrollWidth,wide:[...document.querySelectorAll('main *')].filter(el=>el.getBoundingClientRect().right>innerWidth).map(el=>[el.tagName,el.className,el.getBoundingClientRect().right])})"))
+  positions=[button.bounding_box()['y'] for button in second_row.locator('.prompt-actions button').all()];assert max(positions)-min(positions)<1,(width,positions)
+ panel.set_viewport_size(dict(width=430,height=1000));panel.screenshot(path='/tmp/domain-prompts-inline-body.png')
+ panel.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw new Error('fixture clipboard denied')}}");second_row.get_by_role('button',name='收起正文：技术 · 原文测试',exact=True).click();second_row.get_by_role('button',name='复制正文：技术 · 原文测试',exact=True).click();expect(library.get_by_role('alert')).to_contain_text('clipboard denied');expect(library.get_by_label('提示词原文',exact=True)).to_have_value('page two raw');library.get_by_role('button',name='关闭提示',exact=True).click()
  library.get_by_role('button',name='同步提示词',exact=True).click();expect(library.get_by_role('button',name='同步提示词')).to_be_enabled();assert 'revision=' in prompt_reads[-1]
  prompts[1]['content']='Remote revised body';prompts[1]['category_name']='Remote';library.get_by_role('button',name='同步提示词',exact=True).click();expect(library.get_by_role('button',name='同步提示词',exact=True)).to_be_enabled()
  assert worker.evaluate("async()=>{const {promptLibrary}=await chrome.storage.local.get('promptLibrary');return promptLibrary.items.find(item=>item.id===10).content}")=='Remote revised body',(prompt_reads,library.inner_text())
  expect(library.get_by_label('提示词原文',exact=True)).to_have_value('Remote revised body')
  assert worker.evaluate("async()=>{const {promptLibrary}=await chrome.storage.local.get('promptLibrary');return promptLibrary.items.find(item=>item.id===10).content}")=='Remote revised body'
  panel.evaluate("()=>{window.promptSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='PROMPT_LIBRARY'&&!message.localOnly?Promise.resolve({ok:false,error:'offline fixture'}):window.promptSend(message)}");library.get_by_role('button',name='同步提示词').click();expect(library.get_by_role('alert')).to_contain_text('保留本地副本');expect(library.get_by_label('提示词原文',exact=True)).to_have_value('Remote revised body');library.get_by_role('button',name='关闭提示',exact=True).click();panel.evaluate('chrome.runtime.sendMessage=window.promptSend')
- library.get_by_role('searchbox',name='搜索提示词').fill('Remote revised body');expect(library.locator('tbody tr')).to_have_count(1);prompts.pop(1);library.get_by_role('button',name='同步提示词').click();expect(library.locator('tbody tr')).to_have_count(0);expect(library.get_by_label('提示词原文',exact=True)).to_have_count(0)
+ library.get_by_role('searchbox',name='搜索提示词').fill('Remote revised body');expect(entries).to_have_count(1);prompts.pop(1);library.get_by_role('button',name='同步提示词').click();expect(entries).to_have_count(0);expect(library.get_by_label('提示词原文',exact=True)).to_have_count(0)
  library.get_by_role('searchbox',name='搜索提示词').fill('');library.get_by_role('button',name='添加提示词',exact=True).click();adding=panel.get_by_role('form',name='快捷添加提示词');expect(adding).to_be_visible();assert panel.locator('#prompt-add-form').bounding_box()['y']<library.locator('.prompt-list').bounding_box()['y']
  adding.get_by_label('粘贴原始内容',exact=True).fill('运营.新增本地\n\\- 新正文\nC:\\tools');adding.get_by_role('button',name='识别',exact=True).click();adding.get_by_role('button',name='添加提示词',exact=True).click();expect(library.get_by_role('button',name='运营 · 新增本地',exact=True)).to_be_visible();assert requests[-1][2]['content']=='\\- 新正文\nC:\\tools'
  library.locator('.prompt-toolbar').get_by_role('button',name='添加提示词',exact=True).click();panel.locator('main').evaluate('el=>el.scrollTop=0');panel.screenshot(path='/tmp/domain-prompts-local-library.png')
@@ -249,7 +292,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  expect(panel.get_by_role('alert')).to_contain_text('未筛选')
  wp.goto(origin+'/wp-admin/edit.php');wp.bring_to_front();expect_tool(panel,'MD');navigate(panel,'录入',preserve_page=True);panel.get_by_label('目标网站',exact=True).evaluate("el=>{el.value='1';el.dispatchEvent(new Event('change',{bubbles:true}))}");expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1');panel.get_by_text('识别内容数量',exact=True).click();panel.evaluate("document.querySelector('[aria-label=\"读取 WordPress 已发布数\"]').click()")
  expect(panel.get_by_role('button',name='检查后带入数量')).to_be_visible();panel.get_by_label('已核对来源归属').check();panel.get_by_role('button',name='检查后带入数量').click();expect(panel.get_by_label('文章数量',exact=True)).to_have_value('1230');expect(panel.get_by_label('页面总量',exact=True)).to_have_value('124')
- panel.set_viewport_size({'width':320,'height':900});expect(panel.get_by_role('toolbar',name='快捷工具')).to_have_class(re.compile('icons-only'));assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth');panel.screenshot(path='/tmp/domain-extension-workbench.png',full_page=True)
+ panel.set_viewport_size({'width':320,'height':900});expect(panel.get_by_role('toolbar',name='快捷工具')).not_to_have_class(re.compile('icons-only'));assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth');panel.screenshot(path='/tmp/domain-extension-workbench.png',full_page=True)
  # Expired sessions retain same-user drafts, while another login cannot inherit their UI state.
  unauthorized=True;panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('button',name='登录并连接',exact=True)).to_be_visible();unauthorized=False
  panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect_tool(panel,'MD');navigate(panel,'录入');expect(panel.get_by_label('文章数量',exact=True)).to_have_value('1230')

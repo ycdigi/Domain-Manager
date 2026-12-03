@@ -5,7 +5,7 @@ def navigate(panel,label,preserve_page=False):
  nav=panel.get_by_role('navigation',name='收集入口',exact=True)
  name=label
  direct=nav.get_by_role('button',name=name,exact=True)
- if name in ['网站','GSC','Site','录入']:
+ if name in ['网站','Site','续费','维护']:
   expect(direct).to_be_enabled()
   if preserve_page:direct.evaluate('el=>el.click()')
   else:direct.click()

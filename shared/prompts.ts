@@ -15,6 +15,13 @@ export type PromptSummary = Omit<Prompt, 'content'> & { excerpt: string }
 export interface PromptList { items: PromptSummary[]; total: number; page: number; page_size: number }
 export type PromptLibrarySync = { revision: string; unchanged: boolean; items?: Prompt[] }
 export type LocalPromptLibrary = { version: 1; owner: string; revision: string; checked_at: number; items: Prompt[] }
+export const validatePromptBody = (raw: unknown): {content:string;expected_content:string} => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('正文格式无效')
+    const fields = raw as Record<string,unknown>
+    if (Object.keys(fields).some(key=>!['content','expected_content'].includes(key)) || typeof fields.expected_content !== 'string' || fields.expected_content.length > 100000) throw new Error('请提供原正文核对，且仅修改正文')
+    if (typeof fields.content !== 'string' || !fields.content.trim() || fields.content.length > 100000) throw new Error('正文不能为空，最多 100,000 个字符')
+    return {content:fields.content,expected_content:fields.expected_content}
+}
 
 export const validateCategoryName = (value: unknown): string => {
     if (typeof value !== 'string' || !value.trim() || value.trim().length > 50 || /[.\r\n]/.test(value)) throw new Error('分类名称须为 1–50 个字符，不能包含英文点号或换行')

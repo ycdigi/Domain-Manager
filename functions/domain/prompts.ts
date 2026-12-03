@@ -1,4 +1,4 @@
-import { validateCategoryName, validatePromptFields, type Prompt } from '../../shared/prompts'
+import { validateCategoryName, validatePromptFields, validatePromptBody, type Prompt } from '../../shared/prompts'
 
 export class PromptError extends Error {
     constructor(message: string, public status = 400, public data: unknown = null) { super(message) }
@@ -61,6 +61,13 @@ export const savePrompt = async (db: D1Database, raw: unknown, id?: number) => {
         if (duplicate && duplicate.id !== id) throw new PromptError('同分类下已有同名提示词，请查看已有条目',409,{existing_id:duplicate.id})
         throw error
     }
+}
+export const savePromptBody = async (db: D1Database, id: number, raw: unknown) => {
+    const fields = checked(()=>validatePromptBody(raw))
+    const saved = await db.prepare("UPDATE prompts SET content=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND content=? AND content<>? RETURNING id").bind(fields.content,id,fields.expected_content,fields.content).first<{id:number}>()
+    const current = await getPrompt(db,id)
+    if (!saved && current.content !== fields.content) throw new PromptError('云端正文已变化，本机修改已保留，请同步后核对',409)
+    return current
 }
 export const favoritePrompt = async (db: D1Database, id: number, raw: unknown) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof (raw as any).is_favorite !== 'boolean' || Object.keys(raw).some(key=>key!=='is_favorite')) throw new PromptError('收藏状态须为布尔值')

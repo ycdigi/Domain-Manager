@@ -48,10 +48,10 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  # The editor must leave output actions visible in a shorter sidebar.
  panel.set_viewport_size({'width':320,'height':600})
  # ResizeObserver fits labels after viewport changes; measure only the resulting layout.
- expect(panel.get_by_role('toolbar',name='快捷工具')).to_have_class(re.compile('icons-only'))
+ expect(panel.get_by_role('toolbar',name='快捷工具')).not_to_have_class(re.compile('icons-only'))
  assert tool.locator('.md-output-buttons').bounding_box()['y']+tool.locator('.md-output-buttons').bounding_box()['height']<=600
  logout=panel.get_by_role('contentinfo').get_by_role('button',name='更多操作',exact=True)
- last=panel.get_by_role('button',name='识别 Ahrefs',exact=True).bounding_box();assert 7.9<=logout.bounding_box()['x']-last['x']-last['width']<=8.1,logout.bounding_box()
+ last=panel.get_by_role('button',name='Prompt：添加提示词',exact=True).bounding_box();assert 7.9<=logout.bounding_box()['x']-last['x']-last['width']<=8.1,logout.bounding_box()
  assert logout.bounding_box()['y']>=tool.locator('.md-output').bounding_box()['y']+tool.locator('.md-output').bounding_box()['height']
  short_editor_height=source.bounding_box()['height'];assert short_editor_height>=160
  panel.set_viewport_size({'width':430,'height':1000})
@@ -157,6 +157,10 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  site.select_option('1');panel.evaluate("()=>{window.articleSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='API'&&message.method==='POST'&&message.path.endsWith('/articles')?Promise.resolve({ok:false,error:'fixture article save failed'}):window.articleSend(message)}");library.get_by_role('button',name='确认入库',exact=True).click();expect(library.get_by_role('alert')).to_contain_text('原文已保留');expect(library.get_by_label('文章正文',exact=True)).to_have_value(raw);panel.evaluate('chrome.runtime.sendMessage=window.articleSend');library.get_by_role('button',name='取消',exact=True).click();expect(source).to_have_value(raw)
  panel.evaluate('chrome.permissions.request=async()=>true');tool.get_by_role('checkbox',name='纯文本',exact=True).check();navigate(panel,'录入');navigate(panel,'MD');panel.reload();expect(tool.get_by_role('checkbox',name='纯文本',exact=True)).to_be_checked();expect(tool.get_by_role('checkbox',name='HTML',exact=True)).not_to_be_checked()
  site.select_option('1');expect(library.get_by_label('文章标题',exact=True)).to_have_value('Confirmed title');library.get_by_role('button',name='取消',exact=True).click()
+ panel.get_by_role('button',name='更多工具',exact=True).focus();expect(site).to_have_css('border-top-style','solid');expect(site).to_have_css('border-top-width','1px');expect(site).not_to_have_css('border-top-color','rgba(0, 0, 0, 0)')
+ site.focus();expect(site).to_have_css('outline-width','0px');expect(site).to_have_css('border-top-color','rgb(32, 107, 234)');expect(site).to_have_css('box-shadow','none')
+ panel.screenshot(path='/tmp/domain-select-focus.png');panel.get_by_role('button',name='更多工具',exact=True).focus();panel.screenshot(path='/tmp/domain-select-default.png')
+ panel.emulate_media(forced_colors='active');site.focus();expect(site).to_have_css('outline-width','1px');source.focus();expect(source).to_have_css('outline-width','1px');panel.emulate_media(forced_colors='none')
  assert not errors,errors
  # Unsupported Markdown versions stay intact and are never initialized over.
  navigate(panel,'录入');saved_tools=worker.evaluate("async()=>{const {toolDrafts}=await chrome.storage.local.get('toolDrafts');return toolDrafts}")

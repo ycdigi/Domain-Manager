@@ -2,7 +2,7 @@
  <footer class="panel-footer" aria-label="快捷操作">
   <div ref="bar" class="quick-bar" :class="{'icons-only':compact}" role="toolbar" aria-label="快捷工具" aria-controls="workspace" focusgroup="toolbar wrap" @keydown="barKey" @focusin="remember">
    <div class="quick-actions" role="group" aria-label="快捷入口">
-   <button v-for="(item,index) in actions" :key="item.key" type="button" class="quick-action" :class="{'collector-ready':item.ready}" :aria-label="item.name" :title="item.reason||item.name" :aria-disabled="busy||item.disabled||false" :tabindex="nativeFocus?undefined:index===active?0:-1" @click="!busy&&!item.disabled&&emit('action',item.key)"><img v-if="item.image" :src="item.image" class="collector-icon" width="16" height="16" alt="" aria-hidden="true" /><ActionIcon v-else :name="item.icon" /><span>{{ item.label }}</span></button>
+   <button v-for="(item,index) in actions" :key="item.key" type="button" class="quick-action" :aria-label="item.name" :title="item.name" :aria-disabled="busy" :tabindex="nativeFocus?undefined:index===active?0:-1" @click="!busy&&emit('action',item.key)"><ActionIcon :name="item.icon" /><span>{{ item.label }}</span></button>
    </div>
    <button id="quick-more-trigger" type="button" class="quick-action quick-more" title="更多操作" aria-label="更多操作" aria-haspopup="menu" :aria-expanded="expanded" :tabindex="nativeFocus?undefined:active===actions.length?0:-1" popovertarget="quick-more-menu" :disabled="busy" @click="enterMenu=$event.detail===0" @keydown.down.prevent="openMenu"><ActionIcon name="more" /></button>
   </div>
@@ -18,20 +18,16 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,onMounted,ref} from 'vue'
 import ActionIcon from './ActionIcon.vue'
-import gscIcon from '../assets/gsc.png'
-import ahrefsIcon from '../assets/ahrefs.png'
 import type {IconName} from './icons'
-import type {CollectorState} from '../collector-watch'
-const props=defineProps<{busy:boolean;collector:CollectorState|null;permissionRequired:boolean}>()
+const props=defineProps<{busy:boolean;permissionRequired:boolean}>()
 const emit=defineEmits<{action:[key:string]}>()
 const nativeFocus='focusGroup' in HTMLElement.prototype,compact=ref(false),active=ref(0),bar=ref<HTMLElement>(),menu=ref<HTMLElement>(),expanded=ref(false)
 let enterMenu=false
-const actions=computed(()=>[
+const actions=[
  {key:'markdown',label:'MD',name:'打开 Markdown',icon:'markdown'},
  {key:'note',label:'Note',name:'Note：添加笔记',icon:'note'},
- {key:'prompt',label:'Prompt',name:'Prompt：添加提示词',icon:'prompt'},
- ...(['gsc','ahrefs'] as const).map(key=>({key,label:key==='gsc'?'GSC':'Ahrefs',name:key==='gsc'?'智能识别 GSC':'识别 Ahrefs',icon:key==='gsc'?'chart':'search',image:key==='gsc'?gscIcon:ahrefsIcon,disabled:props.collector?.kind!==key||!props.collector.ready,ready:props.collector?.kind===key&&props.collector.ready,reason:props.collector?.kind===key?props.collector.reason:key==='ahrefs'&&props.permissionRequired?'请在更多操作中允许读取 Ahrefs':'当前页面没有可识别的'+(key==='gsc'?'GSC':'Ahrefs')+'数据'}))
-] as {key:string;label:string;name:string;icon:IconName;image?:string;disabled?:boolean;ready?:boolean;reason?:string}[])
+ {key:'prompt',label:'Prompt',name:'Prompt：添加提示词',icon:'prompt'}
+] as {key:string;label:string;name:string;icon:IconName}[]
 const moreActions=computed(()=>[
  {key:'settings',label:'设置',icon:'settings'},
  {key:'bindings',label:'网址绑定',icon:'link'},

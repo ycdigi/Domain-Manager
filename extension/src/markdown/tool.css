@@ -36,7 +36,7 @@ body:has(.markdown-main)>#app {flex:1;min-block-size:0;}
 
 .md-output-buttons .icon-button {inline-size:32px;padding-inline:4px;}
 .md-output-buttons .action-icon {width:24px;height:24px;}
-.md-site {flex:1;min-width:0;width:auto;margin-inline-start:auto;border-color:transparent;background-color:transparent;background-position:right 4px center;color:var(--accent);padding-inline:4px 24px;font-size:var(--text-control);text-overflow:ellipsis;}
+.md-site {flex:1;min-width:0;width:auto;margin-inline-start:auto;background-position:right 8px center;color:var(--accent);padding-inline:8px 28px;font-size:var(--text-control);text-overflow:ellipsis;}
 .md-output-buttons [data-format="markdown"] {color:#24292f;}
 .md-output-buttons [data-format="html"] {color:#e34f26;}
 .md-output-buttons [data-format="pdf"] {color:#d1242f;}

@@ -488,13 +488,13 @@
     "source": "docs/audit/inventory.md",
     "destination": "remove/docs/audit/inventory.md",
     "sha256_before": "a5548068f5a17e8e0dc02abcab679238ab0a7e850e27158a505de1f9917bc096",
-    "sha256_after": "1cf9076ccd01c0c9f3455d4d0f1d8cb128857a6f45899edd71e2bc27aef08cc6",
+    "sha256_after": "eeac7186e30915d39fbea2458cf30307c107a4383437696b267d6ec1e37ae321",
     "reason": "已由现行指南／ADR／源码与本地回归取代的历史文档或固定审计证据",
     "reference_changes": [
       "docs/audit/README.md",
       "remove/docs/audit/database.md"
     ],
-    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved. SQL relocation: relative Markdown links now point to scripts/migrations; historical inline paths remain unchanged.",
+    "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved. SQL relocation: relative Markdown links now point to scripts/migrations; historical inline paths remain unchanged. Updated historical icon links to archived assets after footer collector removal.",
     "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
   },
   {
@@ -1100,5 +1100,33 @@
     ],
     "content_changes": "Markdown: added historical applicability notice and repaired relative links; other content preserved.",
     "rollback": "Restore original path and references from this batch together using Git; no database or private storage changes."
+  },
+  {
+    "batch": "extension-navigation",
+    "source": "extension/src/assets/gsc.png",
+    "destination": "remove/extension/src/assets/gsc.png",
+    "sha256_before": "07d2941182aa30ebf71476edda87b1db006a9b988d5cc874bbc32ff008883684",
+    "sha256_after": "07d2941182aa30ebf71476edda87b1db006a9b988d5cc874bbc32ff008883684",
+    "reason": "底部 GSC／Ahrefs 重复采集按钮退役，已核对无其他运行引用；保留图标原字节",
+    "reference_changes": [
+      "extension/src/components/QuickBar.vue",
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "None; binary icon preserved byte-for-byte.",
+    "rollback": "Restore icon paths and QuickBar references from the same Git change; no business data changes."
+  },
+  {
+    "batch": "extension-navigation",
+    "source": "extension/src/assets/ahrefs.png",
+    "destination": "remove/extension/src/assets/ahrefs.png",
+    "sha256_before": "00be57612a9c9acd577c3721605830ee16a8eea51dd6961c0d60b15af8d4828b",
+    "sha256_after": "00be57612a9c9acd577c3721605830ee16a8eea51dd6961c0d60b15af8d4828b",
+    "reason": "底部 GSC／Ahrefs 重复采集按钮退役，已核对无其他运行引用；保留图标原字节",
+    "reference_changes": [
+      "extension/src/components/QuickBar.vue",
+      "remove/docs/audit/inventory.md"
+    ],
+    "content_changes": "None; binary icon preserved byte-for-byte.",
+    "rollback": "Restore icon paths and QuickBar references from the same Git change; no business data changes."
   }
 ]
