@@ -8,7 +8,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 site=dict(id=1,name='Example',stage='验证',platform='Astro',platform_other=None,ownership='自营网站',computer_name=None,new_site_override=None,page_count=None,calculator_count=None,article_count=None,content_stats_updated_date=None,gsc_connected='未知',adsense_connected='未知',adsense_account_id=None,adsense_account_name=None,adsense_opened_date=None,next_action='检查标题',next_action_due_date='2026-12-05',next_action_status='待做',github_push_url=None,wp_login_url=None,gsc_saved_at=None)
 domain=dict(id=1,website_id=1,domain='example.test',registrar='r',registrar_date='2026-01-01',expiry_date='2026-12-10',is_primary=1)
 tasks=[dict(id=11,title='优化标题',task_type='SEO',status='待做',due_at=None,completion_summary=None,result_url=None),dict(id=13,title='检查部署',task_type='技术',status='待做',due_at=None,completion_summary=None,result_url=None),dict(id=12,title='复查效果',task_type='SEO复查',status='待跟进',due_at='2026-12-10',completion_summary=None,result_url=None)]
-requests=[];context_reads=[];gsc_status_reads=[];prompt_reads=[];fail=False;unauthorized=False;catalog_fail=False
+requests=[];context_reads=[];gsc_status_reads=[];prompt_reads=[];fail=False;unauthorized=False;catalog_fail=False;chart_data=None
 prompts=[dict(id=9,title='原文测试',category_name='运营',excerpt='原始内容',is_favorite=0,content='\\- 原文\nC:\\tools\\run')]
 website_income=[dict(id=1,income_month='2026-11',source='Affiliate',currency='USD',amount=10,origin='website',memo='keep')]
 adsense_income=[dict(id=7,adsense_account_id=3,income_month='2026-11',amount_usd=100,amount_cny=700,transfer_date='2026-12-01',memo='keep')]
@@ -24,7 +24,7 @@ class Handler(BaseHTTPRequestHandler):
   elif path=='websites?view=extension':data=[dict(id=1,domains=['example.test']),dict(id=2,domains=['other.test'])]
   elif path.endswith('extension-context?view=gsc'):gsc_status_reads.append(path);data=dict(gsc_saved_at=None)
   elif path.endswith('extension-context'):
-   context_reads.append(path);one='/1/' in path;data=dict(website=site if one else {**site,'id':2,'name':'Other','next_action':'Other action'},domains=[domain] if one else [],tasks=[t for t in tasks if t['status']!='已完成'] if one else [],gsc=None)
+   context_reads.append(path);one='/1/' in path;data=dict(website=site if one else {**site,'id':2,'name':'Other','next_action':'Other action'},domains=[domain] if one else [],tasks=[t for t in tasks if t['status']!='已完成'] if one else [],gsc=chart_data if one else None)
   elif path.startswith('extension-catalog?kind='):
    kind=path.split('kind=')[1];status=500 if catalog_fail else 200;data={'domains':[domain,{**domain,'id':2,'domain':'other.test'}],'accounts':[dict(id=2,name='Cloudflare',provider='cloudflare',status='正常')],'resources':[],'adsense':[dict(id=3,name='AdSense main',currency='USD',status='正常')]}[kind]
   elif path.startswith('prompts?'):prompt_reads.append(path);data=dict(items=[dict(id=10,title='原文测试',category_name='技术',excerpt='第二页',is_favorite=0)] if 'page=2' in path else [{k:v for k,v in prompts[0].items() if k!='content'}],total=21,page=2 if 'page=2' in path else 1,page_size=20)
@@ -51,17 +51,17 @@ class Handler(BaseHTTPRequestHandler):
   self.send_response(status);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps(dict(status=status,message='保存失败' if status==500 else '成功',data=data)).encode())
 http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_address[1])
 with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_playwright() as p:
- unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension 4',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://other.test/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
+ unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension 4',unpacked);manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://other.test/*','https://example.test/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
  context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000})
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker');panel=context.new_page();panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
- panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect_tool(panel,'MD');navigate(panel,'网站');panel.get_by_label('目标网站').select_option('1')
+ panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect_tool(panel,'MD');navigate(panel,'网站');panel.get_by_label('目标网站',exact=True).select_option('1')
  # Chrome supplies the heading; the fixed footer exposes six actions and keeps logout in More.
  expect(panel.get_by_text('网站管理助手',exact=True)).to_have_count(0)
  assert panel.get_by_role('navigation',name='收集入口').bounding_box()['y']<=16
  expect(panel.get_by_role('button',name='更多操作',exact=True)).to_be_visible()
  expect(panel.get_by_role('menuitem',name='退出',exact=True)).to_have_count(0)
  # Check every plugin surface at sidebar widths, with domain-only options and compact navigation.
- expect(panel.get_by_label('目标网站').locator('option[value="1"]')).to_have_text('example.test')
+ expect(panel.get_by_label('目标网站',exact=True).locator('option[value="1"]')).to_have_text('example.test')
  # An unsupported cache is rejected without implicit conversion; explicit refresh uses the current API.
  original_sites=worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');return sites}")
  worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');sites.items=sites.items.map(site=>({...site,domains:site.domains.map(domain=>({domain,is_primary:1}))}));await chrome.storage.local.set({sites})}")
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  panel.reload();expect(panel.get_by_role('alert')).to_contain_text('网站域名格式无效')
  assert worker.evaluate("async()=>{const {sites}=await chrome.storage.local.get('sites');return sites}")==unsupported_sites
  worker.evaluate("sites=>chrome.storage.local.set({sites})",original_sites)
- panel.reload();expect_tool(panel,'MD');navigate(panel,'网站');expect(panel.get_by_label('目标网站').locator('option[value="1"]')).to_have_text('example.test');panel.get_by_label('目标网站').select_option('1')
+ panel.reload();expect_tool(panel,'MD');navigate(panel,'网站');expect(panel.get_by_label('目标网站',exact=True).locator('option[value="1"]')).to_have_text('example.test');panel.get_by_label('目标网站',exact=True).select_option('1')
  assert panel.get_by_role('navigation',name='收集入口').bounding_box()['height']<=44
  assert not gsc_status_reads
  # Rules stay beside the site label; help must not move the capture controls or query the API.
@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  expect(help_button).to_be_visible()
  for width in [320,430,640]:
   panel.set_viewport_size({'width':width,'height':900})
-  label=panel.locator('label[for="website"]').bounding_box();picker=panel.get_by_label('目标网站').bounding_box();refresh=panel.get_by_role('button',name='刷新网站列表',exact=True).bounding_box()
+  label=panel.locator('label[for="website"]').bounding_box();picker=panel.get_by_label('目标网站',exact=True).bounding_box();refresh=panel.get_by_role('button',name='刷新网站列表',exact=True).bounding_box()
   assert label['x']+label['width']<=picker['x'] and picker['x']+picker['width']<=refresh['x']
   assert abs(label['y']+label['height']/2-(picker['y']+picker['height']/2))<=2
   read=panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)
@@ -86,8 +86,8 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   before_help=read.bounding_box()
   assert before_help['y']>=picker['y']+picker['height']
   assert read.inner_text()==''
-  panel.get_by_label('目标网站').focus();panel.keyboard.press('Tab');expect(panel.get_by_role('button',name='刷新网站列表',exact=True)).to_be_focused()
-  help_button.hover();tip=panel.get_by_role('tooltip');expect(tip).to_be_visible()
+  panel.get_by_label('目标网站',exact=True).focus();panel.keyboard.press('Tab');expect(panel.get_by_role('button',name='刷新网站列表',exact=True)).to_be_focused()
+  help_button.hover();tip=panel.get_by_role('tooltip',name=re.compile('^Web · 无筛选'));expect(tip).to_be_visible()
   box=tip.bounding_box();assert box['x']>=8 and box['x']+box['width']<=width-8
   tip.hover();expect(tip).to_be_visible()
   panel.keyboard.press('Escape');expect(tip).not_to_be_visible()
@@ -123,14 +123,14 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  sheet.save('/tmp/domain-extension-compact-surfaces.png')
  navigate(panel,'录入');panel.get_by_label('页面总量',exact=True).focus();panel.keyboard.press('Tab');expect(panel.get_by_label('计算器数量',exact=True)).to_be_focused();assert panel.get_by_label('计算器数量',exact=True).evaluate("getComputedStyle(document.activeElement).outlineStyle")!='none'
  assert len(gsc_status_reads)==0
- navigate(panel,'GSC');panel.get_by_label('目标网站').select_option('');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();panel.get_by_label('目标网站').select_option('1')
+ navigate(panel,'GSC');panel.get_by_label('目标网站',exact=True).select_option('');expect(panel.get_by_role('button',name='读取当前 GSC 页面',exact=True)).to_be_disabled();panel.get_by_label('目标网站',exact=True).select_option('1')
  panel.set_viewport_size({'width':430,'height':1000});navigate(panel,'网站')
- card=panel.get_by_role('region',name='当前网站工作台');expect(card.get_by_role('heading',name='Example',exact=True)).to_be_visible();card.get_by_text('域名到期',exact=True).click();expect(card.get_by_text('临近到期',exact=False)).to_be_visible();assert len(context_reads)==1
+ card=panel.get_by_role('region',name='当前网站工作台');expect(card.get_by_role('heading',name='Example',exact=True)).to_be_visible();expect(card.get_by_text('90 天内到期',exact=False)).to_be_visible();expect(card.get_by_role('button',name='刷新本站',exact=True)).to_have_count(0);assert len(context_reads)==1
  card.get_by_text('编辑下一步与阶段',exact=True).click();expect(card.get_by_label('下一步',exact=True)).to_be_visible();card.get_by_label('下一步',exact=True).fill('站点一的草稿')
- panel.get_by_label('目标网站').select_option('2');expect(card.get_by_role('heading',name='Other',exact=True)).to_be_visible();card.get_by_text('编辑下一步与阶段',exact=True).click();expect(card.get_by_label('下一步',exact=True)).to_have_value('Other action')
- panel.get_by_label('目标网站').select_option('1');expect(card.get_by_label('下一步',exact=True)).to_have_value('站点一的草稿');assert len(context_reads)==2
+ panel.get_by_label('目标网站',exact=True).select_option('2');expect(card.get_by_role('heading',name='Other',exact=True)).to_be_visible();card.get_by_text('编辑下一步与阶段',exact=True).click();expect(card.get_by_label('下一步',exact=True)).to_have_value('Other action')
+ panel.get_by_label('目标网站',exact=True).select_option('1');expect(card.get_by_label('下一步',exact=True)).to_have_value('站点一的草稿');assert len(context_reads)==2
  panel.reload();expect_tool(panel,'MD');navigate(panel,'网站');expect(card.get_by_label('下一步',exact=True)).to_have_value('站点一的草稿');assert len(context_reads)==2
- site['stage']='发展';card.get_by_role('button',name='刷新本站',exact=True).click();expect(card.get_by_text('发展',exact=True)).to_be_visible()
+ site['stage']='增长';panel.get_by_role('button',name='刷新网站列表',exact=True).click();expect(card.locator('.context-title .hint')).to_have_text('增长')
  fail=True;card.get_by_role('button',name='保存下一步',exact=True).click();expect(card.get_by_role('alert')).to_contain_text('保存失败');expect(card.get_by_label('下一步',exact=True)).to_have_value('站点一的草稿');fail=False
  card.get_by_role('button',name='保存下一步',exact=True).click();expect(card.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','websites/1',dict(next_action='站点一的草稿'));assert len(context_reads)==4
  card.get_by_role('button',name=re.compile('优化标题')).click();card.get_by_label('完成摘要').fill('任务一草稿');card.get_by_role('button',name=re.compile('检查部署')).click();card.get_by_label('完成摘要').fill('任务二草稿');card.get_by_role('button',name=re.compile('优化标题')).click();expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');panel.reload();expect_tool(panel,'MD');navigate(panel,'网站');expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');card.get_by_label('任务状态',exact=True).select_option('已完成');card.get_by_label('完成摘要').fill('已修改标题');card.get_by_role('button',name='更新任务',exact=True).click();expect(card.get_by_role('status')).to_contain_text('任务已更新');assert requests[-1]==('PUT','websites/1/tasks/11',dict(status='已完成',completion_summary='已修改标题'))
@@ -140,26 +140,40 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  settings.get_by_role('button',name=re.compile('^网站名称')).click();settings.get_by_label('网站名称',exact=True).fill('Edited Example')
  settings.get_by_role('button',name=re.compile('^管理电脑')).click();settings.get_by_label('管理电脑',exact=True).fill('Mac Mini Draft')
  settings.get_by_role('button',name='撤销管理电脑的修改（未保存）',exact=True).click();expect(settings.get_by_role('button',name='撤销管理电脑的修改（未保存）',exact=True)).to_have_count(0)
- settings.get_by_role('button',name=re.compile('^页面数')).click();settings.get_by_label('页面数',exact=True).fill('0')
- settings.get_by_role('button',name=re.compile('^文章数')).click();settings.get_by_label('文章数',exact=True).fill('5')
- settings.get_by_label('本次内容数量的统计日期',exact=True).fill('2026-12-03')
- settings.get_by_role('button',name=re.compile('^GSC')).click();settings.get_by_label('GSC开通状态',exact=True).select_option('已开通')
+ settings.get_by_role('button',name=re.compile('^技术栈')).click();settings.get_by_label('技术栈',exact=True).select_option('WordPress')
+ settings.get_by_role('button',name=re.compile('^网站归属')).click();settings.get_by_label('网站归属',exact=True).select_option('企业客户网站')
+ settings.get_by_role('button',name=re.compile('^新站标记')).click();settings.get_by_label('新站标记',exact=True).select_option('1')
+ expect(settings.get_by_role('button',name=re.compile('^GSC|^页面数|^文章数|^计算器数'))).to_have_count(0)
  expect(settings.get_by_role('button',name=re.compile('保存全部修改'))).to_contain_text('4');assert len(requests)==before
- panel.get_by_label('目标网站').select_option('2');panel.get_by_label('目标网站').select_option('1');expect(settings.get_by_label('网站名称',exact=True)).to_have_value('Edited Example')
- fail=True;settings.get_by_role('button',name=re.compile('保存全部修改')).click();expect(settings.get_by_role('alert')).to_contain_text('保存失败');expect(settings.get_by_label('文章数',exact=True)).to_have_value('5');fail=False
+ panel.get_by_label('目标网站',exact=True).select_option('2');panel.get_by_label('目标网站',exact=True).select_option('1');expect(settings.get_by_label('网站名称',exact=True)).to_have_value('Edited Example')
+ fail=True;settings.get_by_role('button',name=re.compile('保存全部修改')).click();expect(settings.get_by_role('alert')).to_contain_text('保存失败');expect(settings.get_by_label('网站归属',exact=True)).to_have_value('企业客户网站');fail=False
  settings.get_by_role('button',name=re.compile('保存全部修改')).click();expect(settings.get_by_role('button',name=re.compile('撤销.*的修改'))).to_have_count(0)
- assert requests[-1]==('PATCH','websites/1',dict(name='Edited Example',page_count=0,article_count=5,content_stats_updated_date='2026-12-03',gsc_connected='已开通')) and len(requests)==before+2
+ assert requests[-1]==('PATCH','websites/1',dict(name='Edited Example',platform='WordPress',platform_other=None,ownership='企业客户网站',new_site_override=1)) and len(requests)==before+2
+ chart_data=dict(data=dict(property='sc-domain:example.test',period_start='2026-09-29',period_end='2026-11-29',preset='3_months',search_type='web',filters=[],sort='clicks_desc',summary=dict(clicks=2,impressions=234,ctr=0.9,position=26.2),daily=[dict(date='2026-11-29',clicks=2,impressions=234,ctr=0.9,position=26.2)]),saved_at='2026-12-01T17:38:00Z')
+ site['gsc_saved_at']='2026-12-01T17:38:00Z';panel.get_by_role('button',name='刷新网站列表',exact=True).click()
+ for width in [320,430,640]:
+  panel.set_viewport_size({'width':width,'height':1000});metrics=card.locator('.gsc-metric');expect(metrics).to_have_count(4)
+  boxes=[metrics.nth(index).bounding_box() for index in range(4)];assert max(box['y'] for box in boxes)-min(box['y'] for box in boxes)<1
+  assert [metrics.nth(index).locator('.gsc-metric-label').inner_text().replace('✓','').strip() for index in range(4)]==['总点击','总展示','点击率','排名']
+  receipt=card.locator('.context-sync');assert receipt.evaluate('el=>el.scrollWidth<=el.clientWidth')
+ panel.set_viewport_size({'width':430,'height':1000})
  # A matched page follows automatically; manual choice is retained within that page.
- source_page=context.new_page();context.route('https://other.test/**',lambda route:route.fulfill(content_type='text/html',body='<p>Reference</p>'));source_page.goto('https://other.test/article');source_page.bring_to_front();expect_tool(panel,'网站');expect(panel.get_by_label('目标网站')).to_have_value('2')
- panel.get_by_label('目标网站').select_option('1');expect(panel.get_by_role('button',name=re.compile('使用当前网站$'))).to_be_visible()
+ source_page=context.new_page()
+ context.route('https://example.test/wp-admin/edit.php**',lambda route:route.fulfill(content_type='text/html',body='<ul class="subsubsub"><li class="publish"><a>Published <span class="count">(12)</span></a></li></ul>'))
+ before=len(requests);source_page.goto('https://example.test/wp-admin/edit.php');source_page.bring_to_front();expect_tool(panel,'网站');expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1')
+ detected=card.get_by_role('region',name='识别内容数量',exact=True);expect(detected).to_contain_text('已识别发布文章 12 篇');assert len(requests)==before
+ detected.get_by_role('button',name='确认更新文章数',exact=True).evaluate('el=>el.click()');expect(detected).to_have_count(0);assert requests[-1][2]['article_count']==12 and 'calculator_count' not in requests[-1][2] and 'page_count' not in requests[-1][2]
+ source_page.goto('https://example.test/wp-admin/edit.php?s=filtered');source_page.bring_to_front();expect(detected).to_contain_text('未筛选');assert len(requests)==before+1
+ context.route('https://other.test/**',lambda route:route.fulfill(content_type='text/html',body='<p>Reference</p>'));source_page.goto('https://other.test/article');source_page.bring_to_front();expect_tool(panel,'网站');expect(panel.get_by_label('目标网站',exact=True)).to_have_value('2')
+ panel.get_by_label('目标网站',exact=True).select_option('1');expect(panel.get_by_role('button',name=re.compile('使用当前网站$'))).to_be_visible()
  for nav,visible in [('网站',True),('提示词',False),('续费',False),('MD',False),('维护',True)]:
   source_page.bring_to_front();navigate(panel,nav,preserve_page=True)
   suggestion=panel.get_by_role('button',name=re.compile('使用当前网站$'))
   if visible:expect(suggestion).to_be_visible()
   else:expect(suggestion).to_have_count(0)
- panel.get_by_role('button',name=re.compile('使用当前网站$')).click();expect(panel.get_by_label('目标网站')).to_have_value('2')
+ panel.get_by_role('button',name=re.compile('使用当前网站$')).click();expect(panel.get_by_label('目标网站',exact=True)).to_have_value('2')
  expect_tool(panel,'维护')
- panel.get_by_label('目标网站').select_option('1');source_page.close()
+ panel.get_by_label('目标网站',exact=True).select_option('1');source_page.close()
  # Renewal requires recognition before a precise one-field update.
  navigate(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料');renew.get_by_label('续费页面内容').fill('Domain: example.test');renew.get_by_role('button',name='识别到期日',exact=True).click();expect(renew.get_by_role('alert')).to_be_visible();expect(renew.get_by_label('续费页面内容')).to_have_value('Domain: example.test');renew.get_by_label('续费页面内容').fill('Domain: example.test\nRegistration: 2026-01-01\nExpires: 2028-01-01');renew.get_by_role('button',name='识别到期日',exact=True).click();expect(renew.get_by_label('新的到期日')).to_have_value('2028-01-01');expect(renew.get_by_role('alert')).to_have_count(0);renew.get_by_role('button',name='更新到期日').click();expect(renew.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','domains/1',dict(expiry_date='2028-01-01'))
  # Switching domains retains each unfinished expiry edit and raw source.
@@ -171,25 +185,25 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  library.get_by_label('只看收藏').uncheck();expect(library.get_by_role('button',name='搜索',exact=True)).to_be_enabled()
  library.get_by_role('button',name='下一页').click();expect(library.get_by_text('技术 · 原文测试',exact=True)).to_be_visible();library.get_by_role('button',name=re.compile('^(运营|技术) · 原文测试$')).click();expect(library.get_by_label('提示词原文')).to_have_value('page two raw');library.get_by_role('button',name='上一页').click();expect(library.get_by_text('运营 · 原文测试',exact=True)).to_be_visible()
  # A preview is invalidated as soon as its address changes.
- navigate(panel,'维护');maintenance=panel.get_by_role('region',name='维护地址',exact=True);maintenance.get_by_label('新的维护地址').fill('https://github.com/acme/demo/tree/main?token=SECRET');maintenance.get_by_role('button',name='检查并预览').click();expect(maintenance.get_by_role('button',name='确认更新')).to_be_visible();maintenance.get_by_label('新的维护地址').fill('https://github.com/acme/other');expect(maintenance.get_by_role('button',name='确认更新')).to_have_count(0);maintenance.get_by_role('button',name='检查并预览').click();maintenance.get_by_role('button',name='确认更新').click();expect(maintenance.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','websites/1',dict(github_push_url='https://github.com/acme/other.git'))
+ navigate(panel,'维护');panel.get_by_label('目标网站',exact=True).select_option('1');maintenance=panel.get_by_role('region',name='维护地址',exact=True);maintenance.get_by_label('新的维护地址').fill('https://github.com/acme/demo/tree/main?token=SECRET');maintenance.get_by_role('button',name='检查并预览').click();expect(maintenance.get_by_role('button',name='确认更新')).to_be_visible();maintenance.get_by_label('新的维护地址').fill('https://github.com/acme/other');expect(maintenance.get_by_role('button',name='确认更新')).to_have_count(0);maintenance.get_by_role('button',name='检查并预览').click();maintenance.get_by_role('button',name='确认更新').click();expect(maintenance.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','websites/1',dict(github_push_url='https://github.com/acme/other.git'))
  maintenance.get_by_label('维护用途').select_option('resource');maintenance.get_by_label('服务账号').select_option('2');maintenance.get_by_label('资源名称').fill('demo');maintenance.get_by_label('项目或仓库地址').fill('https://dash.cloudflare.com/abc/pages/view/demo/production?token=SECRET');maintenance.get_by_role('button',name='检查并预览').click();maintenance.get_by_role('button',name='确认更新').click();expect(maintenance.get_by_role('status')).to_contain_text('已更新');assert requests[-1][2]['resource_url']=='https://dash.cloudflare.com/abc/pages/view/demo' and requests[-1][2]['account_id']==2
  # Existing month values must be read and previewed; AdSense auxiliary fields survive.
  navigate(panel,'收入');income=panel.get_by_role('region',name='登记月收入',exact=True);income.get_by_text('从月度报表识别',exact=True).click();income.get_by_label('月度报表内容').fill('无月份的报表');income.get_by_role('button',name='识别月度数据').click();expect(income.get_by_role('alert')).to_be_visible();expect(income.get_by_label('月度报表内容')).to_have_value('无月份的报表');income.get_by_label('月度报表内容').fill('月份: 2026-11\n币种: USD\n月收入: 0.00');income.get_by_role('button',name='识别月度数据').click();expect(income.get_by_role('alert')).to_have_count(0);income.get_by_label('收入来源').fill('Affiliate');income.get_by_label('已确认收入主体、月份和金额口径').check();income.get_by_role('button',name='读取已有值并预览').click();expect(income.get_by_text('已有值：10 USD',exact=True)).to_be_visible();income.get_by_role('button',name='确认保存').click();expect(income.get_by_role('status')).to_contain_text('已保存');assert requests[-1][2]['amount']==0 and requests[-1][2]['memo']=='keep'
- income.get_by_label('收入主体',exact=True).select_option('adsense');income.get_by_label('AdSense 账号',exact=True).select_option('3');income.get_by_label('美元金额').fill('120');income.get_by_label('统计月份',exact=True).fill('2026-11');expect(panel.get_by_label('目标网站')).to_have_count(0);panel.reload();expect_tool(panel,'MD');navigate(panel,'收入');expect(income.get_by_label('收入主体',exact=True)).to_have_value('adsense');expect(panel.get_by_label('目标网站')).to_have_count(0);expect(income.get_by_label('美元金额')).to_have_value('120');income.get_by_label('收入主体',exact=True).select_option('website');expect(panel.get_by_label('目标网站')).to_have_value('1');expect(income.get_by_label('收入来源')).to_have_value('Affiliate');income.get_by_label('收入主体',exact=True).select_option('adsense');expect(income.get_by_label('美元金额')).to_have_value('120');income.get_by_label('已确认收入主体、月份和金额口径').check();income.get_by_role('button',name='读取已有值并预览').click();expect(income.get_by_text('已有值：100 USD',exact=True)).to_be_visible();income.get_by_role('button',name='确认保存').click();expect(income.get_by_role('status')).to_contain_text('已保存');assert requests[-1]==('POST','adsense/income',dict(adsense_account_id=3,income_month='2026-11',amount_usd=120,amount_cny=700,transfer_date='2026-12-01',memo='keep'))
+ income.get_by_label('收入主体',exact=True).select_option('adsense');income.get_by_label('AdSense 账号',exact=True).select_option('3');income.get_by_label('美元金额').fill('120');income.get_by_label('统计月份',exact=True).fill('2026-11');expect(panel.get_by_label('目标网站',exact=True)).to_have_count(0);panel.reload();expect_tool(panel,'MD');navigate(panel,'收入');expect(income.get_by_label('收入主体',exact=True)).to_have_value('adsense');expect(panel.get_by_label('目标网站',exact=True)).to_have_count(0);expect(income.get_by_label('美元金额')).to_have_value('120');income.get_by_label('收入主体',exact=True).select_option('website');expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1');expect(income.get_by_label('收入来源')).to_have_value('Affiliate');income.get_by_label('收入主体',exact=True).select_option('adsense');expect(income.get_by_label('美元金额')).to_have_value('120');income.get_by_label('已确认收入主体、月份和金额口径').check();income.get_by_role('button',name='读取已有值并预览').click();expect(income.get_by_text('已有值：100 USD',exact=True)).to_be_visible();income.get_by_role('button',name='确认保存').click();expect(income.get_by_role('status')).to_contain_text('已保存');assert requests[-1]==('POST','adsense/income',dict(adsense_account_id=3,income_month='2026-11',amount_usd=120,amount_cny=700,transfer_date='2026-12-01',memo='keep'))
  # Current-page discoveries retain external sources instead of creating an owned website.
  worker.evaluate("chrome.storage.local.set({pendingCapture:{id:'task-source',mode:'task',title:'Reference article',text:'Check calculator accuracy',url:'https://reference.test/article'}})")
- expect(panel.get_by_role('button',name='载入收集内容')).to_be_visible();panel.get_by_role('button',name='载入收集内容').click();expect(panel.get_by_label('录入内容')).to_have_value('task');expect(panel.get_by_label('任务描述',exact=True)).to_have_value('Check calculator accuracy\n\n来源：https://reference.test/article');expect(panel.get_by_label('目标网站')).to_have_value('1')
+ expect(panel.get_by_role('button',name='载入收集内容')).to_be_visible();panel.get_by_role('button',name='载入收集内容').click();expect(panel.get_by_label('录入内容')).to_have_value('task');expect(panel.get_by_label('任务描述',exact=True)).to_have_value('Check calculator accuracy\n\n来源：https://reference.test/article');expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1')
  panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('status')).to_contain_text('已保存');expect(panel.get_by_label('录入内容')).to_have_value('task');panel.get_by_label('录入内容').select_option('metrics');panel.get_by_label('录入内容').select_option('task');expect(panel.get_by_label('任务标题',exact=True)).to_have_value('');expect(panel.get_by_label('任务描述',exact=True)).to_have_value('')
  panel.get_by_label('录入内容').select_option('metrics');panel.get_by_text('识别内容数量',exact=True).click();panel.get_by_label('明确的统计字段').fill('公开页面总量: 124\n文章数量: 30\n计算器数量: 18');panel.get_by_role('button',name='识别统计文字').click();panel.get_by_role('button',name='检查后带入数量').click();expect(panel.get_by_label('页面总量',exact=True)).to_have_value('124');expect(panel.get_by_label('文章数量',exact=True)).to_have_value('30')
  # The real Chrome injection reads a published total, never table rows or All/Draft counts.
  context.route(origin+'/wp-admin/**',lambda route:route.fulfill(content_type='text/html',body='<ul class="subsubsub"><li class="all">All <span class="count">(1,500)</span></li><li class="publish">Published <span class="count">(1,230)</span></li><li class="draft">Draft <span class="count">(270)</span></li></ul><table><tr><td>One row</td></tr><tr><td>Two rows</td></tr></table>'))
- wp=context.new_page();wp.goto(origin+'/wp-admin/edit.php');wp.bring_to_front();expect_tool(panel,'MD');navigate(panel,'录入',preserve_page=True);panel.get_by_text('识别内容数量',exact=True).click();panel.evaluate("document.querySelector('[aria-label=\"读取 WordPress 已发布数\"]').click()")
- expect(panel.get_by_text('WordPress 文章列表 · 已发布总数',exact=False)).to_be_visible();expect(panel.get_by_label('文章数量',exact=True)).to_have_value('30');panel.get_by_label('目标网站').select_option('2');expect(panel.get_by_role('button',name='检查后带入数量')).to_have_count(0);panel.get_by_label('目标网站').select_option('1')
- wp.goto(origin+'/wp-admin/edit.php?s=filtered');wp.bring_to_front();expect_tool(panel,'MD');navigate(panel,'录入',preserve_page=True);panel.get_by_text('识别内容数量',exact=True).click();panel.evaluate("document.querySelector('[aria-label=\"读取 WordPress 已发布数\"]').click()")
+ wp=context.new_page();wp.goto(origin+'/wp-admin/edit.php');wp.bring_to_front();expect_tool(panel,'MD');navigate(panel,'录入',preserve_page=True);panel.get_by_label('目标网站',exact=True).evaluate("el=>{el.value='1';el.dispatchEvent(new Event('change',{bubbles:true}))}");expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1');panel.get_by_text('识别内容数量',exact=True).click();panel.evaluate("document.querySelector('[aria-label=\"读取 WordPress 已发布数\"]').click()")
+ expect(panel.get_by_text('WordPress 文章列表 · 已发布总数',exact=False)).to_be_visible();expect(panel.get_by_label('文章数量',exact=True)).to_have_value('30');panel.get_by_label('目标网站',exact=True).select_option('2');expect(panel.get_by_role('button',name='检查后带入数量')).to_have_count(0);panel.get_by_label('目标网站',exact=True).select_option('1')
+ wp.goto(origin+'/wp-admin/edit.php?s=filtered');wp.bring_to_front();expect_tool(panel,'MD');navigate(panel,'录入',preserve_page=True);panel.get_by_label('目标网站',exact=True).evaluate("el=>{el.value='1';el.dispatchEvent(new Event('change',{bubbles:true}))}");expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1');panel.get_by_text('识别内容数量',exact=True).click();panel.evaluate("document.querySelector('[aria-label=\"读取 WordPress 已发布数\"]').click()")
  expect(panel.get_by_role('alert')).to_contain_text('未筛选');expect(panel.get_by_label('文章数量',exact=True)).to_have_value('30')
- wp.goto(origin+'/wp-admin/edit.php?plugin_filter=mine');wp.bring_to_front();expect_tool(panel,'MD');navigate(panel,'录入',preserve_page=True);panel.get_by_text('识别内容数量',exact=True).click();panel.evaluate("document.querySelector('[aria-label=\"读取 WordPress 已发布数\"]').click()")
+ wp.goto(origin+'/wp-admin/edit.php?plugin_filter=mine');wp.bring_to_front();expect_tool(panel,'MD');navigate(panel,'录入',preserve_page=True);panel.get_by_label('目标网站',exact=True).evaluate("el=>{el.value='1';el.dispatchEvent(new Event('change',{bubbles:true}))}");expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1');panel.get_by_text('识别内容数量',exact=True).click();panel.evaluate("document.querySelector('[aria-label=\"读取 WordPress 已发布数\"]').click()")
  expect(panel.get_by_role('alert')).to_contain_text('未筛选')
- wp.goto(origin+'/wp-admin/edit.php');wp.bring_to_front();expect_tool(panel,'MD');navigate(panel,'录入',preserve_page=True);panel.get_by_text('识别内容数量',exact=True).click();panel.evaluate("document.querySelector('[aria-label=\"读取 WordPress 已发布数\"]').click()")
+ wp.goto(origin+'/wp-admin/edit.php');wp.bring_to_front();expect_tool(panel,'MD');navigate(panel,'录入',preserve_page=True);panel.get_by_label('目标网站',exact=True).evaluate("el=>{el.value='1';el.dispatchEvent(new Event('change',{bubbles:true}))}");expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1');panel.get_by_text('识别内容数量',exact=True).click();panel.evaluate("document.querySelector('[aria-label=\"读取 WordPress 已发布数\"]').click()")
  expect(panel.get_by_role('button',name='检查后带入数量')).to_be_visible();panel.get_by_label('已核对来源归属').check();panel.get_by_role('button',name='检查后带入数量').click();expect(panel.get_by_label('文章数量',exact=True)).to_have_value('1230');expect(panel.get_by_label('页面总量',exact=True)).to_have_value('124')
  panel.set_viewport_size({'width':320,'height':900});expect(panel.get_by_role('toolbar',name='快捷工具')).to_have_class(re.compile('icons-only'));assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth');panel.screenshot(path='/tmp/domain-extension-workbench.png',full_page=True)
  # Expired sessions retain same-user drafts, while another login cannot inherit their UI state.
@@ -198,7 +212,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  unauthorized=True;panel.get_by_role('button',name=re.compile('^(保存指标|保存)$')).click();expect(panel.get_by_role('button',name='登录并连接',exact=True)).to_be_visible();unauthorized=False
  panel.get_by_label('用户名',exact=True).fill('another');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();navigate(panel,'录入');expect(panel.get_by_label('文章数量',exact=True)).to_have_value('')
  # Failed initial catalog reads cannot prevent local draft restore or persistence.
- panel.get_by_label('目标网站').select_option('1');catalog_fail=True
+ panel.get_by_label('目标网站',exact=True).select_option('1');catalog_fail=True
  for nav,region,label,value in [('续费','域名续费资料','续费页面内容','offline renewal'),('维护','维护地址','新的维护地址','https://github.com/acme/offline'),('收入','登记月收入','月度报表内容','offline income')]:
   worker.evaluate("chrome.storage.local.remove('cache')")
   navigate(panel,nav);section=panel.get_by_role('region',name=region,exact=True);expect(section.get_by_role('alert')).to_be_visible();
@@ -209,10 +223,10 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   if nav in ['维护','收入']:
    retry=section.get_by_role('button',name='重试读取维护资料' if nav=='维护' else '重试读取收入资料',exact=True);expect(retry).to_be_enabled();catalog_fail=False;retry.click();expect(section.get_by_role('alert')).to_have_count(0);expect(section.get_by_label(label,exact=True)).to_have_value(value);catalog_fail=True
  catalog_fail=False
- navigate(panel,'网站');panel.get_by_label('目标网站').select_option('1')
+ navigate(panel,'网站');panel.get_by_label('目标网站',exact=True).select_option('1')
  for name,kind in [('登记工作','work'),('添加任务','task')]:
   card.get_by_role('button',name=name,exact=True).click();expect(panel.get_by_label('录入内容')).to_have_value(kind);navigate(panel,'网站')
- card.get_by_role('button',name='查看 GSC',exact=True).click();expect_tool(panel,'GSC')
+ card.get_by_role('button',name=re.compile('^(同步|更新) GSC$')).click();expect_tool(panel,'GSC')
  # Local draft write failures must be visible while the current input remains intact.
  navigate(panel,'录入');panel.get_by_label('录入内容').select_option('metrics')
  panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage.bind(chrome.runtime);chrome.runtime.sendMessage=message=>message.type==='DRAFT'?Promise.resolve({ok:false,error:'fixture draft write failed'}):window.realSend(message)}")
@@ -225,7 +239,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  migration_input=pathlib.Path(tmp)/'migration-input.json';migration_output=pathlib.Path(tmp)/'migration-output.json';migration_input.write_text(json.dumps(exported));migration_input.chmod(0o600)
  subprocess.run(['node',str(ROOT/'scripts/migrate-extension-drafts.mjs'),'--input',str(migration_input),'--output',str(migration_output)],check=True,capture_output=True,text=True)
  worker.evaluate('snapshot=>chrome.storage.local.set(snapshot)',json.loads(migration_output.read_text()))
- panel=context.new_page();panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html');expect_tool(panel,'MD');navigate(panel,'网站');panel.get_by_label('目标网站').select_option('1')
+ panel=context.new_page();panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html');expect_tool(panel,'MD');navigate(panel,'网站');panel.get_by_label('目标网站',exact=True).select_option('1')
  before_migration_reads=len(requests)
  navigate(panel,'收入');income=panel.get_by_role('region',name='登记月收入',exact=True);expect(income.get_by_label('收入金额',exact=True)).to_have_value('23');expect(income.get_by_label('统计月份',exact=True)).to_have_value('2026-11')
  navigate(panel,'续费');renewal=panel.get_by_role('region',name='域名续费资料',exact=True);renewal.get_by_label('已有域名',exact=True).select_option('1');expect(renewal.get_by_label('续费页面内容',exact=True)).to_have_value('migrated renewal');expect(renewal.get_by_label('新的到期日',exact=True)).to_have_value('2029-01-02')

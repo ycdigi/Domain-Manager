@@ -20,6 +20,6 @@ export const onRequestGet:PagesFunction<Env>=async context=>{
    context.env.DB.prepare(`SELECT gsc_json,gsc_saved_at FROM website_top_page_snapshots WHERE website_id=? AND gsc_saved_at IS NOT NULL AND gsc_json IS NOT NULL ORDER BY gsc_saved_at DESC LIMIT 1`).bind(id)
   ])
   const website=sites.results?.[0],snapshot=gsc.results?.[0] as {gsc_json:string;gsc_saved_at:string}|undefined
-  return website?json({website,domains:domains.results||[],tasks:tasks.results||[],gsc:snapshot?{data:JSON.parse(snapshot.gsc_json),saved_at:snapshot.gsc_saved_at}:null}):json(null,404,'网站不存在')
+  return website?json({website:{...website,...(snapshot?{gsc_connected:'已开通'}:{})},domains:domains.results||[],tasks:tasks.results||[],gsc:snapshot?{data:JSON.parse(snapshot.gsc_json),saved_at:snapshot.gsc_saved_at}:null}):json(null,404,'网站不存在')
  }catch(error){return managementError(error)}
 }

@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix='domain-toolbar-test-') as tmp,sync_play
  context.route('https://example.test/**',lambda route:route.fulfill(content_type='text/html',body='<html><head><meta charset="UTF-8"><title>Example title</title></head><body><pre id="selection">运营.检查页面\n保留提示词原文</pre></body></html>'))
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker')
  panel=context.new_page();errors=[];panel.on('pageerror',lambda e:errors.append(str(e)));panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
- panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect_tool(panel,'MD');navigate(panel,'网站');panel.get_by_label('目标网站').select_option('1')
+ panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect_tool(panel,'MD');navigate(panel,'网站');panel.get_by_label('目标网站',exact=True).select_option('1')
  # The compact tool trigger stays legible through hover, press and busy states.
  selected=panel.get_by_role('navigation',name='收集入口',exact=True).get_by_role('button',name='网站',exact=True)
  selected.hover();expect(selected).to_have_css('background-color','rgb(25, 90, 201)');expect(selected).to_have_css('color','rgb(255, 255, 255)')

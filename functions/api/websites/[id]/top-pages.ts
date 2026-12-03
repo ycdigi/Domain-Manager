@@ -31,11 +31,12 @@ export const onRequestPost:PagesFunction<Env> = async context => {
    const resource=body.gsc.property.startsWith('sc-domain:')?'https://'+body.gsc.property.slice(10)+'/':body.gsc.property
    if(!belongs(resource)||pages.some(page=>!gscPropertyContains(body.gsc!.property,page.url)))return json(null,400,'GSC 资源与网站或网页不匹配')
    const savedAt=new Date().toISOString(),date=todayShanghaiDate(),cutoff=new Date(Date.now()-gscIntervalMs).toISOString()
-   // One guarded statement makes concurrent clicks and other computers obey the same interval.
-   const saved=await context.env.DB.prepare(`INSERT INTO website_top_page_snapshots(website_id,recorded_date,pages_json,gsc_json,gsc_saved_at)
+   const writes=await context.env.DB.batch([context.env.DB.prepare(`INSERT INTO website_top_page_snapshots(website_id,recorded_date,pages_json,gsc_json,gsc_saved_at)
     SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM website_top_page_snapshots WHERE website_id=? AND gsc_saved_at>=?)
     ON CONFLICT(website_id,recorded_date) DO UPDATE SET pages_json=excluded.pages_json,gsc_json=excluded.gsc_json,gsc_saved_at=excluded.gsc_saved_at RETURNING recorded_date`)
-    .bind(id,date,JSON.stringify(pages),JSON.stringify(body.gsc),savedAt,id,cutoff).first()
+    .bind(id,date,JSON.stringify(pages),JSON.stringify(body.gsc),savedAt,id,cutoff),
+    context.env.DB.prepare(`UPDATE websites SET gsc_connected='已开通' WHERE id=? AND gsc_connected<>'已开通' AND EXISTS(SELECT 1 FROM website_top_page_snapshots WHERE website_id=? AND gsc_saved_at=? AND gsc_json IS NOT NULL)`).bind(id,id,savedAt)])
+   const saved=writes[0].results?.[0]
    if(!saved){const latest=await context.env.DB.prepare('SELECT MAX(gsc_saved_at) saved FROM website_top_page_snapshots WHERE website_id=?').bind(id).first<{saved:string|null}>();return json({next_update_at:gscNextUpdate(latest?.saved)},429,'GSC 距上次更新须超过 20 天')}
    return json({recorded_date:date,pages,gsc:body.gsc,gsc_saved_at:savedAt},201,'GSC 已保存')
   }

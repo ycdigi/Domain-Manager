@@ -74,7 +74,7 @@ def fixture(p,delay_init=False,saved_at=None,legacy_menu=False):
   panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
   if delay_init:
    expect(panel.get_by_label('服务地址',exact=True)).to_be_disabled();worker.evaluate('async()=>{await globalThis.initRead;chrome.storage.local.get=globalThis.realGet;globalThis.releaseInit()}')
-  panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect_tool(panel,'MD');navigate(panel,'网站');panel.get_by_label('目标网站').select_option('1')
+  panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect_tool(panel,'MD');navigate(panel,'网站');panel.get_by_label('目标网站',exact=True).select_option('1')
   try:
    yield context,worker,panel,page
    assert not errors,errors
@@ -159,7 +159,7 @@ def counts_source(p):
  with fixture(p) as (context,worker,panel,page):
   nav(panel,'录入');panel.get_by_text('识别内容数量',exact=True).click()
   context.route(origin+'/wp-admin/**',lambda route:route.fulfill(content_type='text/html',body='<ul class="subsubsub"><li class="publish"><span class="count">(123)</span></li></ul>'))
-  page.goto(origin+'/wp-admin/edit.php');page.bring_to_front();expect_tool(panel,'MD');navigate(panel,'录入',preserve_page=True);panel.get_by_text('识别内容数量',exact=True).click();panel.get_by_role('button',name='读取 WordPress 已发布数',exact=True).evaluate('el=>el.click()')
+  page.goto(origin+'/wp-admin/edit.php');page.bring_to_front();expect_tool(panel,'MD');navigate(panel,'录入',preserve_page=True);panel.get_by_label('目标网站',exact=True).evaluate("el=>{el.value='1';el.dispatchEvent(new Event('change',{bubbles:true}))}");expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1');panel.get_by_text('识别内容数量',exact=True).click();panel.get_by_role('button',name='读取 WordPress 已发布数',exact=True).evaluate('el=>el.click()')
   apply=panel.get_by_role('button',name='检查后带入数量',exact=True);expect(apply).to_be_visible();expect(apply).to_be_disabled()
   panel.get_by_label('已核对来源归属').check();apply.click();expect(panel.get_by_label('文章数量',exact=True)).to_have_value('123');assert not writes
 

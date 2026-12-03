@@ -58,6 +58,7 @@ const gscData=()=>({property:'https://example.test/',period_start:'2026-08-29',p
 test('GSC summary is atomic, keeps daily clicks untouched and server blocks updates for more than 20 days',async()=>{
  const body={...snapshot('2026-12-01',[page('a')]),gsc:gscData()}
  const first=await call(route,'onRequestPost',ctx(body,'POST'),201);assert.ok(first.gsc_saved_at);assert.equal(first.gsc.summary.clicks,20)
+ assert.equal(store.sql('SELECT gsc_connected FROM websites WHERE id=1')[0].gsc_connected,'已开通')
  await call(route,'onRequestPost',ctx({...body,recorded_date:'2099-12-01'},'POST'),429)
  assert.equal(store.sql('SELECT COUNT(*) n FROM website_top_page_snapshots')[0].n,1)
  assert.equal(store.sql('SELECT daily_clicks FROM websites WHERE id=1')[0].daily_clicks,null)
@@ -106,4 +107,17 @@ test('GSC picker status reads only the selected site receipt, without tasks or p
  const context=ctx();context.request=new Request('https://test.local/api/websites/1/extension-context?view=gsc',{headers:{Authorization:`Bearer ${token}`}})
  const data=await call('/functions/api/websites/[id]/extension-context.ts','onRequestGet',context)
  assert.deepEqual(data,{gsc_saved_at:null})
+})
+test('existing GSC snapshots imply connected on website and extension reads without rewriting history',async()=>{
+ store.sql('INSERT INTO website_top_page_snapshots(website_id,recorded_date,pages_json,gsc_json,gsc_saved_at) VALUES(1,?,?,?,?)',['2026-12-02','[]',JSON.stringify(gscData()),'2026-12-02T00:00:00Z'])
+ assert.equal((await call('/functions/api/websites/[id]/extension-context.ts','onRequestGet',ctx())).website.gsc_connected,'已开通')
+ const rows=await call('/functions/api/websites/index.ts','onRequestGet',ctx())
+ assert.equal(rows.find(site=>site.id===1).gsc_connected,'已开通');assert.equal(rows.find(site=>site.id===2).gsc_connected,'未知')
+ assert.equal(store.sql('SELECT gsc_connected FROM websites WHERE id=1')[0].gsc_connected,'未知')
+})
+test('failed GSC connection writes roll back the matching snapshot atomically',async()=>{
+ store.sql("CREATE TRIGGER reject_gsc_connection BEFORE UPDATE OF gsc_connected ON websites BEGIN SELECT RAISE(ABORT,'fixture failure'); END")
+ await call(route,'onRequestPost',ctx({...snapshot('2026-12-01',[page('a')]),gsc:gscData()},'POST'),500)
+ assert.equal(store.sql('SELECT COUNT(*) total FROM website_top_page_snapshots')[0].total,0)
+ assert.equal(store.sql('SELECT gsc_connected FROM websites WHERE id=1')[0].gsc_connected,'未知')
 })

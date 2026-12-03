@@ -18,7 +18,7 @@
     <select id="website" :title="selectedSite?.domains[0]" :value="websiteId" @change="selectWebsite" :disabled="busy"><option value="">{{ sites.length?'请选择网站':'暂无网站' }}</option><option v-for="site in sites" :key="site.id" :value="String(site.id)">{{ site.domains[0] || '无域名' }}</option></select>
     <IconButton icon="refresh" label="刷新网站列表" @click="loadSites(true)" :disabled="busy" />
    </section>
-   <SiteContext ref="activeTool" v-if="ui.tab==='context'" :key="websiteId" :website-id="Number(websiteId)||0" :origin="origin" @quick="openQuickSafely" @gsc="changeTab('gsc')" @busy="childBusy=$event" />
+   <SiteContext ref="activeTool" v-if="ui.tab==='context'" :key="websiteId" :website-id="Number(websiteId)||0" :origin="origin" :page="currentPage" @quick="openQuickSafely" @gsc="changeTab('gsc')" @busy="childBusy=$event" />
    <section v-else-if="ui.tab==='gsc'" aria-label="GSC 采集">
     <div class="section-heading gsc-tools"><div class="inline"><IconButton icon="read" label="读取当前 GSC 页面" description="智能读取网页 Top 10 或整站每日数据" @click="captureGsc" :disabled="busy||!eligible" /><span class="hint">GSC · 近 3 个月</span><HelpTip label="GSC 采集规则">Web · 无筛选 · 点击降序。网页 Top 10 与整站日数据可按任意顺序读取（每日表每页 100 行）。保存间隔超过 20 天。</HelpTip></div><div v-if="websiteId" class="inline"><select id="website-stage" v-model="stageValue" class="site-stage" aria-label="阶段" title="网站阶段" :disabled="busy"><option v-if="!selectedSite?.stage" value="" disabled>阶段</option><option v-for="stage in websiteStages" :key="stage">{{ stage }}</option></select><IconButton v-if="stageChanged" icon="save" label="保存阶段" @click="saveStage" :disabled="busy" /></div></div>
     <p v-if="gscLoading" class="hint" role="status">正在检查本站更新时间…</p><ErrorNotice v-model="gscStatusError"><IconButton icon="refresh" label="重试检查" @click="loadGscStatus(true)" :disabled="busy" /></ErrorNotice><p v-if="nextUpdate" class="gsc-availability">{{ eligible?'可更新':'下次可更新：'+formatTime(nextUpdate) }}</p>
@@ -103,7 +103,7 @@ const markdownTool=ref<{flushDraft:()=>Promise<void>;discardDraft:()=>void}>()
 const siteSearchCollector=ref<{capture:(canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const ahrefsCollector=ref<{capture:(authorized?:boolean,canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const keywordCollector=ref<{capture:(authorized?:boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
-const activeTool=ref<{flushDraft:()=>Promise<void>}>()
+const activeTool=ref<{flushDraft:()=>Promise<void>;refresh?:()=>Promise<void>}>()
 const flushDrafts=async()=>{await markdownTool.value?.flushDraft();await activeTool.value?.flushDraft?.();await ahrefsCollector.value?.flushDraft?.();await keywordCollector.value?.flushDraft?.();await siteSearchCollector.value?.flushDraft?.();try{await uiWriter.flush()}catch{throw new Error('本机草稿保存失败，请保留当前侧栏并重试')}}
 const changeTab=(tab:string)=>run(async()=>{await readCurrent();await flushDrafts();routedPage=pageIdentity.value;ui.tab=tab})
 declare const chrome:any
@@ -244,7 +244,7 @@ const restoreDraft=(draft:any)=>{if(draft!=null)requireDraftVersion(draft,2);swi
 const login=()=>run(async()=>{const service=serviceOrigin(origin.value);if(!await chrome.permissions.contains({origins:[service+'/*']})&&!await chrome.permissions.request({origins:[service+'/*']}))throw new Error('未允许访问服务地址');await rpc({type:'LOGIN',origin:service,username:username.value,password:password.value});password.value='';const state=await rpc({type:'STATE'});ready=false;localGscRead++;gscRequests.clear();for(const id of Object.keys(gscStatuses))delete gscStatuses[Number(id)];draftOwner=state.owner;restoreDraft(state.draft);authenticated.value=true;await fetchSites(false);await loadBindings();ready=true;await readCurrent();uiWriter.update({draft:ui,owner:draftOwner})})
 const logout=()=>{if(busy.value||!confirm('退出将清除本机所有草稿和待载入内容，是否继续？'))return;return run(async()=>{await rpc({type:'LOGOUT'});markdownTool.value?.discardDraft();authenticated.value=false;bindingsOpen.value=false;settingsOpen.value=false;bindingsReady.value=false;sites.value=[];pending.value=null;Object.assign(ui,blank());password.value=''})}
 const fetchSites=async(force:boolean)=>{sites.value=(await rpc({type:'SITES',force})).sort((a:SiteOption,b:SiteOption)=>(a.domains[0]||'').localeCompare(b.domains[0]||''))}
-const loadSites=(force:boolean)=>run(()=>fetchSites(force))
+const loadSites=(force:boolean)=>run(async()=>{await fetchSites(force);if(ui.tab==='context')await activeTool.value?.refresh?.()})
 const applyPage=(page:any)=>{
  if(!/^https?:/.test(page.url))throw new Error('当前页面不支持收集')
  const kind=ui.quick.kind

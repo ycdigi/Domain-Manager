@@ -192,7 +192,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    return Math.min(300000,...message.keys.map((key:string)=>{const item=key==='sites'?local.sites:local.cache?.[key];return item?.origin===local.connection.origin?Math.max(0,item.saved_at+300000-Date.now()):300000}))
   }
   if(message.type==='CONTEXT'){
-   return cached(`context:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/websites/${message.id}/extension-context`),2)
+   return cached(`context:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/websites/${message.id}/extension-context`),3)
   }
   if(message.type==='CATALOG'){
    if(message.localOnly){const local=await state();if(!local.connection?.token)throw new Error('请先登录');const entry=local.cache?.[`catalog:${message.kind}`];return entry?.origin===local.connection.origin?entry.value:message.kind==='domains'?Object.entries(local.ahrefsReceipts||{}).map(([id,receipt]:[string,any])=>({id:Number(id),domain:receipt.domain})):[]}

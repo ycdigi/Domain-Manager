@@ -27,6 +27,7 @@ export const siteOptions=(value:unknown):SiteOption[]=>{
  })
 }
 export const defaultOrigin='https://domain-manager-4j0.pages.dev'
+export const expiringDomains=<Domain extends {expiry_date:string}>(domains:Domain[],today:string)=>domains.filter(domain=>isValidDate(domain.expiry_date)&&Date.parse(domain.expiry_date)-Date.parse(today)<=90*86400000).sort((first,second)=>first.expiry_date.localeCompare(second.expiry_date))
 export const serviceOrigin=(value:string)=>{const url=new URL(value);if(url.username||url.password||url.pathname!=='/'||url.search||url.hash||!(url.protocol==='https:'||url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname)))throw new Error('请输入 HTTPS 服务根地址，本地测试可使用 localhost');return url.origin}
 export const matchWebsite=(sites:SiteOption[],resource:string):number|null=>{
  try{

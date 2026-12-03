@@ -36,8 +36,10 @@
 .gsc-chart-empty { position:absolute; inset:64px 0 auto; text-align:center; color:var(--color-muted); }
 .gsc-chart-missing { padding:16px; margin:0; color:var(--color-muted); }
 .gsc-compact {border:0;border-radius:0;font-size:12px;}
-.gsc-compact .gsc-metric {padding:8px 4px;}
-.gsc-compact .gsc-metric-label {gap:4px;align-items:flex-start;}
+.gsc-compact .gsc-metrics {grid-template-columns:repeat(4,minmax(0,1fr));}
+.gsc-compact .gsc-metric {padding:8px 4px;border-inline-end:1px solid var(--color-rule);}
+.gsc-compact .gsc-metric:last-child {border-inline-end:0;}
+.gsc-compact .gsc-metric-label {gap:3px;align-items:center;white-space:nowrap;}
 .gsc-compact .gsc-metric-check {flex:none;margin-block-start:2px;}
 .gsc-compact .gsc-metric strong {font-size:18px;margin-block-start:4px;overflow-wrap:anywhere;}
 .gsc-compact .gsc-period {padding-inline:0;}

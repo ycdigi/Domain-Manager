@@ -11,15 +11,14 @@
        <template v-if="entry.key==='platform'"><label :for="'input-'+entry.key" class="sr-only">技术栈</label><select :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" name="platform"><option v-for="platform in platforms" :key="platform">{{ platform }}</option></select><template v-if="draft.editors[entry.key].values.value==='其他'"><label for="setting-other">自定义技术栈</label><input id="setting-other" v-model.trim="draft.editors[entry.key].values.other" name="platform_other" maxlength="100" /></template></template>
        <template v-else-if="entry.key==='ownership'"><label :for="'input-'+entry.key" class="sr-only">网站归属</label><select :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" name="ownership"><option v-for="ownership in siteOwnerships" :key="ownership">{{ ownership }}</option></select></template>
        <template v-else-if="entry.key==='new_site_override'"><label :for="'input-'+entry.key" class="sr-only">新站标记</label><select :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" name="new_site_override"><option value="">自动判断</option><option value="1">新站</option><option value="0">普通站</option></select></template>
-       <template v-else-if="entry.key==='gsc_connected'||entry.key==='adsense_connected'"><label :for="'input-'+entry.key" class="sr-only">{{ entry.label }}开通状态</label><select :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" :name="entry.key"><option v-for="state in serviceStates" :key="state">{{ state }}</option></select>
+       <template v-else-if="entry.key==='adsense_connected'"><label :for="'input-'+entry.key" class="sr-only">{{ entry.label }}开通状态</label><select :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" :name="entry.key"><option v-for="state in serviceStates" :key="state">{{ state }}</option></select>
         <template v-if="entry.key==='adsense_connected'"><ErrorNotice v-model="catalogError"><IconButton icon="refresh" label="重试读取 AdSense 账号" @click="loadAccounts(true)" :disabled="busy" /></ErrorNotice><label for="setting-account">关联账号</label><select id="setting-account" v-model="draft.editors[entry.key].values.account" name="adsense_account_id" :disabled="!accountsReady"><option value="">未关联</option><option v-if="draft.editors[entry.key].values.account&&!accounts.some(account=>String(account.id)===draft.editors[entry.key].values.account)" :value="draft.editors[entry.key].values.account">当前账号 {{ website.adsense_account_name||draft.editors[entry.key].values.account }}</option><option v-for="account in selectableAccounts" :key="account.id" :value="String(account.id)">{{ account.name }}{{ account.status==='停用'?'（已停用）':'' }}</option></select><label for="setting-opened">开通日期</label><input id="setting-opened" v-model="draft.editors[entry.key].values.opened" name="adsense_opened_date" type="date" /></template>
        </template>
-       <template v-else><label :for="'input-'+entry.key" class="sr-only">{{ entry.label }}</label><input :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" :name="entry.key" :type="isCount(entry.key)?'number':'text'" :min="isCount(entry.key)?0:undefined" :step="isCount(entry.key)?1:undefined" :maxlength="entry.key==='name'?200:entry.key==='computer_name'?120:undefined" :required="entry.key==='name'" :list="entry.key==='computer_name'?'setting-computers':undefined" /><datalist v-if="entry.key==='computer_name'" id="setting-computers"><option v-for="computer in computers" :key="computer" :value="computer" /></datalist></template>
+       <template v-else><label :for="'input-'+entry.key" class="sr-only">{{ entry.label }}</label><input :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" :name="entry.key" type="text" :maxlength="entry.key==='name'?200:entry.key==='computer_name'?120:undefined" :required="entry.key==='name'" :list="entry.key==='computer_name'?'setting-computers':undefined" /><datalist v-if="entry.key==='computer_name'" id="setting-computers"><option v-for="computer in computers" :key="computer" :value="computer" /></datalist></template>
       </div>
      </div>
     </div>
-    <template v-if="countKeys.length"><label for="setting-date">本次内容数量的统计日期</label><input id="setting-date" v-model="draft.countDate" name="content_stats_updated_date" type="date" :required="countKeys.some(key=>changedKeys.some(changed=>changed===key))" /></template>
-    <div v-if="Object.keys(draft.editors).length" class="button-row"><button type="button" @click="cancel">取消全部修改</button><button type="submit" class="primary"><ActionIcon name="save" />保存全部修改<span v-if="changedKeys.length">（{{ changedKeys.length }}）</span></button></div>
+    <div v-if="editableKeys.length" class="button-row"><button type="button" @click="cancel">取消全部修改</button><button type="submit" class="primary"><ActionIcon name="save" />保存全部修改<span v-if="changedKeys.length">（{{ changedKeys.length }}）</span></button></div>
    </fieldset>
   </form>
  </section>
@@ -28,9 +27,9 @@
 import {computed,onMounted,reactive,ref} from 'vue'
 import type {ExtensionContext} from '../../shared/extension-data'
 import {siteOwnerships} from '../../shared/website-classification'
-import {websiteContentCounts,websiteEditPatch,websiteMetricEdit} from '../../shared/website-edits'
+import {websiteEditPatch} from '../../shared/website-edits'
 import {isWebsiteNew} from '../../shared/website-newness'
-import {isValidDate,todayShanghaiDate} from '../../functions/utils/domain-validation'
+import {todayShanghaiDate} from '../../functions/utils/domain-validation'
 import {sortComputerNames} from '../../src/utils/computer-options'
 import {useToolDraft} from './local-draft'
 import {rpc} from './rpc'
@@ -40,7 +39,7 @@ import ErrorNotice from './components/ErrorNotice.vue'
 
 const props=defineProps<{website:ExtensionContext['website'];domains:ExtensionContext['domains'];disabled:boolean}>()
 const emit=defineEmits<{busy:[value:boolean];saved:[website:ExtensionContext['website']]}>()
-const fields=[{key:'name',label:'网站名称'},{key:'platform',label:'技术栈'},{key:'computer_name',label:'管理电脑'},{key:'ownership',label:'网站归属'},{key:'new_site_override',label:'新站标记'},{key:'page_count',label:'页面数'},{key:'calculator_count',label:'计算器数'},{key:'article_count',label:'文章数'},{key:'gsc_connected',label:'GSC'},{key:'adsense_connected',label:'AdSense'}] as const
+const fields=[{key:'name',label:'网站名称'},{key:'platform',label:'技术栈'},{key:'computer_name',label:'管理电脑'},{key:'ownership',label:'网站归属'},{key:'new_site_override',label:'新站标记'},{key:'adsense_connected',label:'AdSense'}] as const
 type SettingKey=typeof fields[number]['key']
 type SettingValues={value:string;other:string;account:string;opened:string}
 type Editor={values:SettingValues;original:Record<string,unknown>}
@@ -50,19 +49,17 @@ const busy=ref(false),error=ref(''),catalogError=ref(''),accounts=ref<Account[]>
 const draft=reactive({version:1,editors:{} as Record<string,Editor>,expanded:[] as SettingKey[],countDate:''})
 const {ready,loadDraft,flushDraft}=useToolDraft(`site-settings:${props.website.id}`,()=>draft,saved=>Object.assign(draft,saved),error)
 defineExpose({flushDraft})
-const isCount=(key:string)=>websiteContentCounts.some(field=>field===key)
-const countKeys=computed(()=>Object.keys(draft.editors).filter(isCount))
+const editableKeys=computed(()=>fields.filter(field=>draft.editors[field.key]).map(field=>field.key))
 const computers=computed(()=>sortComputerNames([props.website.computer_name,draft.editors.computer_name?.values.value]))
 const selectableAccounts=computed(()=>accounts.value.filter(account=>account.status!=='停用'||String(account.id)===draft.editors.adsense_connected?.values.account))
 const inputFor=(key:SettingKey,editor:Editor):Record<string,unknown>=>{
  const values=editor.values
- if(isCount(key))return websiteMetricEdit(key as typeof websiteContentCounts[number],values.value===''?null:Number(values.value),draft.countDate||null)
  if(key==='platform')return {platform:values.value,platform_other:values.value==='其他'?values.other.trim()||null:null}
  if(key==='new_site_override')return {new_site_override:values.value===''?null:Number(values.value)}
  if(key==='adsense_connected')return {adsense_connected:values.value,adsense_account_id:values.account?Number(values.account):null,adsense_opened_date:values.opened||null}
  return {[key]:values.value.trim()||null}
 }
-const changedKeys=computed(()=>fields.filter(field=>{const editor=draft.editors[field.key];if(!editor)return false;const input=inputFor(field.key,editor);return isCount(field.key)?!Object.is(input[field.key],editor.original[field.key]??null):Object.keys(websiteEditPatch(input,editor.original)).length>0}).map(field=>field.key))
+const changedKeys=computed(()=>fields.filter(field=>{const editor=draft.editors[field.key];if(!editor)return false;const input=inputFor(field.key,editor);return Object.keys(websiteEditPatch(input,editor.original)).length>0}).map(field=>field.key))
 const entries=computed(()=>fields.map(field=>{
  const site=props.website,editor=draft.editors[field.key],values=editor?.values,value=values?values.value:site[field.key]
  const primary=props.domains.find(domain=>domain.is_primary)||props.domains[0]
@@ -82,13 +79,12 @@ const toggle=async(key:SettingKey)=>{
  error.value=''
  if(!draft.editors[key]){
   const site=props.website,value=site[key]
-  draft.editors[key]={values:{value:value==null?key==='gsc_connected'||key==='adsense_connected'?'未知':'':String(value),other:site.platform_other||'',account:site.adsense_account_id==null?'':String(site.adsense_account_id),opened:site.adsense_opened_date||''},original:{...site}}
-  if(isCount(key)&&!countKeys.value.some(field=>field!==key))draft.countDate=site.content_stats_updated_date||''
+  draft.editors[key]={values:{value:value==null?key==='adsense_connected'?'未知':'':String(value),other:site.platform_other||'',account:site.adsense_account_id==null?'':String(site.adsense_account_id),opened:site.adsense_opened_date||''},original:{...site}}
  }
  draft.expanded.push(key)
  if(key==='adsense_connected'&&!accountsReady.value)await loadAccounts()
 }
-const reset=(key:SettingKey)=>{delete draft.editors[key];draft.expanded=draft.expanded.filter(field=>field!==key);if(!countKeys.value.length)draft.countDate='';error.value=''}
+const reset=(key:SettingKey)=>{delete draft.editors[key];draft.expanded=draft.expanded.filter(field=>field!==key);error.value=''}
 const cancel=()=>{draft.editors={};draft.expanded=[];draft.countDate='';error.value=''}
 const save=async()=>{
  if(busy.value||props.disabled)return
@@ -98,11 +94,7 @@ const save=async()=>{
   const body:Record<string,unknown>={}
   for(const key of changedKeys.value){
    const editor=draft.editors[key]
-   if(isCount(key)){
-    if(editor.values.value!==''&&(!/^\d+$/.test(editor.values.value)||!Number.isSafeInteger(Number(editor.values.value))))throw new Error('数量必须为非负整数')
-    if(!isValidDate(draft.countDate))throw new Error('请填写本次内容数量的统计日期')
-    Object.assign(body,inputFor(key,editor))
-   }else Object.assign(body,websiteEditPatch(inputFor(key,editor),editor.original))
+   Object.assign(body,websiteEditPatch(inputFor(key,editor),editor.original))
   }
   const result=await rpc({type:'API',path:`/api/websites/${props.website.id}`,method:'PATCH',body})
   const account=accounts.value.find(account=>account.id===result.adsense_account_id)

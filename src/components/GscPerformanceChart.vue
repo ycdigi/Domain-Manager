@@ -1,7 +1,7 @@
 <template>
  <section class="gsc-performance" :class="{'gsc-compact':compact}" aria-label="整站每日趋势">
   <div class="gsc-metrics" role="group" aria-label="曲线指标">
-   <button v-for="entry in metrics" :key="entry.key" type="button" class="gsc-metric" :class="entry.key" :aria-label="entry.label" :aria-pressed="selected.includes(entry.key)" @click="toggle(entry.key)"><span class="gsc-metric-label"><span class="gsc-metric-check" aria-hidden="true">{{ selected.includes(entry.key)?'✓':'' }}</span>{{ entry.label }}</span><strong>{{ format(gsc.summary[entry.key],entry.key) }}</strong></button>
+   <button v-for="entry in metrics" :key="entry.key" type="button" class="gsc-metric" :class="entry.key" :aria-label="entry.label" :aria-pressed="selected.includes(entry.key)" @click="toggle(entry.key)"><span class="gsc-metric-label"><span class="gsc-metric-check" aria-hidden="true">{{ selected.includes(entry.key)?'✓':'' }}</span>{{ compact?entry.compact:entry.label }}</span><strong :title="format(gsc.summary[entry.key],entry.key)">{{ format(gsc.summary[entry.key],entry.key) }}</strong></button>
   </div>
   <div class="gsc-period"><span>近 3 个月 · {{ gsc.period_start }} 至 {{ gsc.period_end }}</span><slot /></div>
   <div v-if="days.length" class="gsc-plot" @pointerleave="activeIndex=null">
@@ -22,7 +22,7 @@
 import { computed,ref,useId } from 'vue'
 import { gscDailyPlot,type GscContext,type GscMetric } from '../../shared/gsc'
 const props=defineProps<{gsc:GscContext;compact?:boolean}>(),detailId=useId()
-const metrics=[{key:'clicks',label:'总点击次数',short:'点击'},{key:'impressions',label:'总展示次数',short:'展示'},{key:'ctr',label:'平均点击率',short:'CTR'},{key:'position',label:'平均排名',short:'排名'}] as const
+const metrics=[{key:'clicks',label:'总点击次数',compact:'总点击',short:'点击'},{key:'impressions',label:'总展示次数',compact:'总展示',short:'展示'},{key:'ctr',label:'平均点击率',compact:'点击率',short:'CTR'},{key:'position',label:'平均排名',compact:'排名',short:'排名'}] as const
 const selected=ref<GscMetric[]>(['clicks','impressions']),activeIndex=ref<number|null>(null)
 const days=computed(()=>gscDailyPlot(props.gsc.daily||[],'clicks').points)
 const series=computed(()=>metrics.filter(entry=>selected.value.includes(entry.key)).map(entry=>({...entry,plot:gscDailyPlot(props.gsc.daily||[],entry.key)})))

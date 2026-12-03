@@ -30,6 +30,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
         if (params.has('lifecycle')) { where.push('w.lifecycle = ?'); values.push(params.get('lifecycle') || '') }
         const [rows, incomeRows, incomeTotals] = await Promise.all([context.env.DB.prepare(`
             SELECT w.*,
+                EXISTS(SELECT 1 FROM website_top_page_snapshots WHERE website_id=w.id AND gsc_saved_at IS NOT NULL AND gsc_json IS NOT NULL) AS has_gsc_snapshot,
                 (SELECT a.name FROM adsense_accounts a WHERE a.id=w.adsense_account_id) AS adsense_account_name,
                 (SELECT json_object('id',r.id,'account_id',r.account_id,'provider',r.provider,'provider_name',COALESCE(a.provider_name,CASE r.provider WHEN 'cloudflare' THEN 'Cloudflare' WHEN 'vhost' THEN '虚拟主机' ELSE 'VPS' END),'name',r.name,'ip_address',r.ip_address,'resource_url',r.resource_url,'status',r.status)
                  FROM website_resources wr JOIN provider_resources r ON r.id=wr.resource_id LEFT JOIN provider_accounts a ON a.id=r.account_id WHERE wr.website_id=w.id AND wr.role='托管' AND wr.is_primary=1) AS hosting_json,
@@ -82,7 +83,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
         }
         for (const item of incomeTotals.results || []) incomeTotalsByWebsite.set(item.website_id, [...(incomeTotalsByWebsite.get(item.website_id) || []), { currency: item.currency, amount: Number(item.amount) }])
         return json((rows.results || []).map(row => {
-            const { site_search_json: siteSearchJson, hosting_json: hostingJson, repository_json: repositoryJson, domains_json: domainsJson, latest_effort_json: effortJson, resource_ids_json: resourceIds, batch_ids_json: batchIds, direct_account_ids_json: directAccountIds, provider_account_ids_json: accountIds, provider_accounts_json: accountsJson, ...site } = row
+            const { has_gsc_snapshot: hasGscSnapshot, site_search_json: siteSearchJson, hosting_json: hostingJson, repository_json: repositoryJson, domains_json: domainsJson, latest_effort_json: effortJson, resource_ids_json: resourceIds, batch_ids_json: batchIds, direct_account_ids_json: directAccountIds, provider_account_ids_json: accountIds, provider_accounts_json: accountsJson, ...site } = row
             const domains = JSON.parse(String(domainsJson || '[]'))
             const siteIncomes = incomeByWebsite.get(Number(site.id)) || []
             const currentIncome = siteIncomes.filter(item => item.income_month === currentMonth)
@@ -91,6 +92,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
             const presentIncome = ({ income_month: _month, website_id: _websiteId, ...item }: typeof siteIncomes[number]) => item
             return {
                 ...site,
+                gsc_connected:hasGscSnapshot?'已开通':site.gsc_connected,
                 site_search: siteSearchJson ? JSON.parse(String(siteSearchJson)) : null,
                 hosting: hostingJson ? JSON.parse(String(hostingJson)) : null,
                 repository: repositoryJson ? JSON.parse(String(repositoryJson)) : null,
