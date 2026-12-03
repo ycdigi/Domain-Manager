@@ -352,3 +352,5 @@ GSC 零散的根因是父模块没有共同表面，而 compact 清掉边界、�
 两端构建、Functions／monitor 类型、cleanup（214 源／28 CSS）、维护引用（82 Markdown／89 归档）及 diff 检查通过；保留既有 Web 大包警告。插件样式来源增量扫描无新增缺失类，历史 matched／notice／interval 候选保持，不宣称整个插件无历史问题。只构建原 dist-extension 4，manifest／README 与源码逐字节一致。Modern Web Guidance forms 保留具名原生控件、明确按钮确认和 role=status 保存回执；没有通过选择框变更自动提交。Issues 只读确认仍关闭，未更改设置。日志仅在 /tmp/domain-maintenance-*。
 
 未验证：用户真实 Chrome 重载后的视觉、实际账号下推送地址更新与跨端延迟，仍由用户验收；本轮未重跑独立 GSC 全场景、Markdown、关键词、概览、快捷栏及设置专用 MV3，不引用旧轮结果代替。本轮不操作线上 D1、迁移或生产测试业务写入，不发布监控 Worker。沿此前完整升级／推送授权发布配套 Pages 代码；提交、部署和台账最终结果随后补记。
+
+功能提交 02a4009aa36f7f1cc0f355a6dfeb9e0e16a50b21 已推送 main；Pages 手动部署 721a39ff-b83d-4b37-97cf-ae07c3d1780b 完成，部署目录同时列出 Git 自动部署 ae0bec75-5407-4182-82dd-f50ca14e970c，两者 Source 均为 02a4009。生产十七项路由／鉴权探测通过，包括新增 missing-github；仅使用无效 Bearer，不读取真实业务记录。逐文件台账精确覆盖 589 个跟踪路径且当前哈希一致，原加载目录 manifest／README 一致。最终记录提交只更新本节和台账；用户重新加载原目录使用 0.4.32，真实环境未验证边界保持上段说明。
