@@ -4,6 +4,19 @@ import { createServer } from 'vite'
 const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false},appType:'custom'})
 after(()=>server.close())
 const core=()=>server.ssrLoadModule('/extension/src/markdown/core.ts')
+test('plain text removes Markdown formatting but preserves readable structure and literal code',async()=>{
+ const {processMarkdown}=await core()
+ const result=processMarkdown('# Title\n\n**Bold** and [link](https://example.test) &amp; 中文\n\n- item\n- second\n\n| Name | Value |\n| --- | --- |\n| A | 12 |\n\n```js\nconst value = "<tag> **literal**"\n```',[])
+ assert.equal(result.text,'Title\n\nBold and link & 中文\n\nitem\nsecond\n\nName\tValue\nA\t12\n\nconst value = "<tag> **literal**"')
+ assert.equal(processMarkdown('**Bold** [链接文字](https://example.test)',[]).text,'Bold 链接文字')
+})
+test('ordinary pages default to Markdown while collectors and explicit bindings retain their targets',async()=>{
+ const {toolForPage,defaultToolBindings}=await server.ssrLoadModule('/extension/src/tool-bindings.ts')
+ for(const page of ['https://example.test/article','https://chatgpt.com/','https://www.google.com/search?q=hello','https://www.google.com/search?q=site:example.test','chrome://extensions/',''])assert.equal(toolForPage(page,defaultToolBindings),'markdown',page)
+ assert.equal(toolForPage('https://search.google.com/search-console/performance/search-analytics',defaultToolBindings),'gsc')
+ assert.equal(toolForPage('https://app.ahrefs.com/dashboard',defaultToolBindings),'ahrefs')
+ assert.equal(toolForPage('https://example.test/wp-admin/edit.php',[{pattern:'example.test/wp-admin',tool:'quick',enabled:true}]),'quick')
+})
 test('cleanup removes citations while preserving fenced code, inline code and both math forms',async()=>{
  const {processMarkdown,defaultRegexRules}=await core()
  const source='正文 [22]\n\n````md\n```\n[22]\n````\n\n`[22]` ``a `[22]` b`` $x[22]$ \\(x[22]\\)\n\n$$\nx[22]\n$$'

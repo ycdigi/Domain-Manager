@@ -219,12 +219,13 @@ test('toolbar opens the side panel without replacing pending content unless text
  const t=transport(),opened=[],notifications=[];let clicked,contextClicked,selection='',inaccessible=false
  Object.assign(t.browser,{
   runtime:{id:'fixture',sendMessage:async message=>{notifications.push(message)},getURL:path=>'chrome-extension://fixture/'+path,onMessage:{addListener(){}} ,onInstalled:{addListener(){}}},
-  action:{onClicked:{addListener:fn=>{clicked=fn}}},
+  action:{onClicked:{addListener:fn=>{clicked=fn}},setBadgeText:async()=>{},setTitle:async()=>{}},
   contextMenus:{onClicked:{addListener:fn=>{contextClicked=fn}}},
-  sidePanel:{open:async options=>{opened.push(options)}},
+  sidePanel:{open:async options=>{opened.push(options)},setOptions:async()=>{}},
   scripting:{executeScript:async()=>{if(inaccessible)throw new Error('Protected page');return [{result:{title:'Example article',url:'https://example.test/article',text:selection}}]}}
  })
  t.browser.storage.local.setAccessLevel=async()=>{}
+ t.browser.tabs.onCreated={addListener(){}}
  runInNewContext(result.outputFiles[0].text,{chrome:t.browser,fetch:()=>{throw new Error('Opening must not call the API')},crypto:{randomUUID:()=> 'capture-id'}})
  const saved={id:'earlier',mode:'prompts',text:'Keep my pending text'};t.state.pendingCapture=saved
  clicked({id:1,windowId:3,url:'https://example.test/article'});await new Promise(resolve=>setImmediate(resolve))
@@ -380,11 +381,11 @@ test('tool bindings match exact hosts and path boundaries without reading page c
  assert.equal(toolForPage('https://www.perplexity.ai/search/a',defaultToolBindings),'markdown')
  assert.equal(toolForPage('https://search.google.com/search-console/settings?resource_id=x',defaultToolBindings),'gsc')
  assert.equal(toolForPage('https://app.ahrefs.com/dashboard?page=2',defaultToolBindings),'ahrefs')
- for(const url of ['https://perplexity.ai.evil.test/','https://evil.test/?next=https://perplexity.ai','https://search.google.com/search-console-other','chrome://extensions/',''])assert.equal(toolForPage(url,defaultToolBindings),null)
+ for(const url of ['https://perplexity.ai.evil.test/','https://evil.test/?next=https://perplexity.ai','https://search.google.com/search-console-other','chrome://extensions/',''])assert.equal(toolForPage(url,defaultToolBindings),'markdown')
  const rules=validateToolBindings([{pattern:'https://example.test/wp-admin/',tool:'quick',enabled:true},{pattern:'example.test',tool:'context',enabled:true}])
  assert.equal(toolForPage('https://www.example.test/wp-admin/edit.php',rules),'quick')
  assert.equal(toolForPage('https://example.test/wp-administrator',rules),'context')
- assert.equal(toolForPage('https://www.perplexity.ai/',[{...defaultToolBindings[0],enabled:false}]),null)
+ assert.equal(toolForPage('https://www.perplexity.ai/',[{...defaultToolBindings[0],enabled:false}]),'markdown')
  for(const pattern of ['https://user:pass@example.test/','example.test/?token=secret','example.test/#hash','chrome://extensions/'])assert.throws(()=>validateToolBindings([{pattern,tool:'gsc',enabled:true}]),/网址/)
  assert.throws(()=>validateToolBindings([{pattern:'example.test',tool:'unknown',enabled:true}]),/工具/)
  assert.throws(()=>validateToolBindings([{pattern:'example.test',tool:'gsc',enabled:true},{pattern:'https://www.example.test/',tool:'markdown',enabled:true}]),/重复/)

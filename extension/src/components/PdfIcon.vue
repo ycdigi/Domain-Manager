@@ -1,0 +1,1 @@
+<template><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M5 3h10l4 4v14H5V3zm10 0v5h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><text x="12" y="17" text-anchor="middle" fill="currentColor" font-family="sans-serif" font-size="7" font-weight="700">PDF</text></svg></template>

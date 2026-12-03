@@ -26,13 +26,25 @@ body:has(.markdown-main)>#app {flex:1;min-block-size:0;}
 .md-document th,.md-document td {width:auto;padding:6px;border:1px solid var(--line);text-align:left;}
 .md-document input[type="checkbox"] {vertical-align:middle;}
 .md-output {border-top:1px solid var(--line);padding-block-start:8px;}
-.md-output-buttons {display:grid;grid-template-columns:1fr 1fr auto auto;gap:8px;}
+.md-output-buttons {display:flex;align-items:center;gap:4px;}
 .md-output-buttons button {padding-inline:6px;white-space:nowrap;font-size:var(--text-ui);}
 .md-output>.quiet {padding-inline:0;font-size:var(--text-ui);}
 .md-output .check {font-size:var(--text-meta);line-height:20px;}
 .md-rules .section-heading .hint {margin:0;}
 .md-rules textarea {font:var(--text-control)/1.6 ui-monospace,SFMono-Regular,monospace;}
 
-.md-output-buttons .has-label {border-color:var(--line);background:var(--surface);}
-.md-options {border:0;padding-block:0;margin-block:8px 0;}
+.md-output-buttons .icon-button {inline-size:32px;padding-inline:4px;}
+.md-output-buttons .action-icon {width:24px;height:24px;}
+.md-site {flex:1;min-width:0;width:auto;margin-inline-start:auto;border-color:transparent;background-color:transparent;background-position:right 4px center;color:var(--accent);padding-inline:4px 24px;font-size:var(--text-control);text-overflow:ellipsis;}
+.md-output-buttons [data-format="markdown"] {color:#24292f;}
+.md-output-buttons [data-format="html"] {color:#e34f26;}
+.md-output-buttons [data-format="pdf"] {color:#d1242f;}
+.md-output-buttons [data-format="word"] {color:#185abd;}
+.md-output-buttons button:disabled {opacity:.38;background:transparent;border-color:transparent;}
+.md-options {display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:0;padding-block:0;margin-block:8px 0;}
+.md-options .hint,.md-options .check {margin:0;}
+.md-article-dialog form {display:flex;flex-direction:column;min-height:0;}
+.md-article-dialog[open] {display:flex;flex-direction:column;}
+.md-article-dialog #article-body {min-height:100px;max-height:35dvh;font:var(--text-control)/1.6 ui-monospace,SFMono-Regular,monospace;resize:vertical;}
+.md-article-site {overflow-wrap:anywhere;}
 .rule-actions {display:flex;justify-content:flex-end;gap:4px;margin-block-start:8px;}

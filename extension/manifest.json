@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "网站管理助手（私有）",
-  "version": "0.4.21",
+  "version": "0.4.22",
   "minimum_chrome_version": "116",
-  "description": "GSC 榜单、网站待办、续费、维护地址、月收入与提示词的私人侧栏。",
+  "description": "Markdown 编辑、网站文章库、GSC 榜单、网站待办与提示词的私人侧栏。",
   "permissions": ["sidePanel", "storage", "contextMenus", "activeTab", "scripting"],
   "host_permissions": ["https://search.google.com/*", "https://domain-manager-4j0.pages.dev/*", "https://www.google.com/*", "https://www.google.com.hk/*", "https://www.google.de/*"],
   "optional_permissions": ["clipboardWrite"],

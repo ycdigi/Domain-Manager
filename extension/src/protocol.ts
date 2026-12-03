@@ -1,4 +1,5 @@
 import type { AhrefsItem } from '../../shared/ahrefs'
+import {validatePanelSettings,type PanelSettings} from './panel-settings'
 export type PageIdentity = { tabId: number; url: string; windowId?: number; title?: string }
 type Context = { windowId?: number; expectedPage?: PageIdentity }
 type Refresh = { force?: boolean }
@@ -16,6 +17,7 @@ export type BridgeRequest = Context & (
  | ({ type: 'PROMPTS'; q?: string; page: number; favorite?: boolean } & Refresh)
  | ({ type: 'PROMPT'; id: number } & Refresh)
  | { type: 'TOOL_DRAFT'; key: string; value?: unknown; owner?: string | null; withOwner?: boolean }
+ | { type: 'PANEL_SETTINGS'; value?: PanelSettings }
  | { type: 'DRAFT'; draft: unknown; owner?: string | null }
  | { type: 'PENDING_CAPTURE'; capture: { id: string; mode: string; text: string; url: string; title: string } | null }
  | { type: 'CONSUME_CAPTURE'; id: string }
@@ -23,7 +25,7 @@ export type BridgeRequest = Context & (
  | { type: 'API'; path: string; method?: string; body?: unknown }
 )
 const object = (value: unknown): value is Record<string, any> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
-const types = new Set(['STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','PROMPTS','PROMPT','TOOL_DRAFT','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
+const types = new Set(['STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','PROMPTS','PROMPT','TOOL_DRAFT','PANEL_SETTINGS','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
 
 // Validate the envelope before touching external boundaries. Domain schemas remain with their consumers.
 export function readBridgeRequest(value: unknown): BridgeRequest {
@@ -35,6 +37,7 @@ export function readBridgeRequest(value: unknown): BridgeRequest {
  if (['TOOL_DRAFT','DRAFT'].includes(value.type) && value.owner !== undefined && value.owner !== null && typeof value.owner !== 'string') throw new Error('工作区标识无效')
  const strings = (...keys: string[]) => keys.every(key => typeof value[key] === 'string')
  switch (value.type) {
+  case 'PANEL_SETTINGS': if ('value' in value) validatePanelSettings(value.value); break
   case 'LOGIN': if (!strings('origin','username','password')) throw new Error('登录参数无效'); break
   case 'API': if (!strings('path') || value.method !== undefined && typeof value.method !== 'string') throw new Error('不支持的接口参数'); break
   case 'DRAFT': if (!('draft' in value) || value.draft !== null && !object(value.draft)) throw new Error('草稿格式无效'); break

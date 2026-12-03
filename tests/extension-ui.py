@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  try:expect(panel.get_by_role('navigation',name='收集入口')).to_be_visible()
  except Exception:
   print('Login screen:',panel.locator('body').inner_text());print('Worker requests:',len(list_reads),len(requests));raise
- expect(panel.get_by_label('目标网站')).to_contain_text('example.test');navigate(panel,'GSC')
+ navigate(panel,'GSC');expect(panel.get_by_label('目标网站')).to_contain_text('example.test')
  # Read the production collector against Chinese and English semantic fixtures.
  gsc=context.new_page();gsc.goto(gsc_url);gsc.add_script_tag(content=reader);captured=gsc.evaluate('Reader.readGscPage()');assert len(captured['pages'])==10 and captured['gsc']['summary']['clicks']==20000 and captured['gsc']['period_start']=='2026-08-29'
  gsc.set_content(fixture(True));gsc.add_script_tag(content=reader);assert gsc.evaluate('Reader.readGscPage().gsc.summary.position')==12.4
@@ -79,6 +79,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  panel.set_viewport_size({'width':320,'height':900});box=panel.get_by_role('alert').bounding_box();assert box['x']>=8 and box['x']+box['width']<=312
  panel.screenshot(path='/tmp/domain-extension-error-popover-320.png');panel.set_viewport_size({'width':430,'height':1000})
  panel.get_by_role('button',name='关闭提示',exact=True).click();expect(panel.get_by_role('alert')).to_have_count(0)
+ navigate(panel,'GSC')
  expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr')).to_have_count(10)
  expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_visible();expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();assert not snapshots
  # No D1 requests are needed to report or retry a filtered report.

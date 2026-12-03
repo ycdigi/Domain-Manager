@@ -1,5 +1,5 @@
 import { matchWebsite, siteOptions } from './model'
-import { defaultToolBindings, validateToolBindings } from './tool-bindings'
+import { validateToolBindings } from './tool-bindings'
 
 type RecordValue = Record<string, any>
 const object = (value: unknown): value is RecordValue => Boolean(value && typeof value === 'object' && !Array.isArray(value))
@@ -113,11 +113,6 @@ export function migrateDraftSnapshot(input: unknown) {
  if (object(bindings) && bindings.version === 1) {
   try {
    const rules = validateToolBindings(bindings.rules)
-   for (const rule of defaultToolBindings.filter(rule => rule.tool === 'site-search')) {
-    if (rules.some(existing => existing.pattern === rule.pattern)) continue
-    if (rules.length === 32) throw new Error('capacity')
-    rules.push({ ...rule })
-   }
    tools['bindings:global'] = { ...bindings, version: 2, rules }
    record('bindings', true, 'current-rules-validated')
   } catch { record('bindings', false, 'invalid-rules-or-capacity') }

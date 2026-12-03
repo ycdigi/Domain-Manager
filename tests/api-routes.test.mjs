@@ -10,7 +10,7 @@ execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','pages','
 const runtime=new Miniflare({modules:true,script:readFileSync(join(directory,'index.js'),'utf8'),compatibilityDate:'2024-01-01',bindings:{USER:'test',PASS:'secret'},d1Databases:{DB:'route-test'},serviceBindings:{ASSETS:()=>new Response('<!doctype html><title>SPA</title>',{headers:{'Content-Type':'text/html'}})}})
 after(async()=>{await runtime.dispose();rmSync(directory,{recursive:true,force:true})})
 test('compiled Pages router distinguishes known authenticated endpoints from missing API routes',async()=>{
- for(const path of ['/api/workspace-summary','/api/extension-catalog?kind=domains','/api/websites/1/extension-context','/api/websites/1/extension-context?view=gsc','/api/websites/1/top-pages','/api/domain-seo?ids=1','/api/websites/1/site-search']){
+ for(const path of ['/api/workspace-summary','/api/extension-catalog?kind=domains','/api/websites/1/extension-context','/api/websites/1/extension-context?view=gsc','/api/websites/1/top-pages','/api/domain-seo?ids=1','/api/websites/1/site-search','/api/articles','/api/websites/1/articles','/api/websites/1/articles/1']){
   const response=await runtime.dispatchFetch('https://example.test'+path,{headers:{Authorization:'Bearer invalid-route-probe'}})
   assert.equal(response.status,401,path);assert.match(response.headers.get('Content-Type'),/json/);assert.equal(typeof (await response.json()).message,'string')
  }
@@ -58,5 +58,28 @@ test('native D1 atomically replaces legacy AI tables and rolls back an interrupt
  await db.prepare("INSERT INTO website_ai_notes(website_id,kind,content) VALUES(1,'AI提示词','New')").run()
  assert.ok((await db.prepare("SELECT created_at,updated_at FROM website_ai_notes WHERE content='New'").first()).created_at)
  await assert.rejects(db.prepare("INSERT INTO website_ai_note_versions(note_id,kind,content,version_no) VALUES(7,'invalid','Rejected',2)").run())
+ assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[])
+})
+
+test('compiled article routes store exact Markdown in native D1 and scope history to its website',async()=>{
+ const db=await runtime.getD1Database('DB')
+ await db.prepare('INSERT OR IGNORE INTO websites(id) VALUES(2)').run()
+ const sql=readFileSync('scripts/migrations/schema-migration-v1.39.0.sql','utf8').split(';').filter(value=>value.trim())
+ await db.batch(sql.map(value=>db.prepare(value)))
+ const login=await runtime.dispatchFetch('https://example.test/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test',password:'secret'})})
+ const {data}=await login.json(),headers={Authorization:'Bearer '+data.token,'Content-Type':'application/json'}
+ const article={title:'Native article',markdown:'# 原文\n\n**完整** [22]\n'},url='https://example.test/api/websites/1/articles'
+ const post=()=>runtime.dispatchFetch(url,{method:'POST',headers,body:JSON.stringify(article)})
+ const saved=await post();assert.equal(saved.status,201);const created=(await saved.json()).data
+ assert.equal(created.created,true);assert.equal(created.markdown,undefined)
+ assert.equal((await post()).status,200)
+ const history=await runtime.dispatchFetch(url,{headers});assert.equal((await history.json()).data.items.length,1)
+ const all=(await (await runtime.dispatchFetch('https://example.test/api/articles',{headers})).json()).data
+ assert.equal(all.items.length,1);assert.deepEqual(Object.keys(all.items[0]).sort(),['created_at','id','title','website_id'])
+ assert.equal((await (await runtime.dispatchFetch('https://example.test/api/articles?website_id=2',{headers})).json()).data.items.length,0)
+ for(const sql of ['SELECT id,website_id,title,created_at FROM website_articles ORDER BY id DESC LIMIT 21','SELECT id,website_id,title,created_at FROM website_articles WHERE website_id=1 AND id<100 ORDER BY id DESC LIMIT 21'])assert.match((await db.prepare('EXPLAIN QUERY PLAN '+sql).all()).results.map(row=>row.detail).join(' '),/COVERING INDEX/)
+ assert.equal((await (await runtime.dispatchFetch(url+'/'+created.id,{headers})).json()).data.markdown,article.markdown)
+ assert.equal((await runtime.dispatchFetch('https://example.test/api/websites/2/articles/'+created.id,{headers})).status,404)
+ assert.equal((await db.prepare('SELECT COUNT(*) n FROM website_articles').first()).n,1)
  assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[])
 })

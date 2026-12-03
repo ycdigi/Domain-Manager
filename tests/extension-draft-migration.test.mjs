@@ -73,7 +73,7 @@ test('existing current and future versions are not overwritten; bindings reuse c
   assert.deepEqual(result.snapshot.toolDrafts['maintenance:1'], current.toolDrafts['maintenance:1'])
   assert.equal(result.snapshot.toolDrafts['bindings:global'].version, 2)
   assert.equal(result.snapshot.toolDrafts['bindings:global'].rules[0].enabled, false)
-  assert.ok(result.snapshot.toolDrafts['bindings:global'].rules.some(rule => rule.pattern === 'google.com/search'))
+  assert.deepEqual(result.snapshot.toolDrafts['bindings:global'].rules,current.toolDrafts['bindings:global'].rules)
 })
 
 test('renewal migration preserves nested per-domain forms and the active edit takes precedence over its stale slot', async () => {

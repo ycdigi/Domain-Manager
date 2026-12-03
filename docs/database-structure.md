@@ -1,10 +1,10 @@
 # 当前数据库结构
 
-结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.38，32 张业务表、58 个索引（含 SQLite 自动索引）、6 个触发器。此处描述本地源码，不声明线上版本。
+结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.39，33 张业务表、61 个索引（含 SQLite 自动索引）、6 个触发器。此处描述本地源码，不声明线上版本。
 
 网站账号与真实资源分开；网站收入与 AdSense 账号收入分开；公开页面数量、GSC、Ahrefs 与 Site 数量不互相推算。普通备份排除凭据、favicon、Runner 和租约，完整恢复须另外保存 SQL。
 
-当前分批计划与回滚协议见 [审查计划](audit/batches.md)。下方关系图来自本地 schema 的 31 条外键，字段字典与迁移测试共同维护；历史升级记录位于 `remove/docs/`，不能作为现行升级命令。
+当前分批计划与回滚协议见 [审查计划](audit/batches.md)。下方关系图来自本地 schema 的 32 条外键，字段字典与迁移测试共同维护；历史升级记录位于 `remove/docs/`，不能作为现行升级命令。
 
 ## 数据关系图
 
@@ -100,6 +100,9 @@ erDiagram
     website_tasks {
         INTEGER id PK
     }
+    website_articles {
+        INTEGER id PK
+    }
     website_top_page_snapshots {
         INTEGER website_id PK
         TEXT recorded_date PK
@@ -138,6 +141,7 @@ erDiagram
     websites ||--o{ website_search_snapshots : "website_id"
     website_tasks o|--o| website_tasks : "review_of_task_id"
     websites ||--o{ website_tasks : "website_id"
+    websites ||--o{ website_articles : "website_id"
     websites ||--o{ website_top_page_snapshots : "website_id"
     websites ||--o{ website_work_records : "website_id"
     adsense_accounts o|--o{ websites : "adsense_account_id"
@@ -635,3 +639,11 @@ D1 绑定名为 DB；监控 Worker 配置包含 production 和 preview。Pages �
 ## v1.38 历史 AI 表修正
 
 v1.15 原迁移创建的 website_ai_notes／website_ai_note_versions 缺少当前 kind CHECK、三个 CURRENT_TIMESTAMP 默认值及两条索引。v1.38 通过同一次原子导入重建两表，保留所有原值（含 NULL）、主键、版本关联与 AUTOINCREMENT 高水位，再创建与 schema 相同的索引。已有内容不回填时间，不改写无效类型；预检发现无效类型时停止。回滚 SQL 位于 scripts/rollback/schema-v1.38.0.sql，恢复本次升级前的旧表契约；完整恢复还须受保护 SQL 或 Time Travel。前向、逆向、重跑须与配套应用一起验证，不能逐条拆成独立请求。
+
+## v1.39 网站文章库
+
+`website_articles` 保存 `id`（自增主键）、`website_id`（非空网站外键，删除 CASCADE）、`title`、完整原文 `markdown`、SHA-256 `content_hash` 和非空 `created_at`（默认 CURRENT_TIMESTAMP）。`created_at` 为确认入库时服务器生成的 UTC 时间，界面按北京时间显示当天日期，不从文章提取、不接受客户端回填。每站 `(website_id,content_hash)` 唯一，重复提交保留首次日期；覆盖索引 `idx_website_articles_history(website_id,id DESC,title,created_at)` 与 `idx_website_articles_all(id DESC,website_id,title,created_at)` 分别支撑单站及全站游标分页，只扫描列表索引，不访问正文。
+
+文章保存不改动任务、工作登记或已发布文章数量。同站同原文重试返回已有文章；修改正文另存历史。API 校验标题 1–200 字符、正文 1–500000 字符。列表 `GET /api/articles` 支持网站筛选及编号游标，与单站接口共用每页 20 篇的查询，仅返回 id／website_id／title／created_at，不计算正文长度或总数。POST 回执为上述元数据及 created 布尔值，不返回全文；详情单篇按网站＋编号读取。JSON 备份带完整原文与内容摘要，恢复前校验归属、摘要、时间、重复编号及内容键；与其他业务数据同一批次写入。
+
+前向迁移为 `scripts/migrations/schema-migration-v1.39.0.sql`，可重跑，只新增表和索引。回退应用时保留文章表和所有数据；如需完整恢复，使用升级前的受保护 SQL／Time Travel，并先单独导出升级后新写入的文章。不提供会直接删除文章表的默认回滚操作。线上迁移与配套 Pages 发布须单独授权。

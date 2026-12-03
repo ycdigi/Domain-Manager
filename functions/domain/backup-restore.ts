@@ -12,6 +12,7 @@ import { validateMonitorPatch } from './monitor'
 import { validateManagementBackup } from './website-management'
 import { validateBackupRows } from './backup-validation'
 import { validateBatchFields } from './batches'
+import {articleHash,validateArticle} from '../../shared/website-articles'
 
 // The restore module owns identity mapping, historical semantics and commit order.
 const result = (data: unknown, status = 200, message = '成功') => ({ data, status, message })
@@ -125,6 +126,12 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
         }
     }
     const searchKeys=new Set<string>()
+    const articleIds=new Set<number>(),articleKeys=new Set<string>()
+    for(const row of input.website_articles||[]){
+        const key=`${row.website_id}:${row.content_hash}`
+        if(!positiveId(row.id)||articleIds.has(row.id)||!websites.some(site=>site.id===row.website_id)||validateArticle(row)||typeof row.created_at!=='string'||!Number.isFinite(Date.parse(row.created_at))||articleKeys.has(key)||row.content_hash!==await articleHash(row.markdown))errors.push({domain:'website_articles',error:'文章格式、网站关联、内容摘要或时间无效'})
+        articleIds.add(row.id);articleKeys.add(key)
+    }
     for(const row of input.website_search_snapshots || []){
         const key=`${row.website_id}:${row.domain}:${row.scope}:${row.captured_at}`
         if(!websites.some(site=>site.id===row.website_id)||validateSiteSearch(row)||!validSeoTimestamp(row.captured_at)||!validSeoTimestamp(row.saved_at)||row.scope!==siteSearchTarget(row.source_url)?.scope||searchKeys.has(key))errors.push({domain:'website_search_snapshots',error:'Site 查询历史格式、网站关联或时间无效'})
@@ -358,6 +365,13 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
     for (const row of input.adsense_income || []) {
         const accountId = accountMap.get(Number(row.adsense_account_id)); if (!accountId) continue
         write(db.prepare(`INSERT INTO adsense_income (adsense_account_id, income_month, amount_usd, amount_cny, transfer_date, memo, created_at) VALUES (?, ?, ?, ?, ?, ?, COALESCE(?,CURRENT_TIMESTAMP)) ON CONFLICT(adsense_account_id, income_month) DO UPDATE SET amount_usd=excluded.amount_usd, amount_cny=excluded.amount_cny, transfer_date=excluded.transfer_date, memo=excluded.memo, created_at=excluded.created_at`).bind(accountId, row.income_month, row.amount_usd, row.amount_cny ?? null, row.transfer_date || null, row.memo || '', row.created_at || null))
+    }
+    for(const row of input.website_articles||[]){
+        const websiteId=siteMap.get(Number(row.website_id));if(!websiteId)continue
+        const same=await db.prepare('SELECT id FROM website_articles WHERE website_id=? AND content_hash=?').bind(websiteId,row.content_hash).first<{id:number}>()
+        const used=await db.prepare('SELECT id FROM website_articles WHERE id=?').bind(row.id).first()
+        const id=same?.id||(used?await allocateId('website_articles'):row.id)
+        write(db.prepare('INSERT INTO website_articles(id,website_id,title,markdown,content_hash,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(website_id,content_hash) DO UPDATE SET title=excluded.title,markdown=excluded.markdown,created_at=excluded.created_at').bind(id,websiteId,row.title,row.markdown,row.content_hash,row.created_at))
     }
     for (const oldNote of input.website_ai_notes || []) {
         const websiteId = siteMap.get(Number(oldNote.website_id)); if (!websiteId) continue

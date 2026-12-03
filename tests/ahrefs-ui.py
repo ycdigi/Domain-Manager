@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  panel.get_by_role('menuitem',name='允许读取 Ahrefs',exact=True).evaluate('el=>el.click()')
  expect(panel.get_by_role('alert')).to_contain_text('未允许读取 Ahrefs');assert not reads and not writes
  panel.get_by_role('button',name='关闭提示',exact=True).evaluate('el=>el.click()');panel.evaluate('window.requestedOrigins=[]')
- page.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()")
+ page.bring_to_front();navigate(panel,'录入',preserve_page=True);panel.get_by_label('录入内容').select_option('ahrefs');panel.evaluate("document.querySelector('[aria-label=\"Ahrefs 指标\"] button').click()")
  expect(scope.get_by_role('alert')).to_contain_text('未允许读取 Ahrefs')
  assert panel.evaluate('window.requestedOrigins')==[['https://app.ahrefs.com/*']]
  assert not reads and not writes
@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
  context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':1000})
  context.route('https://app.ahrefs.com/**',lambda route:route.fulfill(content_type='text/html',body=fixture()))
  worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker');panel=context.new_page();panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html');panel.on('pageerror',lambda error:errors.append(str(error)))
- expect(panel.get_by_label('录入内容')).to_have_value('ahrefs');scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True)
+ navigate(panel,'录入');expect(panel.get_by_label('录入内容')).to_have_value('ahrefs');scope=panel.get_by_role('region',name='Ahrefs 指标',exact=True)
  page=context.new_page();page.goto('https://app.ahrefs.com/dashboard?tab=overview');page.bring_to_front()
  try:expect(scope.get_by_role('button',name='确认保存 1 个域名')).to_be_enabled()
  except Exception:

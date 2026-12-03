@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright,expect
 from extension_navigation import navigate,expect_tool
 from PIL import Image,ImageStat,ImageDraw
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-requests=[]
+requests=[];articles=[]
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*args):pass
  def do_GET(self):self.respond()
@@ -13,7 +13,17 @@ class Handler(BaseHTTPRequestHandler):
  def respond(self):
   requests.append((self.command,self.path))
   if self.path=='/api/login':data={'token':'fixture'}
-  elif self.path=='/api/websites?view=extension':data=[{'id':1,'domains':['example.test']}]
+  elif self.path=='/api/websites?view=extension':data=[{'id':1,'domains':['example.test']},{'id':2,'domains':['second.test']}]
+  elif re.fullmatch(r'/api/websites/[12]/articles',self.path):
+   site=int(self.path.split('/')[3])
+   if self.command=='POST':
+    body=json.loads(self.rfile.read(int(self.headers['Content-Length'])));data=next((row for row in articles if row['website_id']==site and row['markdown']==body['markdown']),None)
+    created=data is None
+    if data is None:
+     data={**body,'id':len(articles)+1,'website_id':site,'created_at':'2026-12-03T00:00:00Z'};articles.append(data)
+    data={**{key:value for key,value in data.items() if key!='markdown'},'created':created}
+   else:data={'items':[{key:value for key,value in row.items() if key!='markdown'} for row in articles if row['website_id']==site],'has_more':False}
+  elif re.fullmatch(r'/api/websites/[12]/articles/\d+',self.path):data=next(row for row in articles if row['website_id']==int(self.path.split('/')[3]) and row['id']==int(self.path.split('/')[-1]))
   elif self.path.startswith('/api/websites/1/extension-context'):data={'website':{'id':1,'name':'Example'},'domains':[],'tasks':[]}
   else:raise AssertionError(self.path)
   self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'status':200,'data':data}).encode())
@@ -26,8 +36,14 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  base='chrome-extension://'+worker.url.split('/')[2];panel=context.new_page();errors=[];assets=[]
  panel.on('pageerror',lambda error:errors.append(str(error)));panel.on('request',lambda request:assets.append(request.url))
  panel.goto(base+'/sidepanel.html');panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect(panel.get_by_role('button',name='更多工具',exact=True)).to_be_enabled()
- assert not any('MarkdownTool.js' in url or '/pdf.js' in url for url in assets)
- navigate(panel,'MD');tool=panel.get_by_role('region',name='Markdown 工具');source=tool.get_by_label('原始 Markdown',exact=False)
+ expect_tool(panel,'MD');assert not any('/pdf.js' in url for url in assets)
+ tool=panel.get_by_role('region',name='Markdown 工具');source=tool.get_by_label('原始 Markdown',exact=False)
+ for name in ['复制 Markdown','复制 HTML','PDF','Word']:
+  button=tool.get_by_role('button',name=name,exact=True);assert not button.evaluate("el=>Array.from(el.childNodes).some(node=>node.nodeType===3&&node.textContent.trim())")
+  expect(button).to_have_css('border-top-color','rgba(0, 0, 0, 0)');assert button.bounding_box()['width']<=44
+ site=tool.get_by_role('combobox',name='Site · 所属网站',exact=True);expect(site).to_be_visible();expect(tool.get_by_role('button',name='Site',exact=True)).to_have_count(0);assert site.evaluate('el=>getComputedStyle(el).backgroundImage!=="none"')
+ for name in ['复制 HTML','Word']:expect(tool.get_by_role('button',name=name,exact=True).locator('svg path').first).to_have_css('fill','none')
+ for name,color in [('复制 Markdown','rgb(36, 41, 47)'),('复制 HTML','rgb(227, 79, 38)'),('PDF','rgb(209, 36, 47)'),('Word','rgb(24, 90, 189)')]:expect(tool.get_by_role('button',name=name,exact=True)).to_have_css('color',color)
  expect(source).to_be_enabled();expect(panel.get_by_label('目标网站')).to_have_count(0)
  # The editor must leave output actions visible in a shorter sidebar.
  panel.set_viewport_size({'width':320,'height':600})
@@ -41,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  panel.set_viewport_size({'width':430,'height':1000})
  assert source.bounding_box()['height']>=short_editor_height+300
  before=list(requests);assert not panel.evaluate("chrome.permissions.contains({permissions:['clipboardWrite']})")
- expect(tool.get_by_label('粘贴／导入')).not_to_be_checked()
+ expect(tool.get_by_role('checkbox',name='HTML',exact=True)).not_to_be_checked();expect(tool.get_by_role('checkbox',name='纯文本',exact=True)).not_to_be_checked()
  text='### H2: 中文测试\n正文 [22]\n\n| 名称 | 点击 |\n| 示例 | 12 |\n\n```md\n### H2: code\n[22]\n```'
  source.fill(text);expect(tool.get_by_role('button',name='复制 HTML',exact=True)).to_be_enabled();tool.get_by_role('button',name='整理标题').click();expect(source).to_have_value(text.replace('### H2: 中文测试','## 中文测试'))
  tool.get_by_role('button',name='预览',exact=True).click();expect(tool.locator('.md-document h2')).to_have_text('中文测试');expect(tool.locator('.md-document table')).to_be_visible();expect(tool.locator('.md-document pre')).to_contain_text('[22]')
@@ -54,20 +70,24 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  source.fill('# 待保存\n原文 [22]');navigate(panel,'录入');navigate(panel,'MD');expect(source).to_have_value('# 待保存\n原文 [22]')
  panel.reload();expect(source).to_have_value('# 待保存\n原文 [22]');expect(tool.get_by_role('button',name='复制 Markdown',exact=True)).to_be_enabled()
  # Denied permission stays manual; the permission boundary is controlled for both outcomes.
- expect(tool.locator('.md-options>summary')).to_have_count(0);expect(tool.get_by_role('checkbox',name='粘贴／导入')).to_be_visible()
+ expect(tool.locator('.md-options>summary')).to_have_count(0);expect(tool.get_by_role('checkbox',name='HTML',exact=True)).to_be_visible()
  panel.evaluate("()=>{window.realRequest=chrome.permissions.request;chrome.permissions.request=async()=>false}")
- tool.get_by_role('checkbox',name='粘贴／导入').click();expect(tool.get_by_role('checkbox',name='粘贴／导入')).not_to_be_checked();expect(tool.get_by_role('alert')).to_contain_text('未允许')
+ tool.get_by_role('checkbox',name='HTML',exact=True).click();expect(tool.get_by_role('checkbox',name='HTML',exact=True)).not_to_be_checked();expect(tool.get_by_role('alert')).to_contain_text('未允许')
  panel.evaluate("()=>{chrome.permissions.request=async()=>true;window.realContains=chrome.permissions.contains;chrome.permissions.contains=async()=>true;window.copies=[];navigator.clipboard.writeText=async text=>{window.copies.push(text)}}")
- tool.get_by_role('checkbox',name='粘贴／导入').check();expect(tool.get_by_role('checkbox',name='粘贴／导入')).to_be_checked()
+ tool.get_by_role('checkbox',name='HTML',exact=True).check();expect(tool.get_by_role('checkbox',name='HTML',exact=True)).to_be_checked()
  source.fill('ordinary typing '*30);expect(tool.get_by_role('button',name='复制 HTML',exact=True)).to_be_enabled();assert panel.evaluate('window.copies.length')==0
  long_text='# 自动复制\n'+'正文 '*120
  source.evaluate('(el,text)=>{el.select();const data=new DataTransfer();data.setData("text/plain",text);el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}))}',long_text)
  expect(tool.get_by_role('status').last).to_contain_text('HTML 已复制');assert '<h1>自动复制</h1>' in panel.evaluate('window.copies[0]')
+ tool.get_by_role('checkbox',name='纯文本',exact=True).check();expect(tool.get_by_role('checkbox',name='HTML',exact=True)).not_to_be_checked()
+ source.evaluate('(el,text)=>{el.select();const data=new DataTransfer();data.setData("text/plain",text);el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}))}','# Plain\n\n**Bold** [链接文字](https://example.test)')
+ expect(tool.get_by_role('status').last).to_contain_text('纯文本已复制');assert panel.evaluate('window.copies.at(-1)')=='Plain\n\nBold 链接文字'
+ copied=panel.evaluate('window.copies.length');source.evaluate('(el)=>{el.select();const data=new DataTransfer();data.setData("text/plain",el.value);el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}))}');panel.wait_for_function('(count)=>window.copies.length===count+1',arg=copied);assert panel.evaluate('window.copies.at(-1)')=='Plain\n\nBold 链接文字'
  # A revoked auto permission must not disable explicit manual copy.
  panel.evaluate("()=>{chrome.permissions.contains=async()=>false}")
  tool.get_by_role('button',name='复制 HTML',exact=True).click();expect(tool.get_by_role('status').last).to_contain_text('HTML 已复制')
  # File import keeps default manual copy available; Word does not load PDF machinery.
- tool.get_by_role('checkbox',name='粘贴／导入').uncheck();source.fill('');tool.locator('input[type=file]').set_input_files({'name':'sample.markdown','mimeType':'text/markdown','buffer':'# 导入测试\n\n正文 [22]'.encode()});expect(source).to_have_value('# 导入测试\n\n正文 [22]');expect(tool.get_by_role('button',name='Word',exact=True)).to_be_enabled()
+ tool.get_by_role('checkbox',name='纯文本',exact=True).uncheck();source.fill('');tool.locator('input[type=file]').set_input_files({'name':'sample.markdown','mimeType':'text/markdown','buffer':'# 导入测试\n\n正文 [22]'.encode()});expect(source).to_have_value('# 导入测试\n\n正文 [22]');expect(tool.get_by_role('button',name='Word',exact=True)).to_be_enabled()
  with panel.expect_download() as info:tool.get_by_role('button',name='Word',exact=True).click()
  download=info.value;doc=pathlib.Path(tmp)/download.suggested_filename;download.save_as(doc);assert doc.suffix=='.doc';value=doc.read_text();assert '导入测试' in value and '[22]' not in value and 'xmlns:w=' in value
  assert not any('/pdf.js' in url for url in assets)
@@ -119,13 +139,31 @@ with tempfile.TemporaryDirectory(prefix='domain-markdown-test-') as tmp,sync_pla
  panel.evaluate("()=>{navigator.clipboard.writeText=async()=>{}}");copy_button.click();expect(copy_button).to_be_focused();expect(copy_button).to_be_enabled();expect(tool.locator('.inline-notice')).to_contain_text('Markdown 已复制');expect(tool.locator('.inline-notice')).to_have_count(0,timeout=3500);expect(copy_button).to_be_focused()
  sheet=Image.new('RGB',(430*4,900));[sheet.paste(im,(i*430,0)) for i,im in enumerate(captures)];sheet.save('/tmp/domain-markdown-surfaces.png')
  assert requests==before,(before,requests)
+ # Site is a direct URL dropdown; only explicit confirmation writes the complete raw article.
+ raw='# Article library\n\n**Full raw content** [22]';source.fill(raw);expect(tool.get_by_role('button',name='复制 Markdown',exact=True)).to_be_enabled()
+ site.focus();site.select_option('1');library=tool.get_by_role('dialog',name='确认添加文章',exact=True);expect(library).to_be_visible();expect(library.get_by_label('文章标题',exact=True)).to_have_value('Article library');expect(library.get_by_label('文章正文',exact=True)).to_have_value(raw);expect(library).to_contain_text('example.test');assert not articles
+ library.get_by_label('文章标题',exact=True).fill('Confirmed title');library.get_by_role('button',name='取消',exact=True).click();expect(library).to_have_count(0);assert not articles;expect(source).to_have_value(raw);expect(site).to_be_focused();expect(site).to_have_value('')
+ site.select_option('1');expect(library.get_by_label('文章标题',exact=True)).to_have_value('Confirmed title');panel.keyboard.press('Escape');expect(library).to_have_count(0);expect(site).to_have_value('');assert not articles
+ for width in [320,430,640]:
+  panel.set_viewport_size({'width':width,'height':900});site.select_option('1');expect(library).to_be_visible();expect(library).to_be_in_viewport(ratio=1);assert library.bounding_box()['x']>=0 and library.bounding_box()['x']+library.bounding_box()['width']<=width;assert panel.evaluate('document.documentElement.scrollWidth<=window.innerWidth');expect(library.get_by_role('button',name='确认入库',exact=True)).to_be_in_viewport()
+  if width==320:panel.screenshot(path='/tmp/domain-article-confirmation.png')
+  library.get_by_role('button',name='取消',exact=True).click();expect(library).to_have_count(0);expect(site).to_have_value('')
+ site.select_option('1');library.get_by_role('button',name='确认入库',exact=True).click();expect(library).to_have_count(0);expect(site).to_have_value('');assert articles[0]['markdown']==raw and articles[0]['title']=='Confirmed title';expect(tool.locator('.inline-notice')).to_contain_text('2026-12-03')
+ site.select_option('1');library.get_by_role('button',name='确认入库',exact=True).click();expect(library).to_have_count(0);expect(site).to_have_value('');assert len(articles)==1;expect(tool.locator('.inline-notice')).to_contain_text('文章已在库中')
+ site.select_option('2');expect(library).to_contain_text('second.test');assert len(articles)==1;library.get_by_role('button',name='确认入库',exact=True).click();expect(library).to_have_count(0);expect(site).to_have_value('');assert len(articles)==2 and articles[1]['website_id']==2
+ site.select_option('1');library.get_by_label('文章标题',exact=True).fill('');expect(library.get_by_role('button',name='确认入库',exact=True)).to_be_disabled();library.get_by_label('文章标题',exact=True).fill('Confirmed title')
+ panel.evaluate("()=>{window.articleSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='API'&&message.method==='POST'&&message.path.endsWith('/articles')?new Promise(resolve=>window.releaseArticle=()=>window.articleSend(message).then(resolve)):window.articleSend(message)}")
+ library.get_by_role('button',name='确认入库',exact=True).click();expect(library.get_by_role('button',name='正在保存…',exact=True)).to_be_disabled();expect(library.get_by_role('button',name='取消',exact=True)).to_be_disabled();panel.keyboard.press('Escape');expect(library).to_be_visible();expect(panel.get_by_role('button',name='更多工具',exact=True)).to_be_disabled();panel.evaluate('window.releaseArticle()');expect(library).to_have_count(0);expect(site).to_have_value('');panel.evaluate('chrome.runtime.sendMessage=window.articleSend');assert len(articles)==2
+ site.select_option('1');panel.evaluate("()=>{window.articleSend=chrome.runtime.sendMessage;chrome.runtime.sendMessage=message=>message.type==='API'&&message.method==='POST'&&message.path.endsWith('/articles')?Promise.resolve({ok:false,error:'fixture article save failed'}):window.articleSend(message)}");library.get_by_role('button',name='确认入库',exact=True).click();expect(library.get_by_role('alert')).to_contain_text('原文已保留');expect(library.get_by_label('文章正文',exact=True)).to_have_value(raw);panel.evaluate('chrome.runtime.sendMessage=window.articleSend');library.get_by_role('button',name='取消',exact=True).click();expect(source).to_have_value(raw)
+ panel.evaluate('chrome.permissions.request=async()=>true');tool.get_by_role('checkbox',name='纯文本',exact=True).check();navigate(panel,'录入');navigate(panel,'MD');panel.reload();expect(tool.get_by_role('checkbox',name='纯文本',exact=True)).to_be_checked();expect(tool.get_by_role('checkbox',name='HTML',exact=True)).not_to_be_checked()
+ site.select_option('1');expect(library.get_by_label('文章标题',exact=True)).to_have_value('Confirmed title');library.get_by_role('button',name='取消',exact=True).click()
  assert not errors,errors
  # Unsupported Markdown versions stay intact and are never initialized over.
- saved_tools=worker.evaluate("async()=>{const {toolDrafts}=await chrome.storage.local.get('toolDrafts');return toolDrafts}")
+ navigate(panel,'录入');saved_tools=worker.evaluate("async()=>{const {toolDrafts}=await chrome.storage.local.get('toolDrafts');return toolDrafts}")
  panel.goto('about:blank')
  future={'version':99,'source':'future draft keep','rules':[],'view':'edit'}
  worker.evaluate("value=>chrome.storage.local.set({toolDrafts:{'markdown:global':value}})",future)
- panel.goto(base+'/sidepanel.html');navigate(panel,'MD');expect(panel.get_by_role('alert')).to_contain_text('本机草稿格式不受支持')
+ panel.goto(base+'/sidepanel.html');expect_tool(panel,'MD');expect(panel.get_by_role('alert')).to_contain_text('本机草稿格式不受支持')
  assert worker.evaluate("async()=>{const {toolDrafts}=await chrome.storage.local.get('toolDrafts');return toolDrafts['markdown:global']}")==future
  panel.goto('about:blank');worker.evaluate("toolDrafts=>chrome.storage.local.set({toolDrafts})",saved_tools);panel.goto(base+'/sidepanel.html');navigate(panel,'MD')
  # Explicit logout clears the local tool draft; subsequent same-user login starts empty.

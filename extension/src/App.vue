@@ -43,7 +43,7 @@
    <Maintenance ref="activeTool" v-else-if="ui.tab==='maintenance'" :key="websiteId" :website-id="Number(websiteId)||0" @busy="childBusy=$event" />
    <Income ref="activeTool" v-else-if="ui.tab==='income'" :website-id="Number(websiteId)||0" @scope="incomeScope=$event" @busy="childBusy=$event" />
    <Renewal ref="activeTool" v-else-if="ui.tab==='renewal'" @busy="childBusy=$event" />
-   <MarkdownTool v-else-if="ui.tab==='markdown'" ref="markdownTool" @busy="childBusy=$event" />
+   <MarkdownTool v-else-if="ui.tab==='markdown'" ref="markdownTool" :sites="sites" @busy="childBusy=$event" />
    <section v-else><PromptLibrary ref="activeTool" @busy="childBusy=$event" />
    <details class="prompt-collection" :open="promptOpen" @toggle="promptOpen=($event.target as HTMLDetailsElement).open"><summary><ActionIcon :name="promptOpen?'minus':'plus'" />添加提示词</summary><form aria-label="快捷添加提示词" @submit.prevent="savePrompt">
     <div class="field-heading"><label for="prompt-raw">粘贴原始内容</label><div class="inline"><IconButton icon="read" label="读取选中文字" @click="capturePrompt" :disabled="busy" /><IconButton icon="search" label="识别" @click="recognizePrompt" :disabled="busy||!ui.promptPaste.trim()" /></div></div><textarea id="prompt-raw" v-model="ui.promptPaste" rows="5" placeholder="【提示词标题】运营.检查页面&#10;这里是提示词正文" />
@@ -54,6 +54,7 @@
  </main>
  <QuickBar v-if="authenticated" :busy="busy" :collector="actionCollector" :permission-required="ahrefsPermissionRequired" @action="shortcut" />
  <ToolBindings v-if="authenticated&&bindingsOpen" :initial="bindings" :owner="draftOwner" @close="bindingsOpen=false" @saved="bindingsSaved" />
+ <PanelSettings v-if="authenticated&&settingsOpen" @close="settingsOpen=false" @busy="childBusy=$event" />
 </template>
 <script setup lang="ts">
 import { gscShortDate, gscUrlPath, pendingGscSites } from './gsc-view'
@@ -87,6 +88,7 @@ import { workKinds } from '../../shared/website-management'
 import { recognizeTopPages, validateTopPageSnapshot, type TopPageSnapshot } from '../../shared/top-pages'
 import { gscCanUpdate, gscNextUpdate, gscIntervalMs, recognizeGscDays, validateGsc } from '../../shared/gsc'
 import { todayShanghaiDate } from '../../functions/utils/domain-validation'
+import PanelSettings from './components/PanelSettings.vue'
 import { recognizeCounts } from './recognize'
 import { defaultOrigin, emptyQuickForm, matchWebsite, gscBelongsToSite, collectorStateForPage, quickRequest, switchQuickWebsite, switchQuickKind, serviceOrigin, type SiteOption,siteOptions } from './model'
 const MarkdownTool=defineAsyncComponent(()=>import('./MarkdownTool.vue'))
@@ -95,7 +97,7 @@ const siteSearchCollector=ref<{capture:(canApply?:()=>boolean)=>Promise<void>;fl
 const ahrefsCollector=ref<{capture:(authorized?:boolean,canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const activeTool=ref<{flushDraft:()=>Promise<void>}>()
 const flushDrafts=async()=>{await markdownTool.value?.flushDraft();await activeTool.value?.flushDraft?.();await ahrefsCollector.value?.flushDraft?.();await siteSearchCollector.value?.flushDraft?.();try{await uiWriter.flush()}catch{throw new Error('本机草稿保存失败，请保留当前侧栏并重试')}}
-const changeTab=(tab:string)=>run(async()=>{await flushDrafts();ui.tab=tab})
+const changeTab=(tab:string)=>run(async()=>{await readCurrent();await flushDrafts();routedPage=pageIdentity.value;ui.tab=tab})
 declare const chrome:any
 const origin=ref(defaultOrigin),username=ref(''),password=ref(''),authenticated=ref(false),rootBusy=ref(false),childBusy=ref(false),error=ref(''),notice=ref(''),sites=ref<SiteOption[]>([]),pending=ref<any>(null)
 const busy=computed(()=>rootBusy.value||childBusy.value)
@@ -143,12 +145,12 @@ const pageStatus=computed(()=>{
  return ''
 })
 let following=false,followBlocked=''
-const bindings=ref<ToolBinding[]>([]),bindingsReady=ref(false),bindingsOpen=ref(false)
+const bindings=ref<ToolBinding[]>([]),bindingsReady=ref(false),bindingsOpen=ref(false),settingsOpen=ref(false)
 let routedPage=''
 const loadBindings=async()=>{bindingsReady.value=false;routedPage='';const stored=await rpc({type:'TOOL_DRAFT',key:'bindings:global'});if(stored!=null)requireDraftVersion(stored,2);bindings.value=stored==null?defaultToolBindings.map(rule=>({...rule})):validateToolBindings(stored.rules);bindingsReady.value=true}
 const bindingsSaved=(rules:ToolBinding[])=>{bindings.value=rules;routedPage=''}
 const followTool=async()=>{
- if(!ready||!authenticated.value||!bindingsReady.value||busy.value||bindingsOpen.value||routedPage===pageIdentity.value)return
+ if(!ready||!authenticated.value||!bindingsReady.value||busy.value||bindingsOpen.value||settingsOpen.value||routedPage===pageIdentity.value)return
  const page=pageIdentity.value,target=toolForPage(currentPage.value.url,bindings.value)
  routedPage=page
  if(!target||target===ui.tab&&(target!=='quick'||ui.quick.kind==='metrics'))return
@@ -156,19 +158,19 @@ const followTool=async()=>{
  try{await flushDrafts();if(page!==pageIdentity.value||!authenticated.value)return;if(target==='ahrefs')openQuick('ahrefs');else if(target==='quick')openQuick('metrics');else ui.tab=target}
  catch(cause){error.value=(cause as Error).message}finally{rootBusy.value=false}
 }
-watch(()=>[pageIdentity.value,busy.value,authenticated.value,bindingsReady.value,bindingsOpen.value,bindings.value],()=>{void followTool()},{flush:'post'})
+watch(()=>[pageIdentity.value,busy.value,authenticated.value,bindingsReady.value,bindingsOpen.value,settingsOpen.value,bindings.value],()=>{void followTool()},{flush:'post'})
 watch(pageIdentity,value=>{if(ui.manualPage&&ui.manualPage!==value)ui.manualPage='';followBlocked=''},{flush:'sync'})
 const followWebsite=async()=>{
- if(!ready||!authenticated.value||!usesWebsite.value||busy.value||bindingsOpen.value||following||followBlocked===pageIdentity.value||ui.manualPage===pageIdentity.value||!currentSiteId.value||String(currentSiteId.value)===websiteId.value)return
+ if(!ready||!authenticated.value||!usesWebsite.value||busy.value||bindingsOpen.value||settingsOpen.value||following||followBlocked===pageIdentity.value||ui.manualPage===pageIdentity.value||!currentSiteId.value||String(currentSiteId.value)===websiteId.value)return
  following=true;rootBusy.value=true
  try{await flushDrafts();if(usesWebsite.value&&ui.manualPage!==pageIdentity.value&&currentSiteId.value)setWebsite(String(currentSiteId.value))}
  catch(cause){followBlocked=pageIdentity.value;error.value=(cause as Error).message}finally{following=false;rootBusy.value=false}
 }
-watch(()=>[pageIdentity.value,currentSiteId.value,usesWebsite.value,busy.value,bindingsOpen.value],()=>{void followWebsite()},{flush:'post'})
+watch(()=>[pageIdentity.value,currentSiteId.value,usesWebsite.value,busy.value,bindingsOpen.value,settingsOpen.value],()=>{void followWebsite()},{flush:'post'})
 const selectWebsite=(event:Event)=>{const input=event.target as HTMLSelectElement,id=input.value,page=pageIdentity.value;input.value=websiteId.value;void run(async()=>{await flushDrafts();ui.manualPage=page===pageIdentity.value?page:'';followBlocked='';setWebsite(id)})}
 const useCurrentSite=()=>run(async()=>{await flushDrafts();ui.manualPage='';followBlocked='';if(currentSiteId.value)setWebsite(String(currentSiteId.value))})
 const openQuick=(kind:string)=>{ui.quick.kind=kind as typeof ui.quick.kind;ui.tab='quick'}
-const openQuickSafely=(kind:string)=>run(async()=>{await flushDrafts();openQuick(kind)})
+const openQuickSafely=(kind:string)=>run(async()=>{await readCurrent();await flushDrafts();routedPage=pageIdentity.value;openQuick(kind)})
 const tabChanged=(info?:any)=>{if(!info?.windowId||info.windowId===sidebarWindowId)void readCurrent()}
 const tabUpdated=(_id:number,change:any,tab:any)=>{if(tab.windowId===sidebarWindowId&&tab.active&&(change.url||change.status==='complete'))void readCurrent()}
 const selectedSite=computed(()=>sites.value.find(site=>site.id===Number(websiteId.value)))
@@ -232,7 +234,7 @@ let draftOwner:string|null=null
 const uiWriter=createDraftWriter((value:{draft:unknown;owner:string|null})=>rpc({type:'DRAFT',...value}),()=>{error.value='本机草稿保存失败，请保留当前侧栏并重试'})
 const restoreDraft=(draft:any)=>{if(draft!=null)requireDraftVersion(draft,2);switchingKind=true;Object.assign(ui,blank(),draft||{},{version:2,manual:{...emptyManual(),...draft?.manual}});switchingKind=false}
 const login=()=>run(async()=>{const service=serviceOrigin(origin.value);if(!await chrome.permissions.contains({origins:[service+'/*']})&&!await chrome.permissions.request({origins:[service+'/*']}))throw new Error('未允许访问服务地址');await rpc({type:'LOGIN',origin:service,username:username.value,password:password.value});password.value='';const state=await rpc({type:'STATE'});ready=false;localGscRead++;gscRequests.clear();for(const id of Object.keys(gscStatuses))delete gscStatuses[Number(id)];draftOwner=state.owner;restoreDraft(state.draft);authenticated.value=true;await fetchSites(false);await loadBindings();ready=true;await readCurrent();uiWriter.update({draft:ui,owner:draftOwner})})
-const logout=()=>{if(busy.value||!confirm('退出将清除本机所有草稿和待载入内容，是否继续？'))return;return run(async()=>{await rpc({type:'LOGOUT'});markdownTool.value?.discardDraft();authenticated.value=false;bindingsOpen.value=false;bindingsReady.value=false;sites.value=[];pending.value=null;Object.assign(ui,blank());password.value=''})}
+const logout=()=>{if(busy.value||!confirm('退出将清除本机所有草稿和待载入内容，是否继续？'))return;return run(async()=>{await rpc({type:'LOGOUT'});markdownTool.value?.discardDraft();authenticated.value=false;bindingsOpen.value=false;settingsOpen.value=false;bindingsReady.value=false;sites.value=[];pending.value=null;Object.assign(ui,blank());password.value=''})}
 const fetchSites=async(force:boolean)=>{sites.value=(await rpc({type:'SITES',force})).sort((a:SiteOption,b:SiteOption)=>(a.domains[0]||'').localeCompare(b.domains[0]||''))}
 const loadSites=(force:boolean)=>run(()=>fetchSites(force))
 const applyPage=(page:any)=>{
@@ -292,7 +294,7 @@ const captureGsc=()=>run(()=>readGsc())
 let lastAutomaticRead=''
 const automaticRead=async()=>{
  const state=actionCollector.value,page=pageIdentity.value
- if(!ready||!authenticated.value||busy.value||bindingsOpen.value||!state||!state.ready&&!state.preparable||!state.revision)return
+ if(!ready||!authenticated.value||busy.value||bindingsOpen.value||settingsOpen.value||!state||!state.ready&&!state.preparable||!state.revision)return
  if(state.kind==='gsc'&&(ui.tab!=='gsc'||!eligible.value||String(gscTargetId.value)!==websiteId.value||ui.manual.raw.trim()||ui.manual.daily.trim()))return
  if(state.kind==='site-search'&&(ui.tab!=='site-search'||!siteSearchCollector.value||String(currentSiteId.value)!==websiteId.value))return
  if(state.kind==='ahrefs'&&(ui.tab!=='quick'||ui.quick.kind!=='ahrefs'||!ahrefsCollector.value))return
@@ -310,7 +312,7 @@ const automaticRead=async()=>{
  }else if(state.kind==='site-search')await siteSearchCollector.value?.capture(current);else await ahrefsCollector.value?.capture(true,current);if(!current())lastAutomaticRead='';error.value=''}
  catch(cause){if(page===pageIdentity.value)error.value=(cause as Error).message}finally{rootBusy.value=false}
 }
-watch(()=>[actionCollector.value,ui.tab,ui.quick.kind,websiteId.value,busy.value,bindingsOpen.value,ahrefsCollector.value,siteSearchCollector.value],()=>{void automaticRead()},{flush:'post'})
+watch(()=>[actionCollector.value,ui.tab,ui.quick.kind,websiteId.value,busy.value,bindingsOpen.value,settingsOpen.value,ahrefsCollector.value,siteSearchCollector.value],()=>{void automaticRead()},{flush:'post'})
 const canSaveGsc=computed(()=>eligible.value&&!!ui.gsc&&!!gscPreview.value?.daily?.length&&gscBelongsToSite(selectedSite.value,ui.gsc.gsc.property))
 const copiedUrl=ref('');let copyTimer:ReturnType<typeof setTimeout>|undefined
 const copyGscUrl=(url:string)=>run(async()=>{try{await navigator.clipboard.writeText(url);copiedUrl.value=url;clearTimeout(copyTimer);copyTimer=setTimeout(()=>{copiedUrl.value=''},2000);notice.value='URL 已复制'}catch{throw new Error('复制失败，请手动选择完整 URL 复制')}})
@@ -327,12 +329,16 @@ const shortcut=(key:string)=>{
  if(busy.value)return
  if(key==='logout'){void logout();return}
  if(['gsc','ahrefs'].includes(key)&&(!actionCollector.value?.ready||actionCollector.value.kind!==key))return
+ const choosingTool=['markdown','gsc','ahrefs','counts','prompt','note'].includes(key)
  // Permission requests remain on the original user gesture, before flushing or mounting.
  const permission=key==='allow-ahrefs'||key==='ahrefs'?chrome.permissions.request({origins:['https://app.ahrefs.com/*']}):null
  return run(async()=>{
   if(permission&&!await permission)throw new Error('未允许读取 Ahrefs，请在更多操作中重新授权')
+  if(choosingTool)await readCurrent()
   await flushDrafts()
+  if(choosingTool)routedPage=pageIdentity.value
   if(key==='bindings'){bindingsOpen.value=true;return}
+  if(key==='settings'){settingsOpen.value=true;return}
   if(key==='allow-ahrefs'){await readCurrent();return}
   if(key==='markdown'){ui.tab='markdown';return}
   if(key==='gsc'){
@@ -358,7 +364,7 @@ const gscCandidates=computed(()=>pendingGscSites(gscProperties.value,sites.value
 let resourcePage=''
 const resourceIdentity=()=>pageIdentity.value+'|'+(collector.value?.account||'')+'|'+Boolean(collector.value?.resourcesReady)
 const loadGscResources=async(force=false)=>{
- if(!ready||!authenticated.value||ui.tab!=='gsc'||busy.value||bindingsOpen.value||collector.value?.kind!=='gsc')return
+ if(!ready||!authenticated.value||ui.tab!=='gsc'||busy.value||bindingsOpen.value||settingsOpen.value||collector.value?.kind!=='gsc')return
  const key=resourceIdentity()
  if(!force&&resourcePage===key)return
  resourcePage=key;gscResourcesLoading.value=true;gscResourcesLoaded.value=false;gscResourcesError.value='';gscProperties.value=[];rootBusy.value=true
@@ -366,7 +372,7 @@ const loadGscResources=async(force=false)=>{
  catch(cause){if(key===resourceIdentity())gscResourcesError.value='账号网站读取失败：'+(cause as Error).message}
  finally{gscResourcesLoading.value=false;rootBusy.value=false}
 }
-watch(()=>[ui.tab,pageIdentity.value,collector.value?.account,collector.value?.resourcesReady,busy.value,bindingsOpen.value],()=>{void loadGscResources()},{flush:'post'})
+watch(()=>[ui.tab,pageIdentity.value,collector.value?.account,collector.value?.resourcesReady,busy.value,bindingsOpen.value,settingsOpen.value],()=>{void loadGscResources()},{flush:'post'})
 const switchGscResource=(property:string)=>run(async()=>{await flushDrafts();await rpc({type:'SWITCH_GSC_RESOURCE',property});ui.manualPage='';const id=matchWebsite(sites.value,property);if(id)setWebsite(String(id))})
 let ready=false
 watch(ui,()=>{if(ready&&authenticated.value)uiWriter.update({draft:ui,owner:draftOwner})},{deep:true,flush:'sync'})

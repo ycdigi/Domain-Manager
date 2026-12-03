@@ -33,6 +33,7 @@ const actions=computed(()=>[
  ...(['gsc','ahrefs'] as const).map(key=>({key,label:key==='gsc'?'GSC':'Ahrefs',name:key==='gsc'?'智能识别 GSC':'识别 Ahrefs',icon:key==='gsc'?'chart':'search',image:key==='gsc'?gscIcon:ahrefsIcon,disabled:props.collector?.kind!==key||!props.collector.ready,ready:props.collector?.kind===key&&props.collector.ready,reason:props.collector?.kind===key?props.collector.reason:key==='ahrefs'&&props.permissionRequired?'请在更多操作中允许读取 Ahrefs':'当前页面没有可识别的'+(key==='gsc'?'GSC':'Ahrefs')+'数据'}))
 ] as {key:string;label:string;name:string;icon:IconName;image?:string;disabled?:boolean;ready?:boolean;reason?:string}[])
 const moreActions=computed(()=>[
+ {key:'settings',label:'设置',icon:'settings'},
  {key:'bindings',label:'网址绑定',icon:'link'},
  ...(props.permissionRequired?[{key:'allow-ahrefs',label:'允许读取 Ahrefs',icon:'connect'}]:[]),
  {key:'counts',label:'读取 WordPress 已发布数',icon:'read'}

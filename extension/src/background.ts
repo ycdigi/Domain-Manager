@@ -1,10 +1,15 @@
 import { createBridge } from './bridge'
+import {createPanelSettings} from './panel-settings'
+import {readBridgeRequest} from './protocol'
 declare const chrome:any
 const handle=createBridge(chrome)
+const panelSettings=createPanelSettings(chrome)
+void panelSettings.ready.catch((error:Error)=>console.error('侧栏设置读取失败：',error.message))
 void chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'})
 chrome.runtime.onMessage.addListener((message:any,sender:any,reply:any)=>{
  if(sender.id!==chrome.runtime.id||sender.url!==chrome.runtime.getURL('sidepanel.html'))return false
- handle(message).then(data=>reply({ok:true,data})).catch((error:any)=>reply({ok:false,error:error.message||'操作失败',data:error.data}))
+ const dispatch=async()=>{const request=readBridgeRequest(message);return request.type==='PANEL_SETTINGS'?request.value===undefined?panelSettings.read():panelSettings.save(request.value):handle(request)}
+ dispatch().then(data=>reply({ok:true,data})).catch((error:any)=>reply({ok:false,error:error.message||'操作失败',data:error.data}))
  return true
 })
 const menus=()=>{chrome.contextMenus.removeAll(()=>{
@@ -14,9 +19,9 @@ const menus=()=>{chrome.contextMenus.removeAll(()=>{
  chrome.contextMenus.create({id:'dm-quick',title:'添加到网站管理',contexts:['page','selection','link']})
 })}
 chrome.runtime.onInstalled.addListener(menus)
-const openPanel=(windowId:number)=>{void chrome.sidePanel.open({windowId}).then(()=>chrome.runtime.sendMessage({type:'PAGE_CONTEXT_CHANGED',windowId}).catch(()=>{/* A newly opening sidebar reads the current page on mount. */})).catch(()=>{})}
+const openPanel=(tab:{id?:number;windowId:number})=>{void panelSettings.open(tab).then(()=>{void chrome.action.setBadgeText({text:''});void chrome.action.setTitle({title:'打开网站管理助手'});return chrome.runtime.sendMessage({type:'PAGE_CONTEXT_CHANGED',windowId:tab.windowId}).catch(()=>{})}).catch((error:Error)=>{void chrome.action.setBadgeText({text:'!'});void chrome.action.setTitle({title:'侧栏打开失败：'+error.message});console.error('侧栏打开失败：',error.message)})}
 chrome.action.onClicked.addListener((tab:any)=>{
- openPanel(tab.windowId)
+ openPanel(tab)
  if(!tab.id||!/^https?:/.test(tab.url||''))return
  void chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||''})}).then((results:any)=>{
   if(results[0]?.result?.text?.trim())return handle({type:'PENDING_CAPTURE',capture:{...results[0].result,id:crypto.randomUUID(),mode:'quick'}})
@@ -24,6 +29,6 @@ chrome.action.onClicked.addListener((tab:any)=>{
 })
 chrome.contextMenus.onClicked.addListener((info:any,tab:any)=>{
  if(!tab?.windowId)return
- openPanel(tab.windowId)
+ openPanel(tab)
  void handle({type:'PENDING_CAPTURE',capture:{id:crypto.randomUUID(),mode:info.menuItemId==='dm-prompt'?'prompts':info.menuItemId==='dm-task'?'task':info.menuItemId==='dm-note'?'note':'quick',text:info.selectionText||'',url:info.linkUrl||info.pageUrl||'',title:tab.title||''}})
 })
