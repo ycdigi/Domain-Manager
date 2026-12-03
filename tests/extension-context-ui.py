@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from playwright.sync_api import sync_playwright,expect
 from extension_navigation import navigate,expect_tool
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-reads=[];writes=[];created=[];unfavorited=False;gsc_saved_at=None
+reads=[];writes=[];created=[];unfavorited=False;gsc_saved_at=None;search_history=[];income_history=[];renewal_domains=None
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*args):pass
  def do_GET(self):self.respond()
@@ -27,14 +27,15 @@ class Handler(BaseHTTPRequestHandler):
    gsc_saved_at=datetime.now(timezone.utc).isoformat();data={**body,'gsc_saved_at':gsc_saved_at}
   elif path.endswith('/site-search') and self.command=='POST':
    saved=datetime.now(timezone.utc);data={'saved':True,'next_update_at':(saved+timedelta(days=20,milliseconds=1)).isoformat(),'history':[{**body,'id':1,'saved_at':saved.isoformat(),'scope':json.dumps(['https://www.google.com',body['query'],'','','','','',''],separators=(',',':'))}]}
+  elif path.endswith('/site-search'):data=search_history if '/1/' in path else []
   elif path.startswith('/api/prompts/'):
    unfavorited=True;data=dict(id=21,title='Last favorite',category_name=None,category_id=None,content='favorites last raw',is_favorite=0,created_at='2026-12-01',updated_at='2026-12-01')
-  elif path=='/api/extension-catalog?kind=domains':data=[{'id':7,'domain':'example.test','website_id':1}]
+  elif path=='/api/extension-catalog?kind=domains':data=renewal_domains if renewal_domains is not None else [{'id':7,'domain':'example.test','website_id':1}]
   elif path=='/api/extension-catalog?kind=accounts':data=[{'id':1,'name':'GH','provider':'github','status':'正常'}]
   elif path=='/api/extension-catalog?kind=resources':data=[]
   elif path=='/api/extension-catalog?kind=missing-github':data=[{'id':1,'name':'Example','domain':'example.test'},{'id':2,'name':'Second','domain':'second.test'}]
   elif path=='/api/extension-catalog?kind=adsense':data=[{'id':3,'name':'AdSense A'},{'id':4,'name':'AdSense B'}]
-  elif path.startswith('/api/adsense/income') or path.endswith('/income?view=extension'):data=[]
+  elif path.startswith('/api/adsense/income') or path.endswith('/income?view=extension'):data=income_history if '/1/' in path else []
   elif path.startswith('/api/domain-seo'):data=[{'domain_id':7,'domain':'example.test','latest':None}]
   elif path.startswith('/api/prompts?'):
    revision=('b' if unfavorited else 'a')*64;unchanged='revision='+revision in path;items=[dict(id=1,title='First favorite',category_name=None,category_id=None,content='favorites first raw',is_favorite=1,created_at='2026-12-01',updated_at='2026-12-01'),dict(id=21,title='Last favorite',category_name=None,category_id=None,content='favorites last raw',is_favorite=0 if unfavorited else 1,created_at='2026-12-01',updated_at='2026-12-01')];data=dict(revision=revision,unchanged=unchanged,**({} if unchanged else dict(items=items)))
@@ -58,7 +59,7 @@ def fixture(p,delay_init=False,saved_at=None,legacy_menu=False):
  reads.clear();writes.clear();created.clear();unfavorited=False
  with tempfile.TemporaryDirectory(prefix='domain-context-test-') as tmp:
   unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension 4',unpacked)
-  manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://search.google.com/*','https://app.ahrefs.com/*','https://example.test/*','https://second.test/*','https://www.perplexity.ai/*','https://www.google.com/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
+  manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://search.google.com/*','https://app.ahrefs.com/*','https://example.test/*','https://second.test/*','https://www.perplexity.ai/*','https://www.google.com/*','https://www.dynadot.com/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
   context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':900})
   if legacy_menu:context.add_init_script("delete HTMLButtonElement.prototype.commandForElement;delete HTMLElement.prototype.focusGroup;delete ToggleEvent.prototype.source;const supports=CSS.supports.bind(CSS);CSS.supports=(...args)=>args[0]==='position-area'?false:supports(...args)")
   context.route('https://search.google.com/**',lambda route:route.fulfill(content_type='text/html',body=gsc_fixture('breakdown=date' in route.request.url).replace('example.test','second.test' if 'second.test' in route.request.url else 'example.test')))
@@ -72,7 +73,7 @@ def fixture(p,delay_init=False,saved_at=None,legacy_menu=False):
    while not worker.evaluate("Boolean(globalThis.chrome?.storage?.local)"):
     assert time.monotonic()<deadline,'MV3 storage not ready'
     time.sleep(0.01)
-   worker.evaluate("()=>{globalThis.realGet=chrome.storage.local.get.bind(chrome.storage.local);globalThis.initRead=new Promise(resolve=>globalThis.initStarted=resolve);chrome.storage.local.get=async(...args)=>{globalThis.initStarted();await new Promise(resolve=>globalThis.releaseInit=resolve);return globalThis.realGet(...args)}}")
+   worker.evaluate("()=>{globalThis.realGet=chrome.storage.local.get.bind(chrome.storage.local);globalThis.initRead=new Promise(resolve=>globalThis.initStarted=resolve);globalThis.initGate=new Promise(resolve=>globalThis.releaseInit=resolve);chrome.storage.local.get=async(...args)=>{globalThis.initStarted();await globalThis.initGate;return globalThis.realGet(...args)}}")
   panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
   if delay_init:
    expect(panel.get_by_label('服务地址',exact=True)).to_be_disabled();worker.evaluate('async()=>{await globalThis.initRead;chrome.storage.local.get=globalThis.realGet;globalThis.releaseInit()}')
@@ -404,7 +405,7 @@ def url_bindings(p):
   panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='网址绑定',exact=True).click();dialog=panel.get_by_role('dialog',name='网址绑定',exact=True);expect(dialog).to_be_visible();expect(dialog.get_by_label('网址 1',exact=True)).to_have_value('perplexity.ai')
   for width in [320,430,640]:
    panel.set_viewport_size({'width':width,'height':900});assert dialog.evaluate('el=>el.scrollWidth<=el.clientWidth')
-  dialog.get_by_role('button',name='添加',exact=True).click();dialog.get_by_label('网址 4',exact=True).fill('example.test/wp-admin');dialog.get_by_label('工具 4',exact=True).select_option('quick');before=len(reads);dialog.get_by_role('button',name='保存绑定',exact=True).click();expect(dialog).not_to_be_visible();assert len(reads)==before
+  expect(dialog.get_by_label('网址 4',exact=True)).to_have_value('dynadot.com');dialog.get_by_role('button',name='添加',exact=True).click();dialog.get_by_label('网址 5',exact=True).fill('example.test/wp-admin');dialog.get_by_label('工具 5',exact=True).select_option('quick');before=len(reads);dialog.get_by_role('button',name='保存绑定',exact=True).click();expect(dialog).not_to_be_visible();assert len(reads)==before
   page.goto('https://example.test/wp-admin/edit.php');page.bring_to_front();expect(panel.get_by_label('录入内容',exact=True)).to_have_value('metrics')
   panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='网址绑定',exact=True).click();dialog.get_by_label('网址 1',exact=True).fill('evil.test');panel.keyboard.press('Escape');expect(dialog).not_to_be_visible()
   before=panel.evaluate('window.captures');page.goto('https://www.perplexity.ai/search/four');page.bring_to_front();expect_tool(panel,'MD');assert panel.evaluate('window.captures')==before
@@ -542,9 +543,9 @@ def compact_header_forms(p):
  with fixture(p) as (context,worker,panel,page):
   navroot=panel.get_by_role('navigation',name='收集入口',exact=True)
   expect(navroot.get_by_role('button',name='网站',exact=True)).to_be_visible()
-  expect(navroot.get_by_role('button',name='GSC',exact=True)).to_be_visible()
+  expect(navroot.get_by_role('button',name='续费',exact=True)).to_be_visible()
   expect(navroot.get_by_role('button',name='Site',exact=True)).to_be_visible()
-  expect(navroot.get_by_role('button',name='录入',exact=True)).to_be_visible()
+  expect(navroot.get_by_role('button',name='维护',exact=True)).to_be_visible()
   expect(navroot.get_by_role('button',name='更多工具',exact=True)).to_be_visible()
   nav(panel,'GSC')
   for width in [320,390,430,640]:
@@ -686,6 +687,60 @@ def manual_tool_during_page_read(p):
   panel.evaluate('window.releasePage()');expect_tool(panel,'录入');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Manual choice survives late page detection');assert not writes
 
 cases['manual-tool-during-page-read']=manual_tool_during_page_read
+def renewal_queue(p):
+ global renewal_domains
+ today=datetime.now(timezone(timedelta(hours=8))).date()
+ renewal_domains=[dict(id=index,website_id=1,domain=name,registrar='Dynadot',registrar_date='2025-01-01',expiry_date=(today+timedelta(days=days)).isoformat(),is_primary=1) for index,name,days in [(7,'example.test',20),(8,'second.test',-1),(9,'far.test',91),(10,'edge.test',90)]]
+ try:
+  with fixture(p) as (context,worker,panel,page):
+   nav(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料',exact=True);expect(renew.get_by_role('heading',name='域名续费',exact=True)).to_have_count(0)
+   queue=renew.get_by_role('region',name='90 天内到期',exact=True);expect(queue.get_by_role('listitem')).to_have_count(3);assert queue.get_by_role('listitem').first.inner_text().startswith('second.test');expect(queue.get_by_text('far.test',exact=True)).to_have_count(0)
+   queue.get_by_role('button',name='选择 example.test',exact=True).click();renew.get_by_label('续费页面内容').fill('Keep first');renew.get_by_label('新的到期日').fill('2029-01-01');queue.get_by_role('button',name='选择 second.test',exact=True).click();renew.get_by_label('续费页面内容').fill('Keep second');queue.get_by_role('button',name='选择 example.test',exact=True).click();expect(renew.get_by_label('续费页面内容')).to_have_value('Keep first');expect(renew.get_by_label('新的到期日')).to_have_value('2029-01-01');assert not writes
+   for width in [320,360,430,640]:
+    panel.set_viewport_size(dict(width=width,height=900));assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth');row=queue.get_by_role('listitem').first;assert row.get_by_role('button').bounding_box()['y']<row.bounding_box()['y']+row.bounding_box()['height']
+   panel.set_viewport_size(dict(width=430,height=900));panel.screenshot(path='/tmp/domain-panel-renewal.png');renew.get_by_role('button',name='更新到期日',exact=True).click();expect(queue.get_by_role('listitem')).to_have_count(2);expect(queue.get_by_text('example.test',exact=True)).to_have_count(0);assert writes==[('/api/domains/7',dict(expiry_date='2029-01-01'))]
+   renewal_domains=[];renew.get_by_role('button',name='刷新域名资料',exact=True).click();expect(queue.get_by_text('暂无 90 天内到期的域名',exact=True)).to_be_visible()
+ finally:renewal_domains=None
+
+
+def dynadot_renewal(p):
+ with fixture(p) as (context,worker,panel,page):
+  context.route('https://www.dynadot.com/**',lambda route:route.fulfill(content_type='text/html',body='<table style="display:none"><tr><th>Domain</th><th>Expiration</th></tr><tr><td>hidden.test</td><td>2030/01/01</td></tr></table><table><tr><th>Domains (1)</th><th>Expiration</th><th>Registered</th><th>DNS Settings</th></tr><tr><td>example.test</td><td>2027/02/26</td><td>2026/02/26</td><td>ns.cloudflare.com</td></tr></table>'))
+  worker.evaluate("async()=>{const {toolDrafts={}}=await chrome.storage.local.get('toolDrafts');toolDrafts['bindings:global']={version:2,rules:[]};await chrome.storage.local.set({toolDrafts})}");panel.reload();page.goto('https://www.dynadot.com/account/domain/name.html');page.bring_to_front();expect_tool(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料',exact=True);expect(renew.get_by_label('续费页面内容')).to_have_value('');assert not writes
+  button=renew.get_by_role('button',name='读取当前页面',exact=True);expect(button).to_be_enabled();button.evaluate('el=>el.click()');expect(renew.get_by_label('新的到期日')).to_have_value('2027-02-26');expect(renew.get_by_label('已有域名')).to_have_value('7');assert 'hidden.test' not in renew.get_by_label('续费页面内容').input_value();assert not writes
+  page.evaluate("document.body.innerHTML='<div role=grid><div role=row><span role=columnheader>Registered</span><span role=columnheader>Domain</span><span role=columnheader>Expiration</span></div><div role=row><span role=gridcell>2025/01/01</span><span role=gridcell>example.test</span><span role=gridcell>2027/02/26</span></div></div>'");expect(button).to_be_enabled();button.evaluate('el=>el.click()');expect(renew.get_by_label('新的到期日')).to_have_value('2027-02-26');assert not writes
+  navigate(panel,'MD',preserve_page=True);page.evaluate("document.body.append('Changed content')");expect_tool(panel,'MD');page.goto('https://www.dynadot.com/account/domain/name.html?page=2');page.bring_to_front();expect_tool(panel,'续费');expect(renew.get_by_label('新的到期日')).to_have_value('2027-02-26')
+  worker.evaluate("async()=>{const {toolDrafts={}}=await chrome.storage.local.get('toolDrafts');toolDrafts['bindings:global']={version:2,rules:[{pattern:'dynadot.com',tool:'renewal',enabled:false}]};await chrome.storage.local.set({toolDrafts})}");panel.reload();expect_tool(panel,'MD');assert not writes
+
+def related_records(p):
+ global search_history,income_history
+ search_history=[dict(id=1,domain='example.test',query='site:example.test',scope='scope',estimated_count=12,captured_at='2026-11-01T00:00:00Z',saved_at='2026-11-01T00:00:00Z')]
+ income_history=[dict(id=1,income_month='2026-11',source='Affiliate',currency='USD',amount=10,origin='website')]
+ try:
+  with fixture(p) as (context,worker,panel,page):
+   nav(panel,'收入');income=panel.get_by_role('region',name='登记月收入',exact=True);expect(income.get_by_role('heading',name='月收入',exact=True)).to_have_count(0);assert not any('/income?' in path for path in reads)
+   income.get_by_label('收入金额',exact=True).fill('29');income.get_by_text('最近收入',exact=True).click();table=income.get_by_role('region',name='最近收入记录',exact=True);expect(table.locator('tbody tr')).to_have_count(1);expect(table).to_contain_text('10 USD');expect(income.get_by_label('收入金额',exact=True)).to_have_value('29');before=reads.count('/api/websites/1/income?view=extension');income.get_by_text('最近收入',exact=True).click();income.get_by_text('最近收入',exact=True).click();expect(table).to_be_visible();assert reads.count('/api/websites/1/income?view=extension')==before
+   picker(panel).select_option('2');expect(table).to_have_count(0);expect(income.get_by_text('暂无收入记录',exact=True)).to_be_visible();picker(panel).select_option('1');expect(table.locator('tbody tr')).to_have_count(1);expect(income.get_by_label('收入金额',exact=True)).to_have_value('29')
+   nav(panel,'Site');site=panel.get_by_role('region',name='Google Site 查询',exact=True);expect(site.get_by_role('heading',name='Google Site 数量',exact=True)).to_have_count(0);assert not any(path.endswith('/site-search') for path in reads);site.get_by_text('历史记录',exact=True).click();expect(site.get_by_role('region',name='本机 Site 数量历史').locator('tbody tr')).to_have_count(1);expect(site).to_contain_text('site:example.test');assert not writes
+   picker(panel).select_option('2');site.get_by_text('历史记录',exact=True).click();expect(site.get_by_role('region',name='本机 Site 数量历史')).to_have_count(0);expect(site.get_by_text('暂无历史记录',exact=True)).to_be_visible();picker(panel).select_option('1')
+   nav(panel,'录入');panel.get_by_label('录入内容',exact=True).select_option('metrics');reference=panel.get_by_role('region',name='本站录入参考',exact=True);expect(reference.get_by_role('heading',name='已保存指标',exact=True)).to_be_visible();assert panel.locator('.form-section>legend').evaluate("element=>element.getBoundingClientRect().width<=1");panel.get_by_label('录入内容',exact=True).select_option('task');expect(reference.get_by_role('heading',name=re.compile('本站待办'))).to_be_visible();reference.get_by_role('button',name='查看',exact=True).click();expect_tool(panel,'网站');assert not writes
+ finally:search_history=[];income_history=[]
+
+def startup_page_switch(p):
+ with fixture(p) as (context,worker,panel,page):
+  context.route('https://www.dynadot.com/**',lambda route:route.fulfill(content_type='text/html',body='<p>Domains</p>'))
+  panel.add_init_script("(()=>{const send=chrome.runtime.sendMessage.bind(chrome.runtime);let held=false;chrome.runtime.sendMessage=async message=>{const result=await send(message);if(message.type==='CURRENT_PAGE'&&!held){held=true;await new Promise(resolve=>window.releaseInitialPage=resolve)}return result}})()")
+  panel.reload();panel.wait_for_function('()=>typeof window.releaseInitialPage==="function"');page.goto('https://www.dynadot.com/account/domain/name.html');page.bring_to_front();panel.evaluate('window.releaseInitialPage()');expect_tool(panel,'续费');assert not writes
+
+def binding_limit(p):
+ with fixture(p) as (context,worker,panel,page):
+  worker.evaluate("async()=>{const {toolDrafts={}}=await chrome.storage.local.get('toolDrafts');toolDrafts['bindings:global']={version:2,rules:Array.from({length:32},(_,index)=>({pattern:'host'+index+'.test',tool:'markdown',enabled:false}))};await chrome.storage.local.set({toolDrafts})}");panel.reload();expect(panel.get_by_role('button',name='更多操作',exact=True)).to_be_enabled();panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='网址绑定',exact=True).click();dialog=panel.get_by_role('dialog',name='网址绑定',exact=True);expect(dialog.locator('.binding-row')).to_have_count(32);dialog.get_by_role('button',name='保存绑定',exact=True).click();expect(dialog).not_to_be_visible();assert not writes
+
+cases['binding-limit']=binding_limit
+cases['startup-page-switch']=startup_page_switch
+cases['renewal-queue']=renewal_queue
+cases['dynadot-renewal']=dynadot_renewal
+cases['related-records']=related_records
 failed=[]
 with sync_playwright() as p:
  for name in sys.argv[1:] or cases:

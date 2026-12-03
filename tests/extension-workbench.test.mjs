@@ -87,6 +87,49 @@ test('single-site context includes only that site and exposes no secret resource
   assert.equal((await mod.onRequestGet(ctx('999'))).status,404)
  }finally{store.close()}
 })
+test('Dynadot routes to renewal for existing bindings without overriding explicit choices or matching lookalikes',async()=>{
+ const {toolForPage}=await server.ssrLoadModule('/extension/src/tool-bindings.ts')
+ const existing=[{pattern:'app.ahrefs.com',tool:'ahrefs',enabled:true}]
+ for(const url of ['https://www.dynadot.com/','https://dynadot.com/account/domain/name.html?page=2'])assert.equal(toolForPage(url,existing),'renewal')
+ for(const url of ['https://dynadot.com.evil.test/','https://evil.test/?next=https://dynadot.com/'])assert.equal(toolForPage(url,existing),'markdown')
+ assert.equal(toolForPage('https://www.dynadot.com/account/',[{pattern:'dynadot.com',tool:'markdown',enabled:true}]),'markdown')
+ assert.equal(toolForPage('https://www.dynadot.com/account/',[{pattern:'dynadot.com',tool:'renewal',enabled:false}]),'markdown')
+})
+test('reference lists cache independently, invalidate on relevant writes and retain the last good result after failure',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport();let failed=false
+ const bridge=createBridge(t.browser,async(url,options)=>{t.reads.push([url,options]);return failed?Response.json({message:'fixture unavailable'},{status:500}):Response.json({data:options.method==='GET'?[{id:1}]:{id:1}})})
+ const search=()=>bridge({type:'REFERENCE',kind:'site-search',id:1}),income=()=>bridge({type:'REFERENCE',kind:'website-income',id:1})
+ assert.deepEqual(await search(),[{id:1}]);await search();assert.equal(t.reads.length,1)
+ await income();await income();assert.equal(t.reads.length,2)
+ await bridge({type:'REFERENCE',kind:'adsense-income',id:3});assert.equal(t.reads.length,3)
+ await bridge({type:'API',path:'/api/websites/1/site-search',method:'POST',body:{}});await income();assert.equal(t.reads.length,4);await search();assert.equal(t.reads.length,5)
+ await bridge({type:'API',path:'/api/websites/1/income',method:'POST',body:{}});await income();assert.equal(t.reads.length,7)
+ await bridge({type:'API',path:'/api/adsense/income',method:'POST',body:{adsense_account_id:3}});await bridge({type:'REFERENCE',kind:'adsense-income',id:3});assert.equal(t.reads.length,9)
+ failed=true;await assert.rejects(bridge({type:'REFERENCE',kind:'site-search',id:1,force:true}),/unavailable/);assert.deepEqual(await search(),[{id:1}])
+ await assert.rejects(bridge({type:'REFERENCE',kind:'credentials',id:1}),/资料/);await assert.rejects(bridge({type:'REFERENCE',kind:'site-search',id:0}),/网站|编号/)
+})
+test('AdSense edits and relationship changes invalidate derived website income histories, not Site histories',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,async(url,options)=>{t.reads.push([url,options]);return Response.json({data:options.method==='GET'?[]:{id:1}})})
+ const website=()=>bridge({type:'REFERENCE',kind:'website-income',id:1}),search=()=>bridge({type:'REFERENCE',kind:'site-search',id:1})
+ await website();await search()
+ for(const [path,body] of [['/api/adsense/income',{adsense_account_id:3}],['/api/websites/2',{adsense_account_id:3}],['/api/websites/2',{adsense_account_id:null}]]){
+  await bridge({type:'API',path,method:path.endsWith('/income')?'POST':'PATCH',body});const before=t.reads.length;await website();assert.equal(t.reads.length,before+1);await search();assert.equal(t.reads.length,before+1)
+ }
+})
+test('reference reads reject malformed responses and cannot refill the cache after a later save',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport();let release,reads=0
+ const bridge=createBridge(t.browser,async(_url,options)=>{
+  if(options.method==='POST')return Response.json({data:{id:1}})
+  reads++;if(reads===1)return new Promise(resolve=>{release=()=>resolve(Response.json({data:[{id:1,amount:1}]}))})
+  return Response.json({data:[{id:1,amount:2}]})
+ })
+ const pending=bridge({type:'REFERENCE',kind:'website-income',id:1});while(!release)await new Promise(resolve=>setImmediate(resolve))
+ await bridge({type:'API',path:'/api/websites/1/income',method:'POST',body:{amount:2}})
+ assert.deepEqual(await bridge({type:'REFERENCE',kind:'website-income',id:1}),[{id:1,amount:2}]);release();await assert.rejects(pending,/变化/)
+ assert.deepEqual(await bridge({type:'REFERENCE',kind:'website-income',id:1}),[{id:1,amount:2}])
+ const invalid=transport(),malformed=createBridge(invalid.browser,async()=>Response.json({data:{secret:'not a history'}}))
+ await assert.rejects(malformed({type:'REFERENCE',kind:'site-search',id:1}),/格式/);assert.equal(invalid.state.cache?.['reference:site-search:1'],undefined)
+})
 test('renewal recognition binds a labeled expiry to its own domain and never uses registration dates',async()=>{
  const {recognizeRenewals}=await server.ssrLoadModule('/extension/src/recognize.ts')
  assert.deepEqual(recognizeRenewals('Domain: example.test\nRegistration: 2026-01-01\nExpires: 2028-01-01'),[{domain:'example.test',expiry_date:'2028-01-01'}])

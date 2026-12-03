@@ -16,12 +16,12 @@
 </template>
 <script setup lang="ts">
 import {onMounted,ref} from 'vue'
-import {bindingTools,validateToolBindings,type ToolBinding} from '../tool-bindings'
+import {bindingTools,registrarBinding,validateToolBindings,type ToolBinding} from '../tool-bindings'
 import {rpc} from '../rpc'
 import IconButton from './IconButton.vue'
 import ActionIcon from './ActionIcon.vue'
 const props=defineProps<{initial:ToolBinding[];owner:string|null}>(),emit=defineEmits<{close:[];saved:[rules:ToolBinding[]]}>()
-const dialog=ref<HTMLDialogElement>(),rules=ref<ToolBinding[]>(props.initial.map(rule=>({...rule}))),saving=ref(false),error=ref('')
+const dialog=ref<HTMLDialogElement>(),rules=ref<ToolBinding[]>([...props.initial.map(rule=>({...rule})),...(props.initial.length>=32||props.initial.some(rule=>rule.pattern===registrarBinding.pattern)?[]:[{...registrarBinding}])]),saving=ref(false),error=ref('')
 async function save(){
  if(saving.value)return
  saving.value=true;error.value=''

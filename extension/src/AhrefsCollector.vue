@@ -1,6 +1,6 @@
 <template>
  <section class="ahrefs-collector" aria-label="Ahrefs 指标">
-  <div class="field-heading capture-heading"><h2>Ahrefs 指标</h2><span class="hint">{{ busy?'正在读取…':capturedAt?'采集于 '+formatDate(capturedAt):'读取当前页已加载的项目' }}</span><IconButton icon="refresh" label="读取 Ahrefs 当前页" @click="capture(false)" :disabled="busy" /></div>
+  <div class="field-heading capture-heading"><span class="hint">{{ busy?'正在读取…':capturedAt?'采集于 '+formatDate(capturedAt):'' }}</span><IconButton icon="refresh" label="读取 Ahrefs 当前页" @click="capture(false)" :disabled="busy" /></div>
   <ErrorNotice v-model="error"><span v-if="rows.length">（上次预览已保留）</span></ErrorNotice>
   <template v-if="eligible.length">
    <div class="scroll ahrefs-preview" tabindex="0" role="region" aria-label="Ahrefs 预览"><table><thead><tr><th>域名</th><th>DR</th><th>引用域</th><th>自然流量</th><th>关键词</th></tr></thead><tbody><tr v-for="row in eligible" :key="row.domain"><td><span class="url domain-name" :title="row.domain">{{ row.domain }}</span><small>{{ reasonLabel(row.reason) }}</small><small v-if="row.reason==='interval'">{{ formatDate(row.next_update_at) }}</small></td><td>{{ row.metrics.dr }}</td><td>{{ row.metrics.referring_domains }}</td><td>{{ row.metrics.organic_traffic }}</td><td><template v-if="row.latest&&row.latest.organic_keywords!==row.metrics.organic_keywords">{{ row.latest.organic_keywords }} → </template>{{ row.metrics.organic_keywords }}</td></tr></tbody></table></div>

@@ -6,6 +6,7 @@ import { ahrefsDecision, validateAhrefsItem } from '../../shared/ahrefs'
 import { readApiResponse } from '../../shared/api-response'
 import { defaultOrigin, serviceOrigin, siteOptions } from './model'
 import { gscCanUpdate, gscNextUpdate, gscIntervalMs } from '../../shared/gsc'
+import {readRenewalPage} from './renewal-reader'
 import { readContentCounts } from './content-reader'
 import { readGscPage } from './gsc-reader'
 import { readGscResources } from './gsc-resources'
@@ -82,7 +83,9 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    const siteId=path.match(/^\/api\/websites\/(\d+)(?:\/|$)/)?.[1]
    if(method==='PATCH'&&siteId&&path===`/api/websites/${siteId}`&&websiteStages.includes((body as any)?.stage)&&sites)await store.set({sites:{...sites,items:sites.items.map((site:any)=>site.id===Number(siteId)?{...site,stage:(body as any).stage}:site)}})
    const githubChanged=path==='/api/websites'||path.startsWith('/api/domains')||method==='PATCH'&&path===`/api/websites/${siteId}`&&['github_push_url','name'].some(key=>Object.prototype.hasOwnProperty.call(body||{},key))
-   const keep=(key:string)=>!(githubChanged&&key==='catalog:missing-github'||siteId&&(key===`context:${siteId}`||key===`gsc:${siteId}`)||path.startsWith('/api/prompts')&&key.startsWith('prompt')||path.startsWith('/api/domains')&&(key.startsWith('context:')||key==='catalog:domains')||path.endsWith('/extension-resource')&&key==='catalog:resources'||path==='/api/websites'&&key==='catalog:domains')
+   const referenceKey=path.endsWith('/site-search')?`reference:site-search:${siteId}`:path.endsWith('/income')?path==='/api/adsense/income'?`reference:adsense-income:${(body as any)?.adsense_account_id}`:`reference:website-income:${siteId}`:''
+   const derivedIncomeChanged=path==='/api/adsense/income'||(path==='/api/websites'||method==='PATCH'&&path===`/api/websites/${siteId}`)&&Object.prototype.hasOwnProperty.call(body||{},'adsense_account_id')
+   const keep=(key:string)=>!(key===referenceKey||derivedIncomeChanged&&key.startsWith('reference:website-income:')||githubChanged&&key==='catalog:missing-github'||siteId&&(key===`context:${siteId}`||key===`gsc:${siteId}`)||path.startsWith('/api/prompts')&&key.startsWith('prompt')||path.startsWith('/api/domains')&&(key.startsWith('context:')||key==='catalog:domains')||path.endsWith('/extension-resource')&&key==='catalog:resources'||path==='/api/websites'&&key==='catalog:domains')
    await store.set({cache:Object.fromEntries(Object.entries(cache).filter(([key])=>keep(key)))})
    if(path.startsWith('/api/prompts')){
     const {promptLibrary}=await store.get('promptLibrary')
@@ -204,6 +207,10 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    if(message.localOnly){const local=await state();if(!local.connection?.token)throw new Error('请先登录');const entry=local.cache?.[`catalog:${message.kind}`];return entry?.origin===local.connection.origin?entry.value:message.kind==='domains'?Object.entries(local.ahrefsReceipts||{}).map(([id,receipt]:[string,any])=>({id:Number(id),domain:receipt.domain})):[]}
    return cached(`catalog:${message.kind}`,5*60000,Boolean(message.force),()=>api(`/api/extension-catalog?kind=${message.kind}`))
   }
+  if(message.type==='REFERENCE'){
+   const path=message.kind==='site-search'?`/api/websites/${message.id}/site-search`:message.kind==='website-income'?`/api/websites/${message.id}/income?view=extension`:`/api/adsense/income?account_id=${message.id}`
+   return cached(`reference:${message.kind}:${message.id}`,5*60000,Boolean(message.force),async()=>{const rows=await api(path);if(!Array.isArray(rows))throw new Error('历史资料格式无效，请重试');return rows})
+  }
   if(message.type==='PROMPT_LIBRARY'){
    const local=await state(),connection=local.connection,owner=local.draftOwner,{promptLibrary}=await store.get('promptLibrary')
    if(!connection?.token||!owner)throw new Error('请先登录')
@@ -252,7 +259,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    inFlight.set(flightKey,pending);try{return await pending}finally{inFlight.delete(flightKey)}
   }
   if(message.type==='API')return api(message.path,message.method,message.body)
-  if(message.type==='CAPTURE_SITE_SEARCH'||message.type==='CAPTURE_GSC'||message.type==='CAPTURE_PAGE'||message.type==='CAPTURE_TEXT'||message.type==='CAPTURE_COUNTS'){
+  if(message.type==='CAPTURE_SITE_SEARCH'||message.type==='CAPTURE_GSC'||message.type==='CAPTURE_PAGE'||message.type==='CAPTURE_TEXT'||message.type==='CAPTURE_RENEWAL'||message.type==='CAPTURE_COUNTS'){
    const [tab]=await activeTab(message);if(!tab?.id)throw new Error('未找到当前标签页')
    if(message.expectedPage&&(message.expectedPage.tabId!==tab.id||message.expectedPage.url!==(tab.url||'')))throw new Error('当前页面已变化，请重新读取')
    if(!tab.url)throw new Error(pageAccessMessage)
@@ -263,7 +270,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
      await browser.scripting.executeScript({target:{tabId:tab.id},files:['site-search-reader.js']})
      await verifyPage(message,tab)
     }
-    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_GSC'?{args:[(message.daily===undefined?['date','day'].includes(new URL(tab.url).searchParams.get('breakdown')||''):message.daily)?'daily':'pages']}:{}),func:message.type==='CAPTURE_SITE_SEARCH'?()=>((globalThis as any).__dmSiteSearch?.()):message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
+    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_GSC'?{args:[(message.daily===undefined?['date','day'].includes(new URL(tab.url).searchParams.get('breakdown')||''):message.daily)?'daily':'pages']}:{}),func:message.type==='CAPTURE_SITE_SEARCH'?()=>((globalThis as any).__dmSiteSearch?.()):message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:message.type==='CAPTURE_RENEWAL'?readRenewalPage:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
     await verifyPage(message,tab)
     if(!result[0]?.result)throw new Error('页面未返回可识别内容');if(result[0].result.error)throw new Error(result[0].result.error);return result[0].result
    }catch(error){const detail=error instanceof Error?error.message:String(error);throw new Error(/Cannot access contents|permission to access|Missing host permission/i.test(detail)?pageAccessMessage:detail)}

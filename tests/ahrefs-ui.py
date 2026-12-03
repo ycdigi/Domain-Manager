@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
    assert header.evaluate('el=>el.scrollWidth<=el.clientWidth'),(width,header.inner_text())
   heading=scope.locator('.field-heading');expect(heading).to_contain_text('采集于 ');expect(scope.locator('p.data-source')).to_have_count(0)
   boxes=heading.locator('h2,.hint,button').evaluate_all('nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}})')
-  assert len(boxes)==3 and boxes[0]['right']<=boxes[1]['left'] and boxes[1]['right']<=boxes[2]['left'] and max(box['top'] for box in boxes)<min(box['bottom'] for box in boxes),(width,boxes)
+  expect(heading.locator('h2')).to_have_count(0);assert len(boxes)==2 and boxes[0]['right']<=boxes[1]['left'] and max(box['top'] for box in boxes)<min(box['bottom'] for box in boxes),(width,boxes)
  panel.set_viewport_size({'width':430,'height':1000});panel.screenshot(path='/tmp/domain-ahrefs-capture-heading.png',full_page=True)
  scope.get_by_role('button',name='确认保存 1 个域名').click();expect(scope.get_by_role('status')).to_contain_text('已保存 1 个域名');assert len(writes)==1 and writes[0]['items'][0]['domain_id']==7 and writes[0]['items'][0]['domain']=='example.test'
  for keywords,message in [(28,'关键词未变'),(29,'未超过 15 天')]:

@@ -1,12 +1,14 @@
 <template>
- <section aria-label="登记月收入"><h1>月收入</h1><ErrorNotice v-model="error"><IconButton v-if="loadError" icon="refresh" label="重试读取收入资料" @click="load(true)" :disabled="busy" /></ErrorNotice>
+ <section aria-label="登记月收入"><ErrorNotice v-model="error"><IconButton v-if="loadError" icon="refresh" label="重试读取收入资料" @click="load(true)" :disabled="busy" /></ErrorNotice>
  <form aria-label="月收入更新" @submit.prevent="save"><fieldset :disabled="busy"><label for="income-scope">收入主体</label><select id="income-scope" name="scope" v-model="draft.scope"><option value="website">单个网站收入</option><option value="adsense">AdSense 账号月收入</option></select>
  <template v-if="draft.scope==='adsense'"><label for="income-account">AdSense 账号</label><select id="income-account" name="account_id" v-model="draft.account_id"><option value="">请选择账号</option><option v-for="account in accounts" :key="account.id" :value="String(account.id)">{{ account.name }}</option></select></template>
  <details class="income-recognition"><summary>从月度报表识别</summary><div class="field-heading"><label for="income-raw">月度报表内容</label><IconButton icon="read" label="读取当前页面内容" @click="capture" :disabled="busy" /></div><textarea id="income-raw" name="raw" v-model="draft.raw" rows="3" placeholder="月份: 2026-11&#10;币种: USD&#10;月收入: 100.00" /><div class="button-row"><button type="button" @click="recognize" :disabled="!draft.raw.trim()"><ActionIcon name="search" />识别月度数据</button></div></details>
  <fieldset class="record-fields" aria-label="月度数据"><label for="income-month">统计月份</label><input id="income-month" name="income_month" type="month" v-model="draft.income_month" required />
  <template v-if="draft.scope==='website'"><div class="two"><div><label for="income-source">收入来源</label><input id="income-source" name="source" v-model.trim="draft.source" maxlength="100" required /></div><div><label for="income-currency">币种</label><input id="income-currency" name="currency" v-model.trim="draft.currency" pattern="[A-Za-z]{3}" required /></div></div></template>
  <label for="income-amount">{{ draft.scope==='adsense'?'美元金额':'收入金额' }}</label><input id="income-amount" name="amount" type="number" min="0" step="0.01" v-model="draft.amount" required /></fieldset><label class="check"><input type="checkbox" name="confirmed" v-model="draft.confirmed" />已确认收入主体、月份和金额口径</label><button type="button" @click="check" :disabled="!draft.confirmed||!(draft.scope==='website'?websiteId:draft.account_id)"><ActionIcon name="preview" />读取已有值并预览</button>
- <div v-if="preview" class="preview"><p>{{ preview.subject }} · {{ draft.income_month }}</p><p>已有值：{{ preview.oldValue }}</p><p>本次金额：{{ draft.amount }} {{ draft.scope==='adsense'?'USD':draft.currency.toUpperCase() }}</p><button class="primary" type="submit"><ActionIcon name="save" />确认保存</button></div></fieldset></form><InlineNotice v-model="notice" /></section>
+ <div v-if="preview" class="preview"><p>{{ preview.subject }} · {{ draft.income_month }}</p><p>已有值：{{ preview.oldValue }}</p><p>本次金额：{{ draft.amount }} {{ draft.scope==='adsense'?'USD':draft.currency.toUpperCase() }}</p><button class="primary" type="submit"><ActionIcon name="save" />确认保存</button></div></fieldset></form><InlineNotice v-model="notice" />
+ <details class="related-records" @toggle="historyOpen=($event.target as HTMLDetailsElement).open"><summary>最近收入</summary><ErrorNotice v-model="historyError"><IconButton icon="refresh" label="重试读取收入历史" :disabled="historyBusy" @click="readHistory(true)" /></ErrorNotice><p v-if="historyBusy" class="hint" role="status">正在读取…</p><p v-else-if="!historySubject" class="hint">{{ draft.scope==='website'?'请选择目标网站':'请选择 AdSense 账号' }}</p><div v-if="history.length" class="scroll" tabindex="0" role="region" aria-label="最近收入记录"><table><thead><tr><th>月份</th><th>来源</th><th>金额</th></tr></thead><tbody><tr v-for="(row,index) in history" :key="index"><td>{{ row.income_month }}</td><td>{{ draft.scope==='adsense'?'AdSense':row.source }}</td><td>{{ draft.scope==='adsense'?row.amount_usd:row.amount }} {{ draft.scope==='adsense'?'USD':row.currency }}</td></tr></tbody></table></div><p v-else-if="historyLoaded&&!historyBusy" class="hint">暂无收入记录</p></details>
+ </section>
 </template>
 <script setup lang="ts">
 import { useVisibleRefresh } from '../../src/composables/useVisibleRefresh'
@@ -14,7 +16,7 @@ import ErrorNotice from './components/ErrorNotice.vue'
 import ActionIcon from './components/ActionIcon.vue'
 import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'
-import { onMounted,reactive,ref,watch } from 'vue'
+import { computed,onBeforeUnmount,onMounted,reactive,ref,watch } from 'vue'
 import { rpc } from './rpc'
 import {useToolDraft} from './local-draft'
 import { recognizeIncome } from './recognize'
@@ -22,6 +24,12 @@ const props=defineProps<{websiteId:number}>(),emit=defineEmits<{busy:[value:bool
 const emptyFields=()=>({income_month:'',source:'',currency:'USD',amount:'',raw:'',confirmed:false})
 type Fields=ReturnType<typeof emptyFields>
 const draft=reactive({scope:'website',account_id:'',...emptyFields()}),forms=reactive<Record<string,Fields>>({}),busy=ref(false),error=ref(''),notice=ref(''),accounts=ref<any[]>([]),siteName=ref(''),preview=ref<any>(null),loadError=ref(false)
+const history=ref<any[]>([]),historyError=ref(''),historyOpen=ref(false),historyBusy=ref(false),historyLoaded=ref(false),historySubject=computed(()=>draft.scope==='website'?props.websiteId:Number(draft.account_id))
+let historyVersion=0
+onBeforeUnmount(()=>{historyVersion++})
+const readHistory=async(force=false)=>{const version=++historyVersion,id=historySubject.value;if(!id)return;historyBusy.value=true;historyError.value='';try{const rows=await rpc({type:'REFERENCE',kind:draft.scope==='website'?'website-income':'adsense-income',id,force});if(version===historyVersion){history.value=rows.slice(0,6);historyLoaded.value=true}}catch(cause){if(version===historyVersion)historyError.value=(cause as Error).message}finally{if(version===historyVersion)historyBusy.value=false}}
+watch(()=>[draft.scope,historySubject.value],()=>{historyVersion++;history.value=[];historyLoaded.value=false;historyBusy.value=false;historyError.value='';if(historyOpen.value)void readHistory()},{flush:'sync'})
+watch(historyOpen,open=>{if(open)void readHistory()})
 let changing=false,activeKey=`website:${props.websiteId||'none'}`
 const key=()=>draft.scope==='website'?`website:${props.websiteId||'none'}`:`adsense:${draft.account_id||'none'}`
 const fields=():Fields=>Object.fromEntries(Object.keys(emptyFields()).map(key=>[key,draft[key as keyof Fields]])) as Fields
@@ -58,7 +66,7 @@ const check=()=>run(async()=>{
   preview.value={path:'/api/adsense/income',subject:account.name,oldValue:old?`${old.amount_usd} USD`:'尚无记录',body:{adsense_account_id:account.id,income_month:draft.income_month,amount_usd:Number(draft.amount),amount_cny:old?.amount_cny??null,transfer_date:old?.transfer_date??null,memo:old?.memo||''}}
  }
 })
-const save=()=>run(async()=>{if(!preview.value)throw new Error('请先读取已有值并预览');await rpc({type:'API',path:preview.value.path,method:'POST',body:preview.value.body});draft.amount='';draft.raw='';draft.confirmed=false;preview.value=null;notice.value='月收入已保存'})
+const save=()=>run(async()=>{if(!preview.value)throw new Error('请先读取已有值并预览');await rpc({type:'API',path:preview.value.path,method:'POST',body:preview.value.body});draft.amount='';draft.raw='';draft.confirmed=false;preview.value=null;notice.value='月收入已保存';if(historyOpen.value)await readHistory()})
 const read=async(force=false)=>{loadError.value=false;try{accounts.value=await rpc({type:'CATALOG',kind:'adsense',force});if(props.websiteId&&draft.scope==='website')siteName.value=(await rpc({type:'CONTEXT',id:props.websiteId,force})).website.name}catch(e){loadError.value=true;throw e}}
 const load=(force=false)=>run(()=>read(force))
 let nameRead=0
