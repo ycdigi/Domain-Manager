@@ -522,6 +522,8 @@ def ahrefs_filtered(p):
 
 def site_search(p):
  with fixture(p) as (context,worker,panel,page):
+  context.route(origin+'/home',lambda route:route.fulfill(content_type='text/html',body='<html><body>Website manager fixture</body></html>'))
+  manager=context.new_page();manager.goto(origin+'/home');manager.evaluate("()=>{window.siteNotifications=[];window.addEventListener('message',event=>{if(event.source===window&&event.origin===location.origin)window.siteNotifications.push(event.data)})}")
   context.route('https://www.google.com/**',lambda route:route.fulfill(content_type='text/html',body='<html><body><div id="results"><h3>Example result</h3></div></body></html>'))
   page.goto('https://www.google.com/search?q=site%3Asecond.test');page.bring_to_front();expect_tool(panel,'MD');navigate(panel,'Site',preserve_page=True)
   expect(picker(panel)).to_have_value('2')
@@ -529,8 +531,9 @@ def site_search(p):
   page.evaluate("()=>{const el=document.createElement('div');el.id='result-stats';el.textContent='Page 3 of about 35 results (0.12s)';document.body.append(el)}")
   expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_be_enabled();expect(scope.get_by_text('约 35',exact=True)).to_be_visible();assert not writes and reads==before,(reads,before)
   panel.reload();expect_tool(panel,'MD');navigate(panel,'Site');expect(scope.get_by_text('约 35',exact=True)).to_be_visible();assert not writes
-  scope.get_by_role('button',name='保存 Site 数量',exact=True).click();expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_have_count(0);expect(scope.get_by_text('数量未变，已跳过',exact=True)).to_be_visible()
+  scope.get_by_role('button',name='保存 Site 数量',exact=True).click();expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_have_count(0);expect(scope.get_by_text('已保存',exact=True)).to_be_visible();expect(scope.get_by_text('首次记录',exact=True)).to_be_visible()
   assert len(writes)==1 and writes[0][0]=='/api/websites/2/site-search' and writes[0][1]['estimated_count']==35,writes
+  assert manager.evaluate('window.siteNotifications')==[dict(type='domain-manager:site-search-saved',websiteId=2)]
   page.evaluate("document.querySelector('#result-stats').textContent='About 40 results (0.13s)'");expect(scope.get_by_text('+5',exact=True)).to_be_visible();expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_have_count(0);expect(scope.get_by_text('下次可更新：',exact=False)).to_be_visible();assert len(writes)==1
   panel.reload();expect_tool(panel,'MD');navigate(panel,'Site');expect(scope.get_by_text('约 40',exact=True)).to_be_visible();expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_have_count(0);assert reads==before
   scope.locator('summary').click();panel.screenshot(path='/tmp/domain-site-search-plugin.png',full_page=True)
@@ -923,12 +926,13 @@ def perplexity_prompts(p):
 def prompt_editor_layout(p):
  with fixture(p) as (context,worker,panel,page):
   panel.get_by_role('button',name='Prompt：添加提示词',exact=True).click();form=panel.get_by_role('form',name='快捷添加提示词',exact=True)
-  body='保留正文原样。\n'*80;raw='【提示词标题】转化.任务分流与询盘交接\n'+body
+  expect(form.get_by_label('粘贴原始内容',exact=True)).to_have_css('font-size','14px')
+  body='  1. 保留首行缩进。\n\n'+'保留正文原样。\n'*80;raw='【提示词标题】转化.任务分流与询盘交接\n \t\n\n'+body
   form.get_by_label('粘贴原始内容',exact=True).fill(raw)
   for width,height in [(320,600),(360,900),(430,900),(640,900)]:
    panel.set_viewport_size(dict(width=width,height=height));form.get_by_role('button',name='识别',exact=True).click()
    category=form.get_by_label('分类',exact=True);title=form.get_by_label('标题',exact=True);content=form.get_by_label('正文',exact=True);save=form.get_by_role('button',name='添加提示词',exact=True)
-   expect(category).to_have_value('转化');expect(category).to_be_focused();expect(title).to_have_value('任务分流与询盘交接');expect(content).to_have_value(body)
+   expect(category).to_have_value('转化');expect(category).to_be_focused();expect(title).to_have_value('任务分流与询盘交接');expect(content).to_have_value(body);expect(content).to_have_css('font-size','14px')
    boxes=[element.bounding_box() for element in [category,title,content,save]];assert abs(boxes[0]['y']-boxes[1]['y'])<1 and boxes[0]['x']+boxes[0]['width']<boxes[1]['x']
    assert boxes[0]['width']<=100 and boxes[1]['width']>boxes[0]['width'];assert boxes[2]['height']>=height*0.45,(width,boxes)
    main=panel.locator('main').bounding_box();assert boxes[0]['y']>=main['y'] and boxes[3]['y']+boxes[3]['height']<=main['y']+main['height'],(width,height,boxes,main)

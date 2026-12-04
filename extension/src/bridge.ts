@@ -96,6 +96,13 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
     if(promptLibrary&&promptLibrary.owner===latest.draftOwner){const saved=result.data,items=typeof saved?.content==='string'?[...promptLibrary.items.filter((item:Prompt)=>item.id!==saved.id),saved]:promptLibrary.items;await store.set({promptLibrary:{...promptLibrary,items,checked_at:0}})}
    }
   })}
+  if(method==='POST'&&/^\/api\/websites\/\d+\/site-search$/.test(path)&&result.data?.saved){
+   try{
+    const origin=serviceOrigin(connection.origin),websiteId=Number(path.split('/')[3]),tabs=await browser.tabs.query({url:origin+'/*'})
+    const notifications=await Promise.allSettled(tabs.filter((tab:any)=>tab.id&&tab.url&&new URL(tab.url).origin===origin).map((tab:any)=>browser.scripting.executeScript({target:{tabId:tab.id},func:(expectedOrigin:string,id:number)=>{if(location.origin===expectedOrigin)window.postMessage({type:'domain-manager:site-search-saved',websiteId:id},expectedOrigin)},args:[origin,websiteId]})))
+    if(notifications.some(result=>result.status==='rejected'))console.warn('Site 已保存，部分后台页面未收到更新通知')
+   }catch{console.warn('Site 已保存，后台页面更新通知失败')}
+  }
   return result.data
  }
  return async(input:unknown):Promise<any>=>{

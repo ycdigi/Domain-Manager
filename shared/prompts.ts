@@ -15,6 +15,7 @@ export type PromptSummary = Omit<Prompt, 'content'> & { excerpt: string }
 export interface PromptList { items: PromptSummary[]; total: number; page: number; page_size: number }
 export type PromptLibrarySync = { revision: string; unchanged: boolean; items?: Prompt[] }
 export type LocalPromptLibrary = { version: 1; owner: string; revision: string; checked_at: number; items: Prompt[] }
+export const promptBodyText = (content: string) => content.replace(/^(?:[^\S\r\n]*(?:\r\n|\r|\n))+/, '')
 export const validatePromptBody = (raw: unknown): {content:string;expected_content:string} => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('正文格式无效')
     const fields = raw as Record<string,unknown>

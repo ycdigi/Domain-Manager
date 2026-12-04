@@ -13,7 +13,7 @@ sites[0]['site_search']=dict(estimated_count=35,previous_count=30,query='site:ex
 sites[1]['site_search']=dict(estimated_count=0,previous_count=10,query='site:wordpress.test',captured_at='2026-12-01T00:00:00Z')
 sites[0]['income_totals']=[dict(currency='USD',amount=1234.5),dict(currency='EUR',amount=9999)]
 for site in sites: site['direct_account_ids']=[a['id'] for a in site.get('provider_accounts',[])]
-state=dict(fail=False,copy_fail=False,empty=False,copies=0,stage_fail=False,stage_hold=False,stage_route=None,stage_requests=[])
+state=dict(fail=False,copy_fail=False,empty=False,copies=0,stage_fail=False,stage_hold=False,stage_route=None,stage_requests=[],reads={},hold_websites=False,pending_websites=None)
 def expect_single_field_focus(control):
  expect(control).to_be_focused()
  expect(control).to_have_css('outline-width','0px')
@@ -29,8 +29,10 @@ with sync_playwright() as p:
  page.add_init_script(f"localStorage.setItem('auth_token',{json.dumps(token)})")
  def handle(route):
   path=route.request.url.split('?')[0].split('/api/')[-1];code=200;data=[];message='成功'
+  if route.request.method=='GET':state['reads'][path]=state['reads'].get(path,0)+1
   if path=='websites':
    code=503 if state['fail'] else 200;message='模拟读取失败' if state['fail'] else '成功';data=[] if state['empty'] else sites
+   if state['hold_websites']:state['pending_websites']=(route,json.loads(json.dumps(data)));return
   elif path in ('websites/1','websites/2') and route.request.method=='PATCH':
    fields=route.request.post_data_json;state['stage_requests'].append(fields)
    if state['stage_hold']:
@@ -79,6 +81,27 @@ with sync_playwright() as p:
  expect(row.locator('.site-seo-cell')).to_have_text(['0','3','28'])
  expect(row.locator('.site-search-cell')).to_contain_text('35');expect(row.get_by_label('较上次上升 5',exact=True)).to_have_text('↑')
  expect(table.locator('tbody tr').nth(1).locator('.site-search-cell')).to_have_text('0')
+ before=state['reads'].copy();sites[0]['site_search']['estimated_count']=56
+ page.evaluate("window.postMessage({type:'domain-manager:site-search-saved',websiteId:1},location.origin)")
+ expect(row.locator('.site-search-cell')).to_contain_text('56')
+ assert state['reads']['websites']==before['websites']+1,state['reads']
+ for path in ['resources/accounts','batches']:assert state['reads'][path]==before[path],state['reads']
+ before=state['reads'].copy()
+ page.evaluate("()=>{for(const websiteId of [0,-1,'1',null])window.postMessage({type:'domain-manager:site-search-saved',websiteId},location.origin);window.postMessage({type:'unrelated',websiteId:1},location.origin);window.dispatchEvent(new MessageEvent('message',{origin:'https://other.test',source:window,data:{type:'domain-manager:site-search-saved',websiteId:1}}))}");page.wait_for_timeout(100)
+ assert state['reads']==before,('invalid Site notification fetched',state['reads'],before)
+ page.evaluate("Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'))")
+ before=state['reads'].copy();sites[0]['site_search']['estimated_count']=60
+ page.evaluate("window.postMessage({type:'domain-manager:site-search-saved',websiteId:1},location.origin)");page.wait_for_timeout(100)
+ assert state['reads']==before,('hidden Site notification fetched',state['reads'],before)
+ page.evaluate("Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'visible'});document.dispatchEvent(new Event('visibilitychange'))")
+ expect(row.locator('.site-search-cell')).to_contain_text('60')
+ assert state['reads']['websites']==before['websites']+1,state['reads']
+ state['hold_websites']=True;page.get_by_role('button',name='刷新',exact=True).click();page.wait_for_timeout(100)
+ assert state['pending_websites'] is not None
+ sites[0]['site_search']['estimated_count']=61
+ page.evaluate("window.postMessage({type:'domain-manager:site-search-saved',websiteId:1},location.origin)");page.wait_for_timeout(100)
+ pending,stale=state['pending_websites'];state['hold_websites']=False;pending.fulfill(json=dict(status=200,message='成功',data=stale))
+ expect(row.locator('.site-search-cell')).to_contain_text('61');expect(page.get_by_role('alert')).to_have_count(0)
  sites[0]['site_search']['estimated_count']=25;page.get_by_role('button',name='刷新',exact=True).click();expect(row.get_by_label('较上次下降 5',exact=True)).to_have_text('↓')
  sites[0]['site_search']['previous_count']=0;page.get_by_role('button',name='刷新',exact=True).click();expect(row.locator('.site-search-trend')).to_have_count(0)
  sites[0]['site_search'].update(estimated_count=35,previous_count=30);page.get_by_role('button',name='刷新',exact=True).click();expect(row.get_by_label('较上次上升 5',exact=True)).to_have_text('↑')

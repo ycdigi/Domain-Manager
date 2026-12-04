@@ -17,7 +17,7 @@
      <IconButton icon="copy" :label="'复制正文：'+itemLabel(item)" @click="copy(item)" />
      <IconButton :icon="selectedId===item.id?'close':'work'" :label="(selectedId===item.id?'收起正文：':'修改正文：')+itemLabel(item)" :aria-expanded="selectedId===item.id" :aria-controls="'prompt-original-'+item.id" @click="toggleBody(item.id)" />
     </div></td></tr>
-    <tr v-if="selectedId===item.id" class="prompt-body-row"><td colspan="4"><form :id="'prompt-original-'+item.id" class="prompt-original" :aria-label="'修改正文：'+itemLabel(item)" @submit.prevent="saveBody(item)"><label :for="'library-body-'+item.id" class="sr-only">提示词原文</label><div class="prompt-body-field" :data-content="edits[item.id]?.content??item.content"><textarea :id="'library-body-'+item.id" name="content" :value="edits[item.id]?.content??item.content" rows="6" spellcheck="false" :disabled="busy" @input="editBody(item,($event.target as HTMLTextAreaElement).value)" /></div><div v-if="edits[item.id]" class="prompt-edit-actions"><button type="button" :disabled="busy" @click="delete edits[item.id]">取消修改</button><button type="submit" class="primary" :disabled="busy">保存正文</button></div></form></td></tr>
+    <tr v-if="selectedId===item.id" class="prompt-body-row"><td colspan="4"><form :id="'prompt-original-'+item.id" class="prompt-original" :aria-label="'修改正文：'+itemLabel(item)" @submit.prevent="saveBody(item)"><label :for="'library-body-'+item.id" class="sr-only">提示词原文</label><div class="prompt-body-field" :data-content="bodyText(item)"><textarea :id="'library-body-'+item.id" name="content" :value="bodyText(item)" rows="6" spellcheck="false" :disabled="busy" @input="editBody(item,($event.target as HTMLTextAreaElement).value)" /></div><div v-if="edits[item.id]" class="prompt-edit-actions"><button type="button" :disabled="busy" @click="delete edits[item.id]">取消修改</button><button type="submit" class="primary" :disabled="busy">保存正文</button></div></form></td></tr>
    </template>
   </tbody></table>
  </section>
@@ -25,7 +25,7 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,onMounted,ref} from 'vue'
 import type {LocalPromptLibrary,Prompt} from '../../shared/prompts'
-import {validatePromptBody} from '../../shared/prompts'
+import {promptBodyText,validatePromptBody} from '../../shared/prompts'
 import ErrorNotice from './components/ErrorNotice.vue'
 import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'
@@ -38,8 +38,9 @@ const busy=ref(false),error=ref(''),notice=ref(''),snapshot=ref<LocalPromptLibra
 const edits=ref<Record<number,{original:string;content:string}>>({})
 const {loadDraft,flushDraft}=useToolDraft('prompts:global',()=>({version:1,q:q.value,favorite:favorite.value,sort:sort.value,selectedId:selectedId.value,edits:edits.value}),saved=>{q.value=saved.q||'';favorite.value=Boolean(saved.favorite);sort.value=saved.sort==='title'?'title':'category';selectedId.value=saved.selectedId??null;edits.value=saved.edits||{}},error)
 const itemLabel=(item:Prompt)=>(item.category_name||'未分类')+' · '+item.title
+const bodyText=(item:Prompt)=>edits.value[item.id]?.content??promptBodyText(item.content)
 const toggleBody=(id:number)=>{selectedId.value=selectedId.value===id?null:id}
-const editBody=(item:Prompt,content:string)=>{const original=edits.value[item.id]?.original??item.content;if(content===original)delete edits.value[item.id];else edits.value[item.id]={original,content};notice.value=''}
+const editBody=(item:Prompt,content:string)=>{const original=edits.value[item.id]?.original??item.content;if(content===original||content===promptBodyText(original))delete edits.value[item.id];else edits.value[item.id]={original,content};notice.value=''}
 const saveBody=async(item:Prompt)=>{
  const edit=edits.value[item.id];if(!edit||busy.value)return
  busy.value=true;emit('busy',true);error.value=''
@@ -63,7 +64,7 @@ const refresh=async(force=false)=>{
  catch(cause){if(alive){syncFailed.value=true;error.value='提示词同步失败，'+(snapshot.value?'保留本地副本：':'请重试：')+(cause as Error).message}}
  finally{busy.value=false;emit('busy',false);schedule()}
 }
-const copy=async(item:Prompt)=>{try{await navigator.clipboard.writeText(edits.value[item.id]?.content??item.content);notice.value='正文已复制'}catch(cause){selectedId.value=item.id;error.value='复制失败，可从原文手动复制：'+(cause as Error).message}}
+const copy=async(item:Prompt)=>{try{await navigator.clipboard.writeText(bodyText(item));notice.value='正文已复制'}catch(cause){selectedId.value=item.id;error.value='复制失败，可从原文手动复制：'+(cause as Error).message}}
 const toggle=async(item:Prompt)=>{
  if(busy.value)return
  busy.value=true;emit('busy',true);error.value=''

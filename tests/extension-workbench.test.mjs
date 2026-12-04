@@ -110,6 +110,19 @@ test('reference lists cache independently, invalidate on relevant writes and ret
  failed=true;await assert.rejects(bridge({type:'REFERENCE',kind:'site-search',id:1,force:true}),/unavailable/);assert.deepEqual(await search(),[{id:1}])
  await assert.rejects(bridge({type:'REFERENCE',kind:'credentials',id:1}),/资料/);await assert.rejects(bridge({type:'REFERENCE',kind:'site-search',id:0}),/网站|编号/)
 })
+test('successful Site saves notify only the connected service tabs without transmitting credentials or snapshots',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),queries=[],scripts=[]
+ t.browser.tabs.query=async options=>{queries.push(options);return [{id:1,url:'https://example.test/home'},{id:2,url:'https://example.test/other'},{id:3,url:'https://example.test.evil/home'},{id:4,url:'https://other.test/home'}]}
+ t.browser.scripting={executeScript:async script=>{scripts.push(script);if(script.target.tabId===2)throw new Error('tab closed');return []}}
+ let saved=true,failed=false
+ const bridge=createBridge(t.browser,async()=>Response.json(failed?{message:'save failed'}:{data:{saved,history:[],next_update_at:null}},{status:failed?500:200}))
+ const save=()=>bridge({type:'API',path:'/api/websites/1/site-search',method:'POST',body:{estimated_count:56}})
+ assert.equal((await save()).saved,true)
+ assert.deepEqual(queries,[{url:'https://example.test/*'}]);assert.deepEqual(scripts.map(script=>script.target.tabId),[1,2])
+ for(const script of scripts)assert.deepEqual(script.args,['https://example.test',1])
+ saved=false;await save();assert.equal(scripts.length,2)
+ failed=true;await assert.rejects(save(),/save failed/);assert.equal(scripts.length,2)
+})
 test('AdSense edits and relationship changes invalidate derived website income histories, not Site histories',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),bridge=createBridge(t.browser,async(url,options)=>{t.reads.push([url,options]);return Response.json({data:options.method==='GET'?[]:{id:1}})})
  const website=()=>bridge({type:'REFERENCE',kind:'website-income',id:1}),search=()=>bridge({type:'REFERENCE',kind:'site-search',id:1})

@@ -39,6 +39,12 @@ test('paste parser preserves the body byte for byte, including CRLF, blank lines
  assert.deepEqual(parser.parsePromptPaste('运营.标题\n正文'),{category_name:'运营',title:'标题',content:'正文'})
  for(const raw of ['运营.\n正文','.标题\n正文','标题\n  ','【提示词标题】运营.A\n正文\n【提示词标题】运营.B\n正文']) assert.throws(()=>parser.parsePromptPaste(raw))
 })
+test('prompt display removes only leading blank lines and preserves content indentation and trailing whitespace',()=>{
+ const body='  1\\. 读取项目\\\r\n\r\n\\- 保留原文\r\n  C:\\tools\\run\r\n'
+ for(const prefix of ['', '\n', ' \t\r\n\r\n', '\u3000\r'])assert.equal(parser.promptBodyText(prefix+body),body)
+ assert.equal(parser.promptBodyText(''), '');assert.equal(parser.promptBodyText(' \t'), ' \t')
+ assert.equal(parser.promptBodyText('\n\r\n'), '')
+})
 test('full format copy round trips the body and the first-dot title',()=>{
  assert.equal(typeof parser.formatPrompt,'function')
  assert.equal(parser.formatPrompt({category_name:'运营',title:'自动化.v2',content:'\n内容\\\n'}),'【提示词标题】运营.自动化.v2\n\n内容\\\n')

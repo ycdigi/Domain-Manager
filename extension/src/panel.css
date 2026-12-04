@@ -202,6 +202,7 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--text-meta); 
 .prompt-list .prompt-body-row>td {padding:0 8px 12px;background:var(--raised);}
 @container panel (min-width:360px) {.prompt-list thead th:nth-child(2) {width:68px;}}
 .prompt-collection { margin-block:12px; padding:12px; border:1px solid var(--line);border-radius:var(--radius-control);background:var(--surface); }
+.prompt-collection textarea {font-size:var(--text-meta);line-height:1.55;}
 .prompt-editor {display:flex;flex-direction:column;block-size:calc(100dvh - 112px);min-block-size:280px;margin-block-start:12px;scroll-margin-block-start:12px;}
 .prompt-editor>* {flex:none;}
 .prompt-metadata {display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;}

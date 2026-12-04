@@ -582,11 +582,14 @@ const detailVisible = computed({
 const openSite = (site: Website, section: WebsiteSection = 'basic') => {
   void router.push({ query: websiteQuery(site.id, section, route.query) })
 }
+let siteSearchPending = false
 const load = async (force = false) => {
+  const refreshSiteSearch = siteSearchPending
+  siteSearchPending = false
   loading.value = true
   error.value = ''
   try {
-    const [siteResult, accountResult] = await Promise.allSettled([getWebsites(force), cachedGet<ProviderAccount[]>('/api/resources/accounts', force)])
+    const [siteResult, accountResult] = await Promise.allSettled([getWebsites(force || refreshSiteSearch), cachedGet<ProviderAccount[]>('/api/resources/accounts', force)])
     if (siteResult.status === 'rejected') throw siteResult.reason
     websites.value = siteResult.value
     accountError.value = accountResult.status === 'rejected' ? '服务账号读取失败，请重试' : ''
@@ -596,8 +599,16 @@ const load = async (force = false) => {
     error.value = e instanceof Error ? e.message : '网站加载失败'
   } finally {
     loading.value = false
+    if (siteSearchPending && document.visibilityState !== 'hidden') void load()
   }
 }
+const siteSearchSaved = (event: MessageEvent) => {
+  if (event.source !== window || event.origin !== location.origin || event.data?.type !== 'domain-manager:site-search-saved' || !Number.isSafeInteger(event.data.websiteId) || event.data.websiteId < 1) return
+  siteSearchPending = true
+  if (!loading.value && document.visibilityState !== 'hidden') void load()
+}
+onMounted(() => window.addEventListener('message', siteSearchSaved))
+onUnmounted(() => { window.removeEventListener('message', siteSearchSaved); siteSearchPending = false })
 const run = async (action: () => Promise<void>) => {
   if (busy.value) return
   busy.value = true

@@ -4,8 +4,8 @@
   <ErrorNotice v-model="error" />
   <template v-if="snapshot">
    <div class="preview"><p class="data-source">{{ formatTime(snapshot.captured_at) }}</p>
-   <dl class="summary-grid"><div><dt>搜索结果估算</dt><dd>约 {{ snapshot.estimated_count.toLocaleString() }}</dd></div><div><dt>较上次</dt><dd>{{ !latest?'首次记录':difference===null?'—':difference>0?'+'+difference:difference }}</dd></div></dl>
-   <p class="hint">{{ unchanged?'数量未变，已跳过':'Google 搜索结果估算，不作为准确收录总数。' }}</p>
+   <dl class="summary-grid"><div><dt>搜索结果估算</dt><dd>约 {{ snapshot.estimated_count.toLocaleString() }}</dd></div><div><dt>较上次</dt><dd>{{ !previous?'首次记录':difference===null?'—':difference>0?'+'+difference:difference }}</dd></div></dl>
+   <p class="hint">{{ persisted?'已保存':unchanged?'数量未变或采集较旧，无需重复保存':'Google 搜索结果估算，不作为准确收录总数。' }}</p>
    <p v-if="!eligible&&nextUpdate" class="hint">下次可更新：{{ formatTime(nextUpdate) }}</p>
    <button v-if="!unchanged&&eligible" class="primary" type="button" :disabled="busy" @click="save"><ActionIcon name="save" />保存 Site 数量</button></div>
   </template>
@@ -32,7 +32,9 @@ onBeforeUnmount(()=>{historyVersion++})
 const {ready,loadDraft,flushDraft}=useToolDraft('site-search:'+props.websiteId,()=>({version:1,snapshot:snapshot.value,history:history.value,next_update_at:receiptNext.value}),value=>{if(value.version===1){snapshot.value=value.snapshot;history.value=value.history||[];receiptNext.value=value.next_update_at||null}},error)
 onMounted(()=>{void loadDraft().catch(cause=>{error.value=cause.message})})
 const latest=computed(()=>history.value.find(row=>row.domain===snapshot.value?.domain&&row.scope===siteSearchTarget(snapshot.value?.source_url||'')?.scope))
-const difference=computed(()=>siteSearchChange(snapshot.value?.estimated_count,latest.value?.estimated_count))
+const persisted=computed(()=>Boolean(latest.value&&latest.value.estimated_count===snapshot.value?.estimated_count&&Date.parse(latest.value.captured_at)===Date.parse(snapshot.value?.captured_at||'')))
+const previous=computed(()=>persisted.value?history.value.find(row=>row.id!==latest.value.id&&row.domain===latest.value.domain&&row.scope===latest.value.scope):latest.value)
+const difference=computed(()=>siteSearchChange(snapshot.value?.estimated_count,previous.value?.estimated_count))
 const nextUpdate=computed(()=>{const last=history.value.map(row=>row.latest_saved_at||row.saved_at).filter(Boolean).sort().pop();return [receiptNext.value,siteSearchNextUpdate(last)].filter((value):value is string=>Boolean(value)).sort().pop()||null})
 const eligible=computed(()=>!nextUpdate.value||clock.value>=Date.parse(nextUpdate.value))
 let timer:ReturnType<typeof setTimeout>|undefined

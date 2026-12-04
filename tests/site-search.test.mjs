@@ -17,6 +17,16 @@ test('Site save interval is per website, uses server receipt time and cannot be 
  assert.equal(next.data.reason,'interval');assert.ok(Date.parse(next.data.next_update_at)>Date.now())
  assert.equal(store.sql('SELECT COUNT(*) n FROM website_search_snapshots')[0].n,1)
 })
+test('saved Site counts appear in the website overview for the matching primary domain',async()=>{
+ const websites=await server.ssrLoadModule('/functions/api/websites/index.ts')
+ assert.equal((await save(snapshot(56))).data.saved,true)
+ const read=async()=>{const response=await websites.onRequestGet(context());assert.equal(response.status,200);return (await response.json()).data.find(row=>row.id===1)}
+ assert.equal((await read()).site_search.estimated_count,56)
+ store.sql("UPDATE domains SET domain='www.example.test' WHERE id=1")
+ assert.equal((await read()).site_search.estimated_count,56)
+ store.sql("UPDATE domains SET domain='renamed.test' WHERE id=1")
+ assert.equal((await read()).site_search,null)
+})
 test('Site interval is strictly over twenty days; trend requires two positive values',()=>{
  const saved='2026-11-01T00:00:00.000Z',boundary=Date.parse(saved)+20*86400000
  assert.equal(parser.siteSearchCanUpdate(saved,boundary),false)

@@ -36,6 +36,10 @@ if (typeof window !== 'undefined') window.addEventListener('storage', event => {
     if (event.key === 'auth_token' || event.key === null) { cache.reset(); for (const data of values.values()) data.value = undefined; window.location.reload() }
     else cache.receive(event.key, event.newValue)
 })
+if (typeof window !== 'undefined') window.addEventListener('message', event => {
+    if (event.source !== window || event.origin !== location.origin || event.data?.type !== 'domain-manager:site-search-saved' || !Number.isSafeInteger(event.data.websiteId) || event.data.websiteId < 1) return
+    invalidateData('/api/websites')
+})
 export const localDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 export const localMonth = () => localDate().slice(0, 7)
 export const queryText = (value: unknown) => typeof value === 'string' ? value : ''
