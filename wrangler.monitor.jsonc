@@ -10,9 +10,9 @@
   "env": {
     "production": {
       "name": "domain-manager-monitor",
-      "vars": { "MONITOR_ENABLED": "true", "OPERATIONS_ENABLED": "false" },
+      "vars": { "MONITOR_ENABLED": "false", "OPERATIONS_ENABLED": "false" },
       "d1_databases": [{ "binding": "DB", "database_name": "domains-db", "database_id": "92f8fb6b-9bde-4c9c-a3df-446834e00d8e" }],
-      "triggers": { "crons": ["* * * * *"] }
+      "triggers": { "crons": [] }
     },
     "preview": {
       "name": "domain-manager-monitor-preview",

@@ -602,3 +602,11 @@ API 增加安全结构化日志、耗时和 X-Trace-Id；Tail 只压缩白名单
 完整后台服务上线受阻：有效账户密钥请求 R2 返回 10042（账户尚未开通 R2）。不创建不可用队列或停掉原监控；Pages 显式 OPERATIONS_ENABLED=false。jobs／watchdog／Tail 及归档未启用，邮件仍未配置。后续须账户开通 R2、远程 Preview 验收后再切换；本次不能称为全部后台服务已上线。Pages 发布和 Git 回执以本次实际命令为准。
 
 Git 功能提交 8baaf814645da622bc24964e16d7db66a8ea5ac4 已推送 origin/main。Pages 生产发布 1bce232f-c822-4f02-a467-9375718aa4e1 成功，Cloudflare canonical deployment 指向该提交；首页 200，网站摘要、GSC Query、operations 三个私有接口匿名请求均 401 且带 X-Trace-Id。生产登录凭据在 API 中不可读，未执行登录态业务验收，不将匿名检查当作业务读取成功。R2 未开通的后台阻塞保持。
+
+## 2026-12-04：R2 开通后后台服务激活
+
+用户确认开通 R2 后，创建 production／preview 私有 archive 桶和 jobs 队列。旧 Wrangler 创建队列默认参数被平台拒绝，使用账户 API 默认配置成功，保留 86400 秒消息。Preview 完整备份后补迁移 v1.39–47 及 v1.37 索引，远程结构／外键验证通过；真实 Queue 消费 export_backup 成功、R2 写入和读回哈希成功，重复消息未重复执行（attempt_count=1）。日志前缀 90 天、备份前缀 7 天生命周期已配置。运维回归 44／44、类型检查与构建通过。
+
+生产旧 monitor 配置改为关闭监控与空 Cron；平台 API 发现旧 Wrangler 未清除既有触发器，再显式 PUT 空 schedules 并确认。新 jobs 版本 a78529f6-13e2-4870-9283-6d404f268b69 每分钟调度并绑定真实 Queue／D1／R2；watchdog 版本 1585a385-c1e1-4964-b08f-a118d62b8165 每五分钟。Pages 配置 ARCHIVE 并启用 OPERATIONS_ENABLED=true。
+
+Tail 消费者绑定生产被 Cloudflare 拒绝，错误 100150 要求 Workers Paid；移除 Tail 绑定，未升级套餐。日志 Worker 已部署但没有业务日志输入，不声称已实现 R2 日志导出。邮件开关仍关闭。采集归档清理沿用 180 天窗口及 02:00–05:00 上海时间低峰规则，不等同已实测下一次维护。当前真实 Preview 验证覆盖备份与重复投递，不代替故障恢复、到期采集归档、300 站全天额度验收。
