@@ -715,3 +715,7 @@ ADD COLUMN 不可重复执行。发布前核对列、唯一部分索引和目标
 新增索引面向任务派发与到期、事件历史、监控单站事件、待跟进／复查日期、Site 收据与关键词报告到期。不得直接把已有数据库重跑 schema；v1.45、v1.46、v1.47 必须先检查当前结构，再按缺失版本演练。详见 [后台运行决策](adr/0022-background-operations.md)。
 
 2026-12-04 交叉检查：应用包与现行 schema 均为 1.47.0（check:service 校验），插件独立为 0.4.42。未修改历史迁移或读取线上结构。网站摘要接口只读轻量列表投影，完整单站数据通过 `/api/websites/:id` 读取；无新增业务表。到期归档实际按对应日期列排序，监控历史 EXPLAIN 命中 `idx_monitor_checks_retention`。冷热归档与后台备份不等于已完成可恢复大导出，后者仍受 20 MiB 原文内存上限约束；四批状态见 [逐项验收](audit/batches.md)。
+
+### v1.48：本地副本版本清单
+
+新增 business_versions，每个 backupColumns 业务表一行；INSERT／DELETE 及已导出业务字段 UPDATE 触发版本递增。密码、凭据、队列和运行日志不参与。Native 通过认证的 /api/business-sync 清单和版本绑定的分页接口建立独立业务副本。shared/business-schema.json 的列类型与业务外键由回归测试对照 schema.sql，不能单独改动。迁移 scripts/migrations/schema-migration-v1.48.0.sql 可重跑且不重置既有版本。

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Chrome native host. All profiles share one protected SQLite cache; no TCP listener."""
 import contextlib
+from business_replica import Replica
 import fcntl
 import hashlib
 import json
@@ -80,6 +81,8 @@ class CacheService:
      os.chmod(self.directory/'cache.sqlite3',0o600)
      db.executescript('''CREATE TABLE IF NOT EXISTS sessions (origin TEXT, token_hash TEXT, workspace TEXT, expires REAL, PRIMARY KEY(origin,token_hash));
      CREATE TABLE IF NOT EXISTS cache (workspace TEXT, path TEXT, status INTEGER, body TEXT, saved REAL, PRIMARY KEY(workspace,path));
+     CREATE TABLE IF NOT EXISTS revoked_sessions(origin TEXT,token_hash TEXT,PRIMARY KEY(origin,token_hash));
+     CREATE TABLE IF NOT EXISTS replica_sessions(origin TEXT,token_hash TEXT,workspace TEXT,PRIMARY KEY(origin,token_hash));
      CREATE TABLE IF NOT EXISTS notification_claims (workspace TEXT, event TEXT, saved REAL, PRIMARY KEY(workspace,event));
      CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires);
      CREATE INDEX IF NOT EXISTS idx_cache_saved ON cache(saved);''')
@@ -88,7 +91,7 @@ class CacheService:
     fcntl.flock(lock,fcntl.LOCK_UN)
     if request_lock is not None:request_lock.close()
  def handle(self, message):
-  if message == {'type':'status'}: return {'available':True,'version':2}
+  if message == {'type':'status'}: return {'available':True,'version':3}
   origin=message.get('origin'); path=message.get('path',''); token=message.get('token',''); method=message.get('method','GET')
   if origin not in self.origins: raise ValueError('本机服务未授权此工作区地址')
   decoded=urllib.parse.unquote(path)
@@ -99,12 +102,48 @@ class CacheService:
   body=message.get('body')
   if body is not None and (not isinstance(body,str) or len(body.encode())>MAX_BYTES): raise ValueError('请求正文无效或过大')
   if method=='GET' and body is not None: raise ValueError('GET 不接受正文')
+  replica_op=message.get('replica')
+  if replica_op is not None and (path!='/api/business-sync' or method!='GET' or replica_op not in ['status','sync','query','forget']):raise ValueError('副本操作无效')
   claim=message.get('claim')
   if claim is not None and (path!='/api/notifications' or method!='GET' or not isinstance(claim,list) or len(claim)>100 or any(not isinstance(key,str) or not 1<=len(key)<=200 for key in claim)):
    raise ValueError('通知标识无效')
-  shared=claim is None and method=='GET' and not message.get('invalidate') and not re.fullmatch(r'/api/jobs/[a-f0-9-]{36}',path)
+  shared=replica_op is None and claim is None and method=='GET' and not message.get('invalidate') and not re.fullmatch(r'/api/jobs/[a-f0-9-]{36}',path)
   with self.locked(shared=shared,key=(origin+'|'+path) if shared else None) as db:
    now=self.clock(); digest=hashlib.sha256(token.encode()).hexdigest()
+   if replica_op is not None:
+    digest=hashlib.sha256(token.encode()).hexdigest()
+    if db.execute('SELECT 1 FROM revoked_sessions WHERE origin=? AND token_hash=?',(origin,digest)).fetchone():raise ValueError('会话已退出，请重新登录')
+    known=db.execute('SELECT workspace FROM replica_sessions WHERE origin=? AND token_hash=?',(origin,digest)).fetchone()
+    if replica_op=='forget':
+     db.execute('INSERT OR IGNORE INTO revoked_sessions VALUES(?,?)',(origin,digest))
+     db.execute('DELETE FROM replica_sessions WHERE origin=? AND token_hash=?',(origin,digest));db.execute('DELETE FROM sessions WHERE origin=? AND token_hash=?',(origin,digest));db.commit();return {'forgotten':True}
+    if not known:
+     session=self.remote(origin,'/api/local-cache-session',token,'GET',None)
+     if session['status']!=200:raise ValueError('请联网登录后建立本地副本')
+     owner=json.loads(session['body']).get('data',{}).get('workspace')
+     if not isinstance(owner,str) or not owner:raise ValueError('工作区身份无效')
+     workspace=origin+'|'+owner
+     db.execute('INSERT OR REPLACE INTO replica_sessions VALUES(?,?,?)',(origin,digest,workspace));db.commit()
+    else:workspace=known[0]
+    def fetch_replica(path):
+     result=self.remote(origin,path,token,'GET',None)
+     if result['status']==401:
+      db.execute('DELETE FROM replica_sessions WHERE origin=? AND token_hash=?',(origin,digest));db.commit();raise ValueError('登录已失效，请重新登录')
+     if result['status']==409:raise ValueError('sync version changed')
+     payload=json.loads(result['body'])
+     if result['status']!=200 or payload.get('status')!=200:raise ValueError('完整副本同步接口不可用，请检查服务版本')
+     return payload['data']
+    replica=Replica(self.directory/('business-'+hashlib.sha256(workspace.encode()).hexdigest()+'.sqlite3'),fetch_replica,self.clock)
+    if replica_op=='status':return replica.status()
+    if replica_op=='query':
+     queries=message.get('queries')
+     if not isinstance(queries,list) or not 1<=len(queries)<=50:raise ValueError('查询批次无效')
+     return {'batches':[replica.query(q.get('sql'),q.get('params',[]),message.get('generation')) for q in queries]}
+
+    try:return replica.sync(bool(message.get('force')))
+    except Exception as error:
+     if str(error)=='sync version changed':replica.reset_pending()
+     replica.fail(error);raise
    identity=db.execute('SELECT workspace FROM sessions WHERE origin=? AND token_hash=? AND expires>?',(origin,digest,now)).fetchone()
    if message.get('localOnly') and not identity: return {'status':204,'body':''}
    if not identity or message.get('force'):
@@ -121,6 +160,8 @@ class CacheService:
    db.execute('DELETE FROM cache WHERE saved<?',(now-86400,))
    db.commit()
    if message.get('invalidate'):
+    replica_path=self.directory/('business-'+hashlib.sha256(workspace.encode()).hexdigest()+'.sqlite3')
+    if replica_path.exists():Replica(replica_path,None,self.clock).dirty()
     db.execute('DELETE FROM cache WHERE workspace=?',(workspace,)); db.commit(); return {'status':200,'body':'{"status":200,"data":null}'}
    if claim is not None:
     db.execute('DELETE FROM notification_claims WHERE saved<?',(now-180*86400,))
@@ -135,6 +176,8 @@ class CacheService:
     if cached: return {'status':cached[0],'body':cached[1],'cached':True}
    if message.get('localOnly'): return {'status':204,'body':''}
    if method!='GET':
+    replica_path=self.directory/('business-'+hashlib.sha256(workspace.encode()).hexdigest()+'.sqlite3')
+    if replica_path.exists():Replica(replica_path,None,self.clock).dirty()
     # Invalidate before dispatch, including ambiguous network failures. Never replay writes.
     db.execute('DELETE FROM cache WHERE workspace=?',(workspace,)); db.commit()
    response=self.remote(origin,path,token,method,body)

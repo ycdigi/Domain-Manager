@@ -24,3 +24,5 @@ Python 3 标准库实现，无第三方依赖，无 TCP 监听端口。Chrome �
 `python3 tests/local-cache-service.test.py` 覆盖共享、并发、会话隔离、强制刷新、写入失效、敏感路径和过期。`node --test tests/local-cache.test.mjs tests/collection-retention.test.mjs` 覆盖浏览器桥接及云端清退。测试使用临时数据库，不读取用户缓存。
 
 通知服务 v2：经过工作区身份验证后，用 SQLite 原子领取事件 ID，同机不同 Chrome 配置共用去重记录，最多保留 180 天。不得将领取操作暴露给网页桥接。macOS 换机安装使用 install-macos.command + local_cache.py，需要 Python 3，不要求 Node 或源码目录；脚本不会删除原缓存。Windows／Linux 安装器尚未提供。
+
+v3 增加 business_replica.py。按工作区独立保存业务 SQLite，临时下载在同库 staging，版本和关联检查通过后事务切换。接口缓存和完整副本互不覆盖；完整副本不按 64 MiB／一天淘汰。安装器必须同时复制两个 Python 文件。已验证会话可以离线读取，退出会话在本机撤销，不清除其他 Chrome 配置的数据。

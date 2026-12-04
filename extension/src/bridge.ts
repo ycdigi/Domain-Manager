@@ -1,3 +1,4 @@
+import {createBusinessReplica} from './business-replica'
 import {readGscQueries} from './gsc-query-reader'
 import { createNativeCache } from './native-cache'
 import {siteSearchTarget} from '../../shared/site-search'
@@ -23,6 +24,7 @@ const pageAccessMessage='当前网页尚未授权读取。请在该网页点击 
 // Browser API and fetch are the two external boundaries; UI messages never receive tokens.
 export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
  const nativeCache=createNativeCache(browser)
+ const replica=createBusinessReplica(browser)
  const store=browser.storage.local
  const state=()=>store.get(['connection','sites','cooldowns','pendingCapture','draft','cache','toolDrafts','draftOwner','ahrefsReceipts'])
  let storageQueue=Promise.resolve()
@@ -64,7 +66,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   const keywordRoute=/^(GET \/api\/websites\/\d+\/ahrefs-keywords(?:\/\d+|\?before=\d+)?|POST \/api\/websites\/\d+\/ahrefs-keywords)$/.test(route)
   const renewalRoute=route==='POST /api/domains/sync'
   const promptDelete=method==='DELETE'&&/^\/api\/prompts\/\d+$/.test(path),articleTasks=method==='POST'&&/^\/api\/websites\/\d+\/article-tasks$/.test(path)
-  if(route!=='GET /api/notifications'&&route!=='POST /api/jobs'&&!/^GET \/api\/jobs\/[a-f0-9-]{36}$/.test(route)&&!/^(GET|POST) \/api\/websites\/\d+\/gsc-queries$/.test(route)&&!articleRoute&&!keywordRoute&&!renewalRoute&&!promptDelete&&!articleTasks&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources|missing-github)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
+  if(route!=='GET /api/website-overview'&&route!=='GET /api/notifications'&&route!=='POST /api/jobs'&&!/^GET \/api\/jobs\/[a-f0-9-]{36}$/.test(route)&&!/^(GET|POST) \/api\/websites\/\d+\/gsc-queries$/.test(route)&&!articleRoute&&!keywordRoute&&!renewalRoute&&!promptDelete&&!articleTasks&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources|missing-github)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
   const id=path.match(/^\/api\/websites\/(\d+)\/top-pages$/)?.[1]
   if(method==='POST'&&id&&(body as any)?.gsc&&!await nativeCache.status()){
    const local=await state(),{cooldowns}=local;let saved=storedGscReceipt(local,Number(id))
@@ -72,7 +74,8 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    const next=[gscNextUpdate(saved),cooldowns?.[id]].filter(Boolean).sort().pop()
    if(!gscCanUpdate(saved)||next&&Date.now()<Date.parse(next))throw new Error('GSC 距上次更新须超过 20 天，下次可更新：'+next)
   }
-  const localResponse=await nativeCache.status()?await nativeCache.send({origin:serviceOrigin(connection.origin),path,method,token:connection.token,...(body===undefined?{}:{body:JSON.stringify(body)}),force}):null
+  const replicaResponse=method==='GET'?await replica.read({origin:serviceOrigin(connection.origin),path,method,token:connection.token,force}):null
+  const localResponse=replicaResponse||(await nativeCache.status()?await nativeCache.send({origin:serviceOrigin(connection.origin),path,method,token:connection.token,...(body===undefined?{}:{body:JSON.stringify(body)}),force}):null)
   const response=localResponse?new Response(localResponse.body,{status:localResponse.status,headers:{'Content-Type':'application/json'}}):await fetcher(serviceOrigin(connection.origin)+path,{method,headers:{Authorization:`Bearer ${connection.token}`,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(20000)})
   if(response.status===401){await change(async latest=>{if(latest.connection?.token===connection.token){generation++;await store.remove(['connection','cache','sites','cooldowns'])}});throw new Error('登录状态无效，请重新登录')}
   const result=await readApiResponse<any>(response,path)
@@ -110,10 +113,12 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
     if(notifications.some(result=>result.status==='rejected'))console.warn('Site 已保存，部分后台页面未收到更新通知')
    }catch{console.warn('Site 已保存，后台页面更新通知失败')}
   }
+  if(method!=='GET'&&await replica.ready()){try{await replica.sync(connection,true)}catch{/* The cloud write is confirmed; replica stays dirty until synchronization succeeds. */}}
   return result.data
  }
  return async(input:unknown):Promise<any>=>{
   const message=readBridgeRequest(input)
+  if(message.type==='REPLICA'){const {connection}=await state();if(!connection?.token)throw Error('请先登录');return message.action==='sync'?replica.sync(connection,true):replica.status(connection)}
   if(message.type==='STATE'){await storageQueue;const data=await state();return {origin:data.connection?.origin||defaultOrigin,owner:data.draftOwner??null,authenticated:Boolean(data.connection?.token),sharedCache:await nativeCache.status(),sharedCacheError:nativeCache.error(),pendingCapture:data.pendingCapture||null,draft:data.draft||null}}
   if(message.type==='LOGIN'){
    const origin=serviceOrigin(message.origin)
@@ -133,7 +138,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
     await store.remove(['sites','cooldowns','cache'])
    });return {origin}
   }
-  if(message.type==='LOGOUT'){generation++;await change(async()=>{await store.remove(['connection','sites','cooldowns','draft','pendingCapture','cache','toolDrafts','draftOwner','ahrefsReceipts','promptLibrary'])});return null}
+  if(message.type==='LOGOUT'){const {connection}=await state();if(connection)await replica.forget(connection);generation++;await change(async()=>{await store.remove(['connection','sites','cooldowns','draft','pendingCapture','cache','toolDrafts','draftOwner','ahrefsReceipts','promptLibrary'])});return null}
   if(message.type==='AHREFS_PREVIEW'||message.type==='AHREFS_SAVE'){
    const local=await state(),connection=local.connection
    if(!connection?.token)throw new Error('请先登录')

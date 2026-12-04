@@ -25,6 +25,7 @@
     /* Type Declarations */
     "types": [
       "vite/client",
+      "@cloudflare/workers-types",
       "element-plus/global"
     ]
   },

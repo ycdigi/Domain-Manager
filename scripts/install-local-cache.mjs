@@ -17,6 +17,7 @@ const config=fs.existsSync(configFile)?JSON.parse(fs.readFileSync(configFile,'ut
 const quote=value=>"'"+value.replaceAll("'","'\\''")+"'"
 fs.mkdirSync(directory,{recursive:true,mode:0o700});fs.mkdirSync(hostDir,{recursive:true})
 const installedSource=path.join(directory,'local_cache.py')
+fs.copyFileSync(fileURLToPath(new URL('../native/business_replica.py',import.meta.url)),path.join(directory,'business_replica.py'));fs.chmodSync(path.join(directory,'business_replica.py'),0o600);
 fs.copyFileSync(source,installedSource);fs.chmodSync(installedSource,0o600)
 const launcher=path.join(directory,'cache-host')
 fs.writeFileSync(launcher,'#!/bin/sh\nexec '+quote(python)+' '+quote(installedSource)+'\n',{mode:0o700});fs.chmodSync(launcher,0o700)

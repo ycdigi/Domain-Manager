@@ -1,7 +1,7 @@
 {
   "name": "Domain-Manager",
   "private": true,
-  "version": "1.47.0",
+  "version": "1.48.0",
   "type": "module",
   "scripts": {
     "db:migrate:v1.41.0": "node scripts/migrate-keyword-reports.mjs --remote",
@@ -84,7 +84,8 @@
     "db:migrate:v1.44.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.44.0.sql --yes",
     "db:migrate:v1.45.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.45.0.sql --yes",
     "db:migrate:v1.46.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.46.0.sql --yes",
-    "db:migrate:v1.47.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.47.0.sql --yes"
+    "db:migrate:v1.47.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.47.0.sql --yes",
+    "db:migrate:v1.48.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.48.0.sql --yes"
   },
   "dependencies": {
     "element-plus": "^2.9.7",

@@ -1,0 +1,721 @@
+{
+  "adsense_accounts": {
+    "types": {
+      "id": "INTEGER",
+      "name": "TEXT",
+      "owner": "TEXT",
+      "currency": "TEXT",
+      "status": "TEXT",
+      "publisher_id": "TEXT",
+      "opened_date": "TEXT",
+      "memo": "TEXT",
+      "created_at": "DATETIME"
+    },
+    "foreignKeys": []
+  },
+  "adsense_income": {
+    "types": {
+      "id": "INTEGER",
+      "adsense_account_id": "INTEGER",
+      "income_month": "TEXT",
+      "amount_usd": "REAL",
+      "amount_cny": "REAL",
+      "transfer_date": "TEXT",
+      "memo": "TEXT",
+      "created_at": "DATETIME"
+    },
+    "foreignKeys": [
+      {
+        "table": "adsense_accounts",
+        "from": "adsense_account_id",
+        "to": "id"
+      }
+    ]
+  },
+  "domain_seo_snapshots": {
+    "types": {
+      "id": "INTEGER",
+      "domain_id": "INTEGER",
+      "domain": "TEXT",
+      "source": "TEXT",
+      "organic_keywords": "INTEGER",
+      "metrics_json": "TEXT",
+      "captured_at": "TEXT",
+      "saved_at": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "domains",
+        "from": "domain_id",
+        "to": "id"
+      }
+    ]
+  },
+  "domains": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "domain": "TEXT",
+      "registrar": "TEXT",
+      "registrar_link": "TEXT",
+      "registrar_date": "TEXT",
+      "expiry_date": "TEXT",
+      "dns_config": "TEXT",
+      "renewal_price": "REAL",
+      "renewal_currency": "TEXT",
+      "renewal_period_months": "INTEGER",
+      "renewal_price_checked_date": "TEXT",
+      "service_type": "TEXT",
+      "domain_role": "TEXT",
+      "is_primary": "INTEGER",
+      "status": "TEXT",
+      "memo": "TEXT",
+      "last_status_check_at": "DATETIME",
+      "created_at": "DATETIME"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "gsc_accounts": {
+    "types": {
+      "id": "INTEGER",
+      "name": "TEXT",
+      "email": "TEXT",
+      "created_at": "TEXT"
+    },
+    "foreignKeys": []
+  },
+  "prompt_categories": {
+    "types": {
+      "id": "INTEGER",
+      "name": "TEXT",
+      "created_at": "TEXT",
+      "updated_at": "TEXT"
+    },
+    "foreignKeys": []
+  },
+  "prompts": {
+    "types": {
+      "id": "INTEGER",
+      "category_id": "INTEGER",
+      "title": "TEXT",
+      "content": "TEXT",
+      "is_favorite": "INTEGER",
+      "created_at": "TEXT",
+      "updated_at": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "prompt_categories",
+        "from": "category_id",
+        "to": "id"
+      }
+    ]
+  },
+  "provider_accounts": {
+    "types": {
+      "id": "INTEGER",
+      "provider": "TEXT",
+      "name": "TEXT",
+      "provider_name": "TEXT",
+      "github_username": "TEXT",
+      "login_email": "TEXT",
+      "status": "TEXT",
+      "memo": "TEXT",
+      "created_at": "DATETIME",
+      "updated_at": "DATETIME"
+    },
+    "foreignKeys": []
+  },
+  "provider_resources": {
+    "types": {
+      "id": "INTEGER",
+      "account_id": "INTEGER",
+      "provider": "TEXT",
+      "name": "TEXT",
+      "resource_url": "TEXT",
+      "identifier": "TEXT",
+      "ip_address": "TEXT",
+      "port": "INTEGER",
+      "region": "TEXT",
+      "status": "TEXT",
+      "expires_at": "TEXT",
+      "memo": "TEXT",
+      "created_at": "DATETIME",
+      "updated_at": "DATETIME"
+    },
+    "foreignKeys": [
+      {
+        "table": "provider_accounts",
+        "from": "account_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_accounts": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "account_id": "INTEGER",
+      "memo": "TEXT",
+      "created_at": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "provider_accounts",
+        "from": "account_id",
+        "to": "id"
+      },
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_ai_note_versions": {
+    "types": {
+      "id": "INTEGER",
+      "note_id": "INTEGER",
+      "kind": "TEXT",
+      "content": "TEXT",
+      "version_no": "INTEGER",
+      "created_at": "DATETIME"
+    },
+    "foreignKeys": [
+      {
+        "table": "website_ai_notes",
+        "from": "note_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_ai_notes": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "kind": "TEXT",
+      "content": "TEXT",
+      "created_at": "DATETIME",
+      "updated_at": "DATETIME",
+      "archived_at": "DATETIME"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_articles": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "title": "TEXT",
+      "markdown": "TEXT",
+      "content_hash": "TEXT",
+      "created_at": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_batch_members": {
+    "types": {
+      "id": "INTEGER",
+      "batch_id": "INTEGER",
+      "website_id": "INTEGER",
+      "joined_at": "DATETIME",
+      "member_note": "TEXT",
+      "membership_status": "TEXT",
+      "removed_at": "TEXT",
+      "removed_reason": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      },
+      {
+        "table": "website_batches",
+        "from": "batch_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_batch_reviews": {
+    "types": {
+      "id": "INTEGER",
+      "batch_id": "INTEGER",
+      "reviewed_at": "DATETIME",
+      "member_count": "INTEGER",
+      "stage_counts": "TEXT",
+      "content_totals": "TEXT",
+      "conclusion": "TEXT",
+      "next_action": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "website_batches",
+        "from": "batch_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_batches": {
+    "types": {
+      "id": "INTEGER",
+      "name": "TEXT",
+      "source": "TEXT",
+      "goal": "TEXT",
+      "hypothesis": "TEXT",
+      "status": "TEXT",
+      "review_conclusion": "TEXT",
+      "next_action": "TEXT",
+      "review_requested_at": "TEXT",
+      "reviewed_at": "TEXT",
+      "archived_at": "TEXT",
+      "created_at": "DATETIME",
+      "updated_at": "DATETIME"
+    },
+    "foreignKeys": []
+  },
+  "website_click_snapshots": {
+    "types": {
+      "id": "INTEGER",
+      "task_id": "INTEGER",
+      "period_kind": "TEXT",
+      "period_start": "TEXT",
+      "period_end": "TEXT",
+      "clicks": "INTEGER",
+      "created_at": "DATETIME"
+    },
+    "foreignKeys": [
+      {
+        "table": "website_tasks",
+        "from": "task_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_effort": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "week_start": "TEXT",
+      "hours": "REAL",
+      "memo": "TEXT",
+      "created_at": "DATETIME"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_gsc_accounts": {
+    "types": {
+      "website_id": "INTEGER",
+      "account_id": "INTEGER"
+    },
+    "foreignKeys": [
+      {
+        "table": "gsc_accounts",
+        "from": "account_id",
+        "to": "id"
+      },
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_gsc_query_entries": {
+    "types": {
+      "report_id": "INTEGER",
+      "query": "TEXT",
+      "clicks": "INTEGER",
+      "impressions": "INTEGER",
+      "position": "REAL",
+      "captured_at": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "website_gsc_query_reports",
+        "from": "report_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_gsc_query_reports": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "scope": "TEXT",
+      "property": "TEXT",
+      "period_start": "TEXT",
+      "period_end": "TEXT",
+      "search_type": "TEXT",
+      "country": "TEXT",
+      "device": "TEXT",
+      "page": "TEXT",
+      "page_filter": "TEXT",
+      "coverage": "TEXT",
+      "captured_at": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_income": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "income_month": "TEXT",
+      "source": "TEXT",
+      "currency": "TEXT",
+      "amount": "REAL",
+      "memo": "TEXT",
+      "created_at": "DATETIME"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_keyword_entries": {
+    "types": {
+      "report_id": "INTEGER",
+      "country": "TEXT",
+      "keyword_key": "TEXT",
+      "keyword": "TEXT",
+      "position": "INTEGER",
+      "volume": "INTEGER",
+      "kd": "REAL",
+      "cpc": "REAL",
+      "traffic": "REAL",
+      "url": "TEXT",
+      "intents": "TEXT",
+      "captured_at": "TEXT",
+      "source_hash": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "website_keyword_reports",
+        "from": "report_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_keyword_reports": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "domain": "TEXT",
+      "scope": "TEXT",
+      "report_date": "TEXT",
+      "country": "TEXT",
+      "keyword_count": "INTEGER",
+      "page_count": "INTEGER",
+      "created_at": "TEXT",
+      "updated_at": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_keyword_snapshots": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "domain": "TEXT",
+      "scope": "TEXT",
+      "report_date": "TEXT",
+      "country": "TEXT",
+      "row_count": "INTEGER",
+      "page_offset": "INTEGER",
+      "page_limit": "INTEGER",
+      "source_url": "TEXT",
+      "rows_json": "TEXT",
+      "content_hash": "TEXT",
+      "captured_at": "TEXT",
+      "saved_at": "TEXT",
+      "report_id": "INTEGER"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      },
+      {
+        "table": "website_keyword_reports",
+        "from": "report_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_monitor_checks": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "domain": "TEXT",
+      "checked_at": "TEXT",
+      "outcome": "TEXT",
+      "reason": "TEXT",
+      "http_status": "INTEGER",
+      "response_ms": "INTEGER",
+      "final_url": "TEXT",
+      "title": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_monitor_incidents": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "domain": "TEXT",
+      "reason": "TEXT",
+      "opened_at": "TEXT",
+      "last_seen_at": "TEXT",
+      "resolved_at": "TEXT",
+      "read_at": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_monitors": {
+    "types": {
+      "website_id": "INTEGER",
+      "domain_id": "INTEGER",
+      "domain": "TEXT",
+      "enabled": "INTEGER",
+      "allowed_redirect_hosts": "TEXT",
+      "status": "TEXT",
+      "reason": "TEXT",
+      "http_status": "INTEGER",
+      "response_ms": "INTEGER",
+      "final_url": "TEXT",
+      "title": "TEXT",
+      "checked_at": "TEXT",
+      "next_check_at": "TEXT",
+      "consecutive_failures": "INTEGER",
+      "config_version": "INTEGER",
+      "lease_token": "TEXT",
+      "lease_until": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_operations": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "operation_date": "TEXT",
+      "operation_kind": "TEXT",
+      "created_at": "DATETIME"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_resources": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "resource_id": "INTEGER",
+      "role": "TEXT",
+      "is_primary": "INTEGER",
+      "memo": "TEXT",
+      "created_at": "DATETIME"
+    },
+    "foreignKeys": [
+      {
+        "table": "provider_resources",
+        "from": "resource_id",
+        "to": "id"
+      },
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_search_snapshots": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "domain": "TEXT",
+      "query": "TEXT",
+      "scope": "TEXT",
+      "estimated_count": "INTEGER",
+      "source_url": "TEXT",
+      "captured_at": "TEXT",
+      "saved_at": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_tasks": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "task_type": "TEXT",
+      "title": "TEXT",
+      "description": "TEXT",
+      "status": "TEXT",
+      "completion_summary": "TEXT",
+      "result_url": "TEXT",
+      "due_at": "TEXT",
+      "completed_at": "TEXT",
+      "review_of_task_id": "INTEGER",
+      "review_delay_days": "INTEGER",
+      "review_window_days": "INTEGER",
+      "review_conclusion": "TEXT",
+      "review_basis": "TEXT",
+      "baseline_missing": "INTEGER",
+      "created_at": "DATETIME",
+      "updated_at": "DATETIME",
+      "article_request_id": "TEXT",
+      "seo_evidence_json": "TEXT",
+      "target_url": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "website_tasks",
+        "from": "review_of_task_id",
+        "to": "id"
+      },
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_top_page_snapshots": {
+    "types": {
+      "website_id": "INTEGER",
+      "recorded_date": "TEXT",
+      "pages_json": "TEXT",
+      "gsc_json": "TEXT",
+      "gsc_saved_at": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "website_work_records": {
+    "types": {
+      "id": "INTEGER",
+      "website_id": "INTEGER",
+      "kind": "TEXT",
+      "request_id": "TEXT",
+      "created_at": "TEXT",
+      "voided_at": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "websites",
+        "from": "website_id",
+        "to": "id"
+      }
+    ]
+  },
+  "websites": {
+    "types": {
+      "id": "INTEGER",
+      "name": "TEXT",
+      "lifecycle": "TEXT",
+      "ownership": "TEXT",
+      "industry": "TEXT",
+      "platform": "TEXT",
+      "platform_other": "TEXT",
+      "adsense_account_id": "INTEGER",
+      "adsense_connected": "TEXT",
+      "adsense_opened_date": "TEXT",
+      "gsc_connected": "TEXT",
+      "seo_last_date": "TEXT",
+      "daily_clicks": "INTEGER",
+      "daily_clicks_range": "TEXT",
+      "clicks_updated_date": "TEXT",
+      "calculator_count": "INTEGER",
+      "article_count": "INTEGER",
+      "computer_name": "TEXT",
+      "content_stats_updated_date": "TEXT",
+      "potential": "TEXT",
+      "priority_order": "INTEGER",
+      "next_action": "TEXT",
+      "next_action_due_date": "TEXT",
+      "next_action_status": "TEXT",
+      "new_site_override": "INTEGER",
+      "page_count": "INTEGER",
+      "created_at": "DATETIME",
+      "github_push_url": "TEXT",
+      "wp_login_url": "TEXT",
+      "stage": "TEXT"
+    },
+    "foreignKeys": [
+      {
+        "table": "adsense_accounts",
+        "from": "adsense_account_id",
+        "to": "id"
+      }
+    ]
+  }
+}

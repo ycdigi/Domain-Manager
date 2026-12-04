@@ -1,3 +1,4 @@
+import {createBusinessReplica} from './business-replica'
 import {createNotifications} from './notifications'
 import { createNativeCache } from './native-cache'
 import { createBridge } from './bridge'
@@ -6,6 +7,7 @@ import {readBridgeRequest} from './protocol'
 import {createKeywordAutomation} from './keyword-automation'
 declare const chrome:any
 const nativeCache=createNativeCache(chrome)
+const businessReplica=createBusinessReplica(chrome)
 chrome.runtime.onMessage.addListener((message:any,sender:any,reply:any)=>{
  if(message?.type!=='LOCAL_CACHE'||sender.id!==chrome.runtime.id||sender.frameId!==0||!sender.url)return false
  const run=async()=>{
@@ -13,8 +15,11 @@ chrome.runtime.onMessage.addListener((message:any,sender:any,reply:any)=>{
   if(!/^https?:$/.test(new URL(origin).protocol)||!await chrome.permissions.contains({origins:[origin+'/*']}))throw new Error('工作区地址未授权')
   const available=await nativeCache.status()
   if(message.request?.type==='status')return {available,nativeVersion:nativeCache.version(),extensionVersion:chrome.runtime.getManifest().version,extensionId:chrome.runtime.id}
+  if(message.request?.type==='replica-status')return businessReplica.status({origin,token:message.request.token})
+  if(message.request?.type==='replica-sync')return businessReplica.sync({origin,token:message.request.token},true)
+  if(message.request?.type==='replica-forget')return businessReplica.forget({origin,token:message.request.token})
   if(!available)throw new Error('本机共享缓存未连接')
-  if(message.request?.claim!==undefined)throw Error('此操作仅供插件通知使用');return nativeCache.send({...message.request,origin})
+  if(message.request?.replica!==undefined||message.request?.claim!==undefined)throw Error('此操作仅供插件通知使用');const request={...message.request,origin};const local=await businessReplica.read(request);if(local)return local;const result=await nativeCache.send(request);if(request.method!=='GET'&&result.status>=200&&result.status<300){void businessReplica.sync(request,true).catch(()=>{})}return result
  }
  void run().then(result=>reply({result})).catch(error=>reply({error:error.message}));return true
 })
@@ -54,3 +59,9 @@ chrome.contextMenus.onClicked.addListener((info:any,tab:any)=>{
  openPanel(tab)
  void handle({type:'PENDING_CAPTURE',capture:{id:crypto.randomUUID(),mode:info.menuItemId==='dm-prompt'?'prompts':info.menuItemId==='dm-task'?'task':info.menuItemId==='dm-note'?'note':'quick',text:info.selectionText||'',url:info.linkUrl||info.pageUrl||'',title:tab.title||''}})
 })
+
+const syncBusiness=async()=>{const {connection}=await chrome.storage.local.get('connection');if(connection&&await businessReplica.ready())try{await businessReplica.sync(connection)}catch{/* State keeps last complete copy and error for the UI. */}}
+chrome.alarms.onAlarm.addListener((alarm:any)=>{if(alarm.name==='domain-manager-business-sync')void syncBusiness()})
+chrome.runtime.onStartup.addListener(()=>{void chrome.alarms.create('domain-manager-business-sync',{periodInMinutes:60});void syncBusiness()})
+chrome.storage.onChanged.addListener((changes:any,area:string)=>{if(area==='local'&&changes.connection?.newValue)void syncBusiness()})
+void chrome.alarms.create('domain-manager-business-sync',{periodInMinutes:60})

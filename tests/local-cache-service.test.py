@@ -1,5 +1,6 @@
 import sys
 sys.dont_write_bytecode = True
+sys.path.insert(0,str(__import__('pathlib').Path(__file__).parents[1]/'native'))
 import importlib.util
 import json
 import tempfile
@@ -36,6 +37,14 @@ class SharedCacheTests(unittest.TestCase):
   self.assertEqual(sum(len(r['claimed']) for r in results),1)
   self.assertEqual(claim('other')['claimed'],['incident:x:open'])
   self.assertEqual(sum(p=='/api/notifications' for p,_,_ in self.calls),0)
+ def test_replica_identity_persists_offline_and_logout_revokes_access(self):
+  service=self.service()
+  request=self.request(path='/api/business-sync',replica='status')
+  self.assertFalse(service.handle(request)['available'])
+  service.remote=lambda *args:(_ for _ in ()).throw(TimeoutError('offline'))
+  self.assertFalse(service.handle(request)['available'])
+  self.assertTrue(service.handle({**request,'replica':'forget'})['forgotten'])
+  with self.assertRaisesRegex(ValueError,'退出'):service.handle(request)
  def test_profiles_share_one_database_and_one_concurrent_read(self):
   with ThreadPoolExecutor(2) as executor:
    results=list(executor.map(lambda token:self.service().handle(self.request(token)), ['profile-one','profile-two']))

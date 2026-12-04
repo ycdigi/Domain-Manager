@@ -1,4 +1,3 @@
-/// <reference types="@cloudflare/workers-types" />
 import { decodeHTML } from 'entities'
 
 export type MonitorCheckResult = {

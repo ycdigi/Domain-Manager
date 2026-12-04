@@ -18,7 +18,8 @@
     <select id="website" :title="selectedSite?.domains[0]" :value="websiteId" @change="selectWebsite" :disabled="busy"><option value="">{{ sites.length?'请选择网站':'暂无网站' }}</option><option v-for="site in sites" :key="site.id" :value="String(site.id)">{{ site.domains[0] || '无域名' }}</option></select>
     <IconButton icon="refresh" label="刷新网站列表" @click="loadSites(true)" :disabled="busy" />
    </section>
-   <SiteContext ref="activeTool" v-if="ui.tab==='context'" :key="websiteId" :website-id="Number(websiteId)||0" :origin="origin" :page="currentPage" @quick="openQuickSafely" @gsc="changeTab('gsc')" @busy="childBusy=$event" />
+   <WebsiteOverview v-if="ui.tab==='overview'" />
+   <SiteContext ref="activeTool" v-else-if="ui.tab==='context'" :key="websiteId" :website-id="Number(websiteId)||0" :origin="origin" :page="currentPage" @quick="openQuickSafely" @gsc="changeTab('gsc')" @busy="childBusy=$event" />
    <section v-else-if="ui.tab==='gsc'" aria-label="GSC 采集"><GscQueryCollector v-if="websiteId" :key="websiteId" :website-id="Number(websiteId)" @busy="childBusy=$event" />
     <div class="section-heading gsc-tools"><div class="inline"><IconButton icon="read" label="读取当前 GSC 页面" description="智能读取网页 Top 10 或整站每日数据" @click="captureGsc" :disabled="busy||!eligible" /><span class="hint">GSC · 近 3 个月</span><HelpTip label="GSC 采集规则">Web · 无筛选 · 点击降序。网页 Top 10 与整站日数据可按任意顺序读取（每日表每页 100 行）。保存间隔超过 20 天。</HelpTip></div><div v-if="websiteId" class="inline"><select id="website-stage" v-model="stageValue" class="site-stage" aria-label="阶段" title="网站阶段" :disabled="busy"><option v-if="!selectedSite?.stage" value="" disabled>阶段</option><option v-for="stage in websiteStages" :key="stage">{{ stage }}</option></select><IconButton v-if="stageChanged" icon="save" label="保存阶段" @click="saveStage" :disabled="busy" /></div></div>
     <p v-if="gscLoading" class="hint" role="status">正在检查本站更新时间…</p><ErrorNotice v-model="gscStatusError"><IconButton icon="refresh" label="重试检查" @click="loadGscStatus(true)" :disabled="busy" /></ErrorNotice><p v-if="nextUpdate" class="gsc-availability">{{ eligible?'可更新':'下次可更新：'+formatTime(nextUpdate) }}</p>
@@ -65,6 +66,7 @@
 </template>
 <script setup lang="ts">
 import { gscShortDate, gscUrlPath, pendingGscSites } from './gsc-view'
+import WebsiteOverview from './components/WebsiteOverview.vue'
 import GscQueryCollector from './components/GscQueryCollector.vue'
 import { useVisibleRefresh } from '../../src/composables/useVisibleRefresh'
 import GscMetrics from './components/GscMetrics.vue'

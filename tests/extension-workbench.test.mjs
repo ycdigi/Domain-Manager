@@ -379,7 +379,7 @@ test('toolbar opens the side panel without replacing pending content unless text
  const t=transport(),opened=[],notifications=[];let clicked,contextClicked,selection='',inaccessible=false
  Object.assign(t.browser,{
   runtime:{id:'fixture',sendMessage:async message=>{notifications.push(message)},getURL:path=>'chrome-extension://fixture/'+path,onMessage:{addListener(){}} ,onInstalled:{addListener(){}},onStartup:{addListener(){}}},
-  alarms:{onAlarm:{addListener(){}},clear:async()=>{}},
+  alarms:{onAlarm:{addListener(){}},clear:async()=>{},create:async()=>{}},
   action:{onClicked:{addListener:fn=>{clicked=fn}},setBadgeText:async()=>{},setTitle:async()=>{}},
   contextMenus:{onClicked:{addListener:fn=>{contextClicked=fn}}},
   sidePanel:{open:async options=>{opened.push(options)},setOptions:async()=>{}},
@@ -391,7 +391,7 @@ test('toolbar opens the side panel without replacing pending content unless text
  t.browser.tabs.onCreated={addListener(){}}
  t.browser.tabs.onUpdated={addListener(){}}
  t.browser.tabs.onRemoved={addListener(){}}
- runInNewContext(result.outputFiles[0].text,{chrome:t.browser,fetch:()=>{throw new Error('Opening must not call the API')},crypto:{randomUUID:()=> 'capture-id'}})
+ runInNewContext(result.outputFiles[0].text,{TextEncoder,TextDecoder,URL,Request,Response,AbortSignal,chrome:t.browser,fetch:()=>{throw new Error('Opening must not call the API')},crypto:{randomUUID:()=> 'capture-id'}})
  const saved={id:'earlier',mode:'prompts',text:'Keep my pending text'};t.state.pendingCapture=saved
  clicked({id:1,windowId:3,url:'https://example.test/article'});await new Promise(resolve=>setImmediate(resolve))
  assert.deepEqual(t.state.pendingCapture,saved)

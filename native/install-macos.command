@@ -11,6 +11,7 @@ base=pathlib.Path.home()/'Library/Application Support/Domain Manager'
 hosts=pathlib.Path.home()/'Library/Application Support/Google/Chrome/NativeMessagingHosts'
 base.mkdir(parents=True,exist_ok=True,mode=0o700);hosts.mkdir(parents=True,exist_ok=True)
 os.chmod(base,0o700)
+replica=base/'business_replica.py';replica.write_bytes(pathlib.Path('business_replica.py').read_bytes());replica.chmod(0o600)
 source=base/'local_cache.py';source.write_bytes(pathlib.Path('local_cache.py').read_bytes());source.chmod(0o600)
 launcher=base/'cache-host';launcher.write_text('#!/bin/sh\nexec '+shlex.quote(sys.executable)+' '+shlex.quote(str(source))+'\n');launcher.chmod(0o700)
 config=base/'config.json'

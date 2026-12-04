@@ -70,4 +70,7 @@ for(const name of ['clear_inactive_collections','deduplicate_gsc_days_insert','d
 for(const name of ['jobs','job_attempts','job_locks','ops_incidents','archive_objects','service_state','idx_jobs_live_resource','idx_jobs_dispatch','idx_keyword_reports_retention'])assert(rows[35].results.some(row=>row.name===name),'Operational schema missing: '+name+'; apply v1.47')
 for(const name of ['seo_evidence_json','target_url'])assert(rows[32].results.some(row=>row.name===name),'Query task evidence missing: '+name+'; apply v1.46')
 for(const name of ['scope','period_start','period_end'])assert(rows[36].results.some(row=>row.name===name),'GSC Query schema missing: '+name+'; apply v1.45')
-console.log(JSON.stringify({ schema_version:'1.47.0', environment, database, required_tables: requiredTables.length, schema: 'ok', foreign_keys: 'ok', counts: rows[6].results[0] }, null, 2))
+const expectedSync=[...fs.readFileSync('schema.sql','utf8').matchAll(/CREATE TRIGGER IF NOT EXISTS (sync_\w+)/g)].map(match=>match[1])
+const syncCheck=spawnSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','d1','execute',database,'--remote','--config','wrangler.monitor.jsonc','--env',environment,'--command',"SELECT name FROM sqlite_schema WHERE type='trigger' AND name LIKE 'sync_%'",'--json','--yes'],{encoding:'utf8'})
+assert.equal(syncCheck.status,0,'Replica trigger inspection failed');const actualSync=new Set(JSON.parse(syncCheck.stdout)[0].results.map(row=>row.name));for(const name of expectedSync)assert(actualSync.has(name),'Replica trigger missing: '+name)
+console.log(JSON.stringify({ schema_version:'1.48.0', environment, database, required_tables: requiredTables.length, schema: 'ok', foreign_keys: 'ok', counts: rows[6].results[0] }, null, 2))

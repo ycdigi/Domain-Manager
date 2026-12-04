@@ -18,8 +18,8 @@ import {onBeforeUnmount,onMounted,computed,ref,useId} from 'vue'
 import ActionIcon from './ActionIcon.vue'
 const props=defineProps<{current:string;busy:boolean}>()
 const emit=defineEmits<{change:[key:string]}>()
-const entries=[{key:'context',label:'网站'},{key:'site-search',label:'Site'},{key:'renewal',label:'续费'},{key:'maintenance',label:'维护'},{key:'gsc',label:'GSC'},{key:'quick',label:'录入'},{key:'prompts',label:'提示词'},{key:'income',label:'收入'},{key:'markdown',label:'MD'}]
-const primaryEntries=entries.slice(0,4),secondaryEntries=entries.slice(4)
+const entries=[{key:'overview',label:'总览'},{key:'context',label:'网站'},{key:'site-search',label:'Site'},{key:'renewal',label:'续费'},{key:'maintenance',label:'维护'},{key:'gsc',label:'GSC'},{key:'quick',label:'录入'},{key:'prompts',label:'提示词'},{key:'income',label:'收入'},{key:'markdown',label:'MD'}]
+const primaryEntries=entries.slice(0,5),secondaryEntries=entries.slice(5)
 const secondaryEntry=computed(()=>secondaryEntries.find(entry=>entry.key===props.current))
 const menuId='tool-menu-'+useId().replace(/[^a-z0-9-]/gi,''),trigger=ref<HTMLButtonElement>(),menu=ref<HTMLElement>(),expanded=ref(false)
 const nativeFocus='focusGroup' in HTMLElement.prototype

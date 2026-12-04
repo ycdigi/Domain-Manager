@@ -3,6 +3,7 @@ import Login from '../views/Login.vue'
 import WorkspaceLayout from '../layouts/WorkspaceLayout.vue'
 import { clearWorkspaceCache } from '../utils/workspaceCache'
 let loggingOut = false
+import {forgetBusinessReplica,hasSharedCache} from '../utils/localCache'
 import { useAuth } from '../utils/auth'
 
 const router = createRouter({
@@ -62,7 +63,7 @@ export const logoutWorkspace = async () => {
     loggingOut = true
     try {
         const failure = await router.push({ name: 'Login' })
-        if (!failure) { useAuth().clearAuth(); clearWorkspaceCache() }
+        if (!failure) { const token=useAuth().getAuthToken()?.token;if(token&&await hasSharedCache())await forgetBusinessReplica(token);useAuth().clearAuth(); clearWorkspaceCache() }
     } finally { loggingOut = false }
 }
 export default router

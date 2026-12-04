@@ -1,4 +1,3 @@
-import type { D1Database } from '@cloudflare/workers-types'
 import { isValidDate } from '../utils/domain-validation'
 
 export const taskTypes = ['SEO', '内容', '技术', '其他'] as const

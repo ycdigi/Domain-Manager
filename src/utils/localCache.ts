@@ -29,3 +29,6 @@ export const invalidateSharedCache=async(token:string)=>{
 }
 
 export const localInstallationStatus=()=>send({type:'status'},2000) as Promise<{available:boolean;nativeVersion:number;extensionVersion:string;extensionId:string}>
+export const businessReplicaStatus=(token:string)=>send({type:'replica-status',token},5000)
+export const syncBusinessReplica=(token:string)=>send({type:'replica-sync',token},30*60*1000)
+export const forgetBusinessReplica=(token:string)=>send({type:'replica-forget',token},5000)

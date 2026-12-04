@@ -18,6 +18,7 @@ export type BridgeRequest = Context & (
  | ({ type: 'REFERENCE'; kind: 'site-search'|'website-income'|'adsense-income'; id:number } & Refresh)
  | ({ type: 'PROMPT_LIBRARY'; localOnly?: boolean } & Refresh)
  | { type: 'TOOL_DRAFT'; key: string; value?: unknown; owner?: string | null; withOwner?: boolean }
+ | {type:'REPLICA';action:'status'|'sync'}
  | {type:'NOTIFICATIONS';action:'status'|'save'|'refresh'|'read';value?:import('./notifications').NotificationSettings}
  | { type: 'PANEL_SETTINGS'; value?: PanelSettings }
  | { type:'KEYWORD_AUTOMATION';action:'status'|'start'|'pause'|'resume'|'submit';websiteId?:number;report?:{source_url:string;report_date:string};collectionId?:string }
@@ -28,7 +29,7 @@ export type BridgeRequest = Context & (
  | { type: 'API'; path: string; method?: string; body?: unknown }
 )
 const object = (value: unknown): value is Record<string, any> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
-const types = new Set(['NOTIFICATIONS','STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_AHREFS_KEYWORDS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_RENEWAL','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','CAPTURE_GSC_QUERIES','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','REFERENCE','PROMPT_LIBRARY','TOOL_DRAFT','PANEL_SETTINGS','KEYWORD_AUTOMATION','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
+const types = new Set(['REPLICA','NOTIFICATIONS','STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_AHREFS_KEYWORDS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_RENEWAL','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','CAPTURE_GSC_QUERIES','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','REFERENCE','PROMPT_LIBRARY','TOOL_DRAFT','PANEL_SETTINGS','KEYWORD_AUTOMATION','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
 
 // Validate the envelope before touching external boundaries. Domain schemas remain with their consumers.
 export function readBridgeRequest(value: unknown): BridgeRequest {
@@ -41,6 +42,7 @@ export function readBridgeRequest(value: unknown): BridgeRequest {
  const strings = (...keys: string[]) => keys.every(key => typeof value[key] === 'string')
  switch (value.type) {
   case 'KEYWORD_AUTOMATION': if(!['status','start','pause','resume','submit'].includes(value.action)||value.action==='start'&&(!Number.isSafeInteger(value.websiteId)||value.websiteId<1)||['pause','resume','submit'].includes(value.action)&&(typeof value.collectionId!=='string'||!value.collectionId)||value.report!==undefined&&(!object(value.report)||typeof value.report.source_url!=='string'||typeof value.report.report_date!=='string'))throw new Error('自动采集参数无效');break
+  case 'REPLICA': if(!['status','sync'].includes(value.action))throw Error('同步操作无效');break
   case 'NOTIFICATIONS': if(!['status','save','refresh','read'].includes(value.action))throw Error('通知操作无效');if(value.action==='save')validateNotificationSettings(value.value);break
   case 'PANEL_SETTINGS': if ('value' in value) validatePanelSettings(value.value); break
   case 'LOGIN': if (!strings('origin','username','password')) throw new Error('登录参数无效'); break
