@@ -1,3 +1,4 @@
+import {createPromptOutbox} from './prompt-outbox'
 import {createBusinessReplica} from './business-replica'
 import {readGscQueries} from './gsc-query-reader'
 import { createNativeCache } from './native-cache'
@@ -118,7 +119,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   if(method!=='GET'&&await replica.ready()){try{await replica.sync(connection,true)}catch{/* The cloud write is confirmed; replica stays dirty until synchronization succeeds. */}}
   return result.data
  }
- return async(input:unknown):Promise<any>=>{
+ const handle=async(input:unknown):Promise<any>=>{
   const message=readBridgeRequest(input)
   if(message.type==='LOCAL_GSC'){const {connection}=await state();if(!connection?.token)throw Error('请先登录');if(message.snapshot){const snapshot=message.snapshot as any;const validation=validateGsc(snapshot.gsc,true);if(validation)throw Error(validation);const sites=await api('/api/websites?view=extension');const site=sites.find((s:any)=>s.id===message.id);if(!site||!gscBelongsToSite(site,snapshot.gsc.property))throw Error('GSC 网站不匹配')}return replica.gsc(connection,message.snapshot,message.id)}
   if(message.type==='REPLICA'){const {connection}=await state();if(!connection?.token)throw Error('请先登录');return message.action==='sync'?replica.sync(connection,true):replica.status(connection)}
@@ -251,13 +252,14 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   if(message.type==='PROMPT_LIBRARY'){
    const local=await state(),connection=local.connection,owner=local.draftOwner,{promptLibrary}=await store.get('promptLibrary')
    if(!connection?.token||!owner)throw new Error('请先登录')
+   if(message.localOnly&&promptLibrary?.owner===owner)return promptLibrary
    if(await nativeCache.status()){
     const response=await nativeCache.send({origin:connection.origin,path:'/api/prompts?view=extension-sync',method:'GET',token:connection.token,force:Boolean(message.force),localOnly:Boolean(message.localOnly)})
     if(response.status===204)return null
     const result=JSON.parse(response.body)
     if(response.status!==200||!Array.isArray(result.data?.items))throw new Error(result.message||'提示词读取失败')
     if((await state()).connection?.token!==connection.token)throw new Error('工作区已切换')
-    return {version:1,owner,revision:result.data.revision,checked_at:Date.now(),items:result.data.items}
+    const snapshot={version:1,owner,revision:result.data.revision,checked_at:Date.now(),items:result.data.items};await store.set({promptLibrary:snapshot});return snapshot
    }
    const previous:LocalPromptLibrary|null=promptLibrary?.version===1&&promptLibrary.owner===owner?promptLibrary:null
    if(message.localOnly)return previous
@@ -323,4 +325,21 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   }
   throw new Error('未知操作')
  }
+ const outbox=createPromptOutbox(store,handle)
+ browser.alarms?.onAlarm?.addListener((alarm:any)=>{if(alarm.name==='domain-manager-prompt-outbox')void outbox.flush().catch(()=>{})})
+ void browser.alarms?.create?.('domain-manager-prompt-outbox',{periodInMinutes:5})
+ browser.runtime?.onStartup?.addListener(()=>{void outbox.flush().catch(()=>{})})
+ return async(input:unknown)=>{
+  const message=readBridgeRequest(input)
+  if(message.type==='PROMPT_WRITE'&&['POST','PATCH','DELETE'].includes(message.method||'')&&/^\/api\/prompts(?:\/-?\d+)?$/.test(message.path)){
+   const saved=await outbox.enqueue(message);void outbox.flush().catch(()=>{});return saved
+  }
+  if(message.type==='PROMPT_LIBRARY'){
+   if(message.localOnly){const pending=await outbox.overlay(null);if(pending.pending_count)return pending;const base=await handle(message),local=await outbox.overlay(base);return !base&&!local.items.length&&!local.pending_count?null:local}
+   void outbox.flush().catch(()=>{})
+   try{return await outbox.overlay(await handle(message))}catch(error){const local=await outbox.overlay(null);if(local.pending_count)return {...local,sync_error:(error as Error).message};throw error}
+  }
+  return handle(message)
+ }
+
 }

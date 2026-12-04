@@ -27,10 +27,11 @@ export type BridgeRequest = Context & (
  | { type: 'PENDING_CAPTURE'; capture: { id: string; mode: string; text: string; url: string; title: string } | null }
  | { type: 'CONSUME_CAPTURE'; id: string }
  | { type: 'AHREFS_PREVIEW' | 'AHREFS_SAVE'; items: AhrefsItem[] }
+ | { type: 'PROMPT_WRITE'; path:string;method:'POST'|'PATCH'|'DELETE';body?:unknown }
  | { type: 'API'; path: string; method?: string; body?: unknown }
 )
 const object = (value: unknown): value is Record<string, any> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
-const types = new Set(['LOCAL_GSC','REPLICA','NOTIFICATIONS','STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_AHREFS_KEYWORDS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_RENEWAL','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','CAPTURE_GSC_QUERIES','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','REFERENCE','PROMPT_LIBRARY','TOOL_DRAFT','PANEL_SETTINGS','KEYWORD_AUTOMATION','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
+const types = new Set(['PROMPT_WRITE','LOCAL_GSC','REPLICA','NOTIFICATIONS','STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_AHREFS_KEYWORDS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_RENEWAL','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','CAPTURE_GSC_QUERIES','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','REFERENCE','PROMPT_LIBRARY','TOOL_DRAFT','PANEL_SETTINGS','KEYWORD_AUTOMATION','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
 
 // Validate the envelope before touching external boundaries. Domain schemas remain with their consumers.
 export function readBridgeRequest(value: unknown): BridgeRequest {
@@ -47,6 +48,7 @@ export function readBridgeRequest(value: unknown): BridgeRequest {
   case 'NOTIFICATIONS': if(!['status','save','refresh','read'].includes(value.action))throw Error('通知操作无效');if(value.action==='save')validateNotificationSettings(value.value);break
   case 'PANEL_SETTINGS': if ('value' in value) validatePanelSettings(value.value); break
   case 'LOGIN': if (!strings('origin','username','password')) throw new Error('登录参数无效'); break
+  case 'PROMPT_WRITE': if(!strings('path')||!/^\/api\/prompts(?:\/-?\d+)?$/.test(value.path)||!['POST','PATCH','DELETE'].includes(value.method))throw Error('提示词写入无效');break
   case 'API': if (!strings('path') || value.method !== undefined && typeof value.method !== 'string') throw new Error('不支持的接口参数'); break
   case 'DRAFT': if (!('draft' in value) || value.draft !== null && !object(value.draft)) throw new Error('草稿格式无效'); break
   case 'TOOL_DRAFT': if (!strings('key')) throw new Error('草稿编号无效'); break

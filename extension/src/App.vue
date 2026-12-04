@@ -110,7 +110,7 @@ const markdownTool=ref<{flushDraft:()=>Promise<void>;discardDraft:()=>void}>()
 const siteSearchCollector=ref<{capture:(canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const ahrefsCollector=ref<{capture:(authorized?:boolean,canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const keywordCollector=ref<{capture:(authorized?:boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
-const activeTool=ref<{flushDraft:()=>Promise<void>;refresh?:()=>Promise<void>}>()
+const activeTool=ref<{flushDraft:()=>Promise<void>;refresh?:()=>Promise<void>;refreshLocal?:()=>Promise<void>}>()
 const articleDevelopment=ref<{flushDraft:()=>Promise<void>}>()
 const flushDrafts=async()=>{await articleDevelopment.value?.flushDraft();await markdownTool.value?.flushDraft();await activeTool.value?.flushDraft?.();await ahrefsCollector.value?.flushDraft?.();await keywordCollector.value?.flushDraft?.();await siteSearchCollector.value?.flushDraft?.();try{await uiWriter.flush()}catch{throw new Error('本机草稿保存失败，请保留当前侧栏并重试')}}
 const changeTab=(tab:string)=>run(async()=>{await readCurrent();await flushDrafts();manualToolPage=pageIdentity.value;routedPage=pageIdentity.value;ui.tab=tab})
@@ -353,7 +353,7 @@ const capturePrompt=()=>run(async()=>{if((ui.promptPaste||ui.prompt)&&!confirm('
 const recognizePrompt=()=>run(async()=>{const parsed=parsePromptPaste(ui.promptPaste);ui.prompt={...parsed,content:promptBodyText(parsed.content)};duplicateId.value=null;duplicate.value=null;await nextTick();document.getElementById('prompt-category')?.focus({preventScroll:true});document.getElementById('prompt-editor')?.scrollIntoView({block:'start',behavior:'instant'})})
 watch(()=>ui.promptPaste,()=>{ui.prompt=null;duplicateId.value=null;duplicate.value=null})
 watch(()=>[ui.tab,ui.promptPaste,ui.prompt],()=>{if(ui.tab==='prompts'&&(ui.promptPaste||ui.prompt))promptOpen.value=true},{immediate:true})
-const savePrompt=()=>run(async()=>{if(!ui.prompt)throw new Error('请先识别提示词');const fields=validatePromptFields(ui.prompt);try{await rpc({type:'API',path:'/api/prompts',method:'POST',body:fields});ui.promptPaste='';ui.prompt=null;notice.value='提示词已添加';await activeTool.value?.refresh?.()}catch(e){duplicateId.value=(e as any).data?.existing_id||null;throw e}})
+const savePrompt=()=>run(async()=>{if(!ui.prompt)throw new Error('请先识别提示词');const fields=validatePromptFields(ui.prompt);try{await rpc({type:'PROMPT_WRITE',path:'/api/prompts',method:'POST',body:fields});ui.promptPaste='';ui.prompt=null;notice.value='提示词已保存本地，后台同步云端';await activeTool.value?.refreshLocal?.()}catch(e){duplicateId.value=(e as any).data?.existing_id||null;throw e}})
 const showDuplicate=()=>run(async()=>{duplicate.value=await rpc({type:'API',path:`/api/prompts/${duplicateId.value}`,method:'GET'})})
 const shortcut=(key:string)=>{
  if(busy.value)return

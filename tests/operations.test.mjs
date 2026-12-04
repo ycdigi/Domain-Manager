@@ -311,7 +311,7 @@ test('bulk checks validate every target before enqueue and complete as one bound
  const {job_id}= (await response.json()).data
  assert.equal((await call([1,2])).status,202);assert.equal(store.sql('SELECT COUNT(*) n FROM jobs')[0].n,1)
  const {consumeJob}=await vite.ssrLoadModule('/functions/domain/job-runner.ts')
- await consumeJob({DB:store.db,OPERATIONS_ENABLED:'true'},job_id,now)
+ await consumeJob({DB:store.db,OPERATIONS_ENABLED:'true'},job_id,new Date().toISOString())
  const job=store.sql('SELECT * FROM jobs WHERE id=?',[job_id])[0]
  assert.equal(job.status,'succeeded');assert.deepEqual(JSON.parse(job.result_json).items,[{domain_id:1,status:'离线'},{domain_id:2,status:'离线'}])
 })
