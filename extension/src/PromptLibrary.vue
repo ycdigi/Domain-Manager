@@ -16,10 +16,12 @@
      <IconButton :icon="item.is_favorite?'star-filled':'star'" :label="(item.is_favorite?'取消收藏：':'收藏：')+itemLabel(item)" :aria-pressed="Boolean(item.is_favorite)" :disabled="busy" @click="toggle(item)" />
      <IconButton icon="copy" :label="'复制正文：'+itemLabel(item)" @click="copy(item)" />
      <IconButton :icon="selectedId===item.id?'close':'work'" :label="(selectedId===item.id?'收起正文：':'修改正文：')+itemLabel(item)" :aria-expanded="selectedId===item.id" :aria-controls="'prompt-original-'+item.id" @click="toggleBody(item.id)" />
+     <IconButton icon="delete" :label="'删除提示词：'+itemLabel(item)" :disabled="busy" @click="confirmDelete(item)" />
     </div></td></tr>
     <tr v-if="selectedId===item.id" class="prompt-body-row"><td colspan="4"><form :id="'prompt-original-'+item.id" class="prompt-original" :aria-label="'修改正文：'+itemLabel(item)" @submit.prevent="saveBody(item)"><label :for="'library-body-'+item.id" class="sr-only">提示词原文</label><div class="prompt-body-field" :data-content="bodyText(item)"><textarea :id="'library-body-'+item.id" name="content" :value="bodyText(item)" rows="6" spellcheck="false" :disabled="busy" @input="editBody(item,($event.target as HTMLTextAreaElement).value)" /></div><div v-if="edits[item.id]" class="prompt-edit-actions"><button type="button" :disabled="busy" @click="delete edits[item.id]">取消修改</button><button type="submit" class="primary" :disabled="busy">保存正文</button></div></form></td></tr>
    </template>
   </tbody></table>
+  <dialog ref="deleteDialog" class="bindings-dialog" aria-labelledby="prompt-delete-title" @close="finishDelete"><h1 id="prompt-delete-title">删除提示词</h1><p>{{ deleting?.title }}</p><p class="hint">确认从云端和本机删除？<template v-if="deleting&&edits[deleting.id]">这条提示词还有未保存的正文修改。</template></p><form method="dialog"><div class="inline"><button value="cancel" autofocus>取消</button><button value="delete"><ActionIcon name="delete" />确认删除</button></div></form></dialog>
  </section>
 </template>
 <script setup lang="ts">
@@ -29,6 +31,7 @@ import {promptBodyText,validatePromptBody} from '../../shared/prompts'
 import ErrorNotice from './components/ErrorNotice.vue'
 import IconButton from './components/IconButton.vue'
 import InlineNotice from './components/InlineNotice.vue'
+import ActionIcon from './components/ActionIcon.vue'
 import {rpc} from './rpc'
 import {useToolDraft} from './local-draft'
 defineProps<{adding:boolean}>()
@@ -36,6 +39,16 @@ const emit=defineEmits<{busy:[value:boolean];add:[]}>()
 const q=ref(''),favorite=ref(false),sort=ref<'category'|'title'>('category'),selectedId=ref<number|null>(null)
 const busy=ref(false),error=ref(''),notice=ref(''),snapshot=ref<LocalPromptLibrary|null>(null),syncFailed=ref(false)
 const edits=ref<Record<number,{original:string;content:string}>>({})
+const deleteDialog=ref<HTMLDialogElement>(),deleting=ref<Prompt|null>(null)
+const confirmDelete=(item:Prompt)=>{if(busy.value)return;deleting.value=item;emit('busy',true);deleteDialog.value?.showModal()}
+const finishDelete=async()=>{
+ const dialog=deleteDialog.value,item=deleting.value,confirmed=dialog?.returnValue==='delete';if(dialog)dialog.returnValue='';deleting.value=null
+ if(!confirmed||!item){emit('busy',false);return}
+ busy.value=true;error.value='';notice.value=''
+ try{await flushDraft();await rpc({type:'API',path:'/api/prompts/'+item.id,method:'DELETE'});delete edits.value[item.id];if(selectedId.value===item.id)selectedId.value=null;await flushDraft();snapshot.value=await rpc({type:'PROMPT_LIBRARY',localOnly:true});notice.value='提示词已删除'}
+ catch(cause){error.value=(cause as Error).message}
+ finally{busy.value=false;emit('busy',false)}
+}
 const {loadDraft,flushDraft}=useToolDraft('prompts:global',()=>({version:1,q:q.value,favorite:favorite.value,sort:sort.value,selectedId:selectedId.value,edits:edits.value}),saved=>{q.value=saved.q||'';favorite.value=Boolean(saved.favorite);sort.value=saved.sort==='title'?'title':'category';selectedId.value=saved.selectedId??null;edits.value=saved.edits||{}},error)
 const itemLabel=(item:Prompt)=>(item.category_name||'未分类')+' · '+item.title
 const bodyText=(item:Prompt)=>edits.value[item.id]?.content??promptBodyText(item.content)

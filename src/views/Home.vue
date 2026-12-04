@@ -583,6 +583,7 @@ const openSite = (site: Website, section: WebsiteSection = 'basic') => {
   void router.push({ query: websiteQuery(site.id, section, route.query) })
 }
 let siteSearchPending = false
+let siteSearchActive = true
 const load = async (force = false) => {
   const refreshSiteSearch = siteSearchPending
   siteSearchPending = false
@@ -599,16 +600,18 @@ const load = async (force = false) => {
     error.value = e instanceof Error ? e.message : '网站加载失败'
   } finally {
     loading.value = false
-    if (siteSearchPending && document.visibilityState !== 'hidden') void load()
+    if (siteSearchPending && siteSearchActive && document.visibilityState !== 'hidden') void load()
   }
 }
 const siteSearchSaved = (event: MessageEvent) => {
   if (event.source !== window || event.origin !== location.origin || event.data?.type !== 'domain-manager:site-search-saved' || !Number.isSafeInteger(event.data.websiteId) || event.data.websiteId < 1) return
   siteSearchPending = true
-  if (!loading.value && document.visibilityState !== 'hidden') void load()
+  if (siteSearchActive && !loading.value && document.visibilityState !== 'hidden') void load()
 }
 onMounted(() => window.addEventListener('message', siteSearchSaved))
 onUnmounted(() => { window.removeEventListener('message', siteSearchSaved); siteSearchPending = false })
+onActivated(() => { siteSearchActive = true })
+onDeactivated(() => { siteSearchActive = false })
 const run = async (action: () => Promise<void>) => {
   if (busy.value) return
   busy.value = true

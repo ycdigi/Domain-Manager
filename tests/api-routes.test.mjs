@@ -29,6 +29,8 @@ test('release probe checks renewal POST routing and rejects empty 405 responses 
  }finally{await new Promise(resolve=>server.close(resolve))}
 })
 test('compiled Pages router distinguishes known authenticated endpoints from missing API routes',async()=>{
+ const planned=await runtime.dispatchFetch('https://example.test/api/websites/1/article-tasks',{method:'POST',headers:{Authorization:'Bearer invalid-route-probe','Content-Type':'application/json'},body:JSON.stringify({titles:['Private']})})
+ assert.equal(planned.status,401);assert.match(planned.headers.get('Content-Type'),/json/)
  for(const path of ['/api/keywords','/api/websites/1/keyword-reports/1','/api/workspace-summary','/api/extension-catalog?kind=domains','/api/websites/1/extension-context','/api/websites/1/extension-context?view=gsc','/api/websites/1/top-pages','/api/domain-seo?ids=1','/api/websites/1/site-search','/api/websites/1/ahrefs-keywords','/api/websites/1/ahrefs-keywords/1','/api/articles','/api/websites/1/articles','/api/websites/1/articles/1']){
   const response=await runtime.dispatchFetch('https://example.test'+path,{headers:{Authorization:'Bearer invalid-route-probe'}})
   assert.equal(response.status,401,path);assert.match(response.headers.get('Content-Type'),/json/);assert.equal(typeof (await response.json()).message,'string')
@@ -42,6 +44,32 @@ test('compiled Pages router distinguishes known authenticated endpoints from mis
  const retired=await runtime.dispatchFetch('https://example.test/api/resources/credentials/migrate',{method:'POST',headers:{Authorization:'Bearer '+data.token}})
  assert.equal(retired.status,404);assert.equal(retired.headers.get('Cache-Control'),'no-store')
  const html=await runtime.dispatchFetch('https://example.test/home');assert.match(await html.text(),/<!doctype html>/)
+})
+test('article planning and URL completion run atomically in compiled Pages and native D1 across concurrent retries',async()=>{
+ const articles=new Miniflare({modules:true,script:readFileSync(join(directory,'index.js'),'utf8'),compatibilityDate:'2024-01-01',bindings:{USER:'test',PASS:'secret'},d1Databases:{DB:'article-tasks-test'}})
+ try{
+  const db=await articles.getD1Database('DB'),schema=readFileSync('schema.sql','utf8'),definition=name=>schema.match(new RegExp('CREATE TABLE IF NOT EXISTS '+name+' \\([\\s\\S]*?\\n\\);'))[0]
+  await db.batch([
+   db.prepare('CREATE TABLE websites(id INTEGER PRIMARY KEY,name TEXT)'),db.prepare('CREATE TABLE domains(id INTEGER PRIMARY KEY,website_id INTEGER,domain TEXT)'),
+   db.prepare(definition('website_tasks').replace('    article_request_id TEXT,\n','')),db.prepare(definition('website_work_records')),
+   db.prepare("INSERT INTO websites VALUES(1,'Article site')"),db.prepare("INSERT INTO domains VALUES(1,1,'example.test')"),
+   db.prepare("INSERT INTO website_tasks(website_id,title) VALUES(1,'Existing')")
+  ])
+  await db.batch(readFileSync('scripts/migrations/schema-migration-v1.43.0.sql','utf8').split(';').filter(sql=>sql.trim()).map(sql=>db.prepare(sql)))
+  assert.equal((await db.prepare('SELECT article_request_id FROM website_tasks WHERE id=1').first()).article_request_id,null)
+  const login=await articles.dispatchFetch('https://example.test/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test',password:'secret'})}),{data}=await login.json(),headers={Authorization:'Bearer '+data.token,'Content-Type':'application/json'}
+  const request=async(path,method,body,status=200)=>{const response=await articles.dispatchFetch('https://example.test/api'+path,{method,headers,body:JSON.stringify(body)}),json=await response.json();assert.equal(response.status,status,JSON.stringify(json));return json.data}
+  await Promise.all([1,2].map(()=>request('/websites/1/article-tasks','POST',{titles:['First article','Second article']})))
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM website_tasks WHERE article_request_id IS NOT NULL').first()).n,2)
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM website_work_records').first()).n,0)
+  const task=await db.prepare("SELECT id FROM website_tasks WHERE title='First article'").first(),path='/websites/1/tasks/'+task.id
+  await request(path,'PUT',{status:'已完成',result_url:'https://other.test/first'},400)
+  await Promise.all([1,2].map(()=>request(path,'PUT',{status:'已完成',result_url:'https://example.test/first'})))
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM website_work_records WHERE voided_at IS NULL').first()).n,1)
+  await request(path,'PUT',{status:'处理中'})
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM website_work_records WHERE voided_at IS NULL').first()).n,0)
+  assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[])
+ }finally{await articles.dispose()}
 })
 test('compiled missing GitHub catalog executes a read-only primary-domain projection in native D1',async()=>{
  const catalog=new Miniflare({modules:true,script:readFileSync(join(directory,'index.js'),'utf8'),compatibilityDate:'2024-01-01',bindings:{USER:'test',PASS:'secret'},d1Databases:{DB:'maintenance-catalog-test'}})

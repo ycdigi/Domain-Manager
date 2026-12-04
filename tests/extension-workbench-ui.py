@@ -20,8 +20,9 @@ class Handler(BaseHTTPRequestHandler):
  def do_POST(self):self.respond()
  def do_PATCH(self):self.respond()
  def do_PUT(self):self.respond()
+ def do_DELETE(self):self.respond()
  def respond(self):
-  path=self.path.removeprefix('/api/');body=json.loads(self.rfile.read(int(self.headers['Content-Length']))) if self.command!='GET' else None;status=200
+  path=self.path.removeprefix('/api/');body=json.loads(self.rfile.read(int(self.headers.get('Content-Length',0))) or b'null') if self.command!='GET' else None;status=200
   if path=='login':data={'token':'fixture-session'}
   elif path=='websites?view=extension':data=[dict(id=1,domains=['example.test']),dict(id=2,domains=['other.test'])]
   elif path.endswith('extension-context?view=gsc'):gsc_status_reads.append(path);data=dict(gsc_saved_at=None)
@@ -35,19 +36,33 @@ class Handler(BaseHTTPRequestHandler):
    requests.append((self.command,path,body));data=dict(id=50,category_id=1,is_favorite=0,created_at='2026-12-04',updated_at='2026-12-04',**body);prompts.append(data)
   elif path=='prompts/10':data=dict(id=10,title='原文测试',content='page two raw')
   elif path=='prompts/9':
+   if self.command=='DELETE':
+    requests.append((self.command,path,body));status=500 if fail else 200
+    if status==200:prompts[:]=[prompt for prompt in prompts if prompt['id']!=9]
+    data=None
    if self.command=='PATCH':
     requests.append((self.command,path,body))
     if 'is_favorite' in body:prompts[0]['is_favorite']=int(body['is_favorite'])
     else:
      status=500 if fail else 409 if prompts[0]['content'] not in [body['expected_content'],body['content']] else 200
      if status==200:prompts[0]['content']=body['content']
-   data=prompts[0]
+   if self.command!='DELETE':data=prompts[0]
   elif path=='domains/sync':
    requests.append((self.command,path,body));data=[]
    for item in body['items']:
     domain.update(item['changes']);data.append(dict(domain=item['domain'],status='updated',record=domain))
   elif path=='domains/1':requests.append((self.command,path,body));domain.update(body);data=domain
   elif path=='websites/1/tasks':requests.append((self.command,path,body));data=dict(id=14,**body)
+  elif path=='websites/1/article-tasks':
+   requests.append((self.command,path,body));status=500 if fail else 200;created=[]
+   if not fail:
+    for title in body['titles']:
+     if not any(task['title']==title and task.get('article_request_id') for task in tasks):
+      task=dict(id=100+len(tasks),title=title,task_type='内容',status='待做',article_request_id='article_'+hashlib.sha256(title.lower().encode()).hexdigest(),due_at=None,completion_summary=None,result_url=None);tasks.append(task);created.append(task)
+   data=dict(created=len(created),skipped=len(body['titles'])-len(created),items=created)
+  elif path.startswith('websites/1/tasks/'):
+   requests.append((self.command,path,body));status=500 if fail else 200;data=next(task for task in tasks if task['id']==int(path.split('/')[-1]))
+   if not fail:data.update(body)
   elif path=='websites/1/extension-resource':requests.append((self.command,path,body));data=dict(id=1,**body)
   elif path in ['websites/1/income','websites/1/income?view=extension']:
    if self.command=='POST':requests.append((self.command,path,body));data=body
@@ -59,8 +74,6 @@ class Handler(BaseHTTPRequestHandler):
    requests.append((self.command,path,body));status=401 if unauthorized else 500 if fail else 200
    if status==200:site.update(body)
    data=site
-  elif path=='websites/1/tasks/11':
-   requests.append((self.command,path,body));tasks[0].update(body);data=tasks[0]
   else:raise AssertionError((self.command,path))
   self.send_response(status);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps(dict(status=status,message='保存失败' if status==500 else '云端正文已变化，本机修改已保留，请同步后核对' if status==409 else '成功',data=data)).encode())
 http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_address[1])
@@ -158,7 +171,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  panel.get_by_label('目标网站',exact=True).select_option('2');expect(card.get_by_role('heading',name='Other',exact=True)).to_be_visible();card.get_by_text('编辑下一步与阶段',exact=True).click();expect(card.get_by_label('下一步',exact=True)).to_have_value('Other action')
  panel.get_by_label('目标网站',exact=True).select_option('1');expect(card.get_by_label('下一步',exact=True)).to_have_value('站点一的草稿');assert len(context_reads)==2
  panel.reload();expect_tool(panel,'MD');navigate(panel,'网站');expect(card.get_by_label('下一步',exact=True)).to_have_value('站点一的草稿');assert len(context_reads)==2
- site['stage']='增长';panel.get_by_role('button',name='刷新网站列表',exact=True).click();expect(card.locator('.context-title .hint')).to_have_text('增长')
+ site['stage']='增长';panel.get_by_role('button',name='刷新网站列表',exact=True).click();expect(card.get_by_role('combobox',name='网站阶段',exact=True)).to_have_value('增长')
  fail=True;card.get_by_role('button',name='保存下一步',exact=True).click();expect(card.get_by_role('alert')).to_contain_text('保存失败');expect(card.get_by_label('下一步',exact=True)).to_have_value('站点一的草稿');fail=False
  card.get_by_role('button',name='保存下一步',exact=True).click();expect(card.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','websites/1',dict(next_action='站点一的草稿'));assert len(context_reads)==4
  card.get_by_role('button',name=re.compile('优化标题')).click()
@@ -200,7 +213,8 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   assert [metrics.nth(index).locator('.gsc-metric-label').inner_text().replace('✓','').strip() for index in range(4)]==['总点击','总展示','点击率','排名']
   receipt=card.locator('.context-sync');assert receipt.evaluate('el=>el.scrollWidth<=el.clientWidth')
   module=card.locator('.context-performance');expect(module).to_have_css('background-color','rgb(255, 255, 255)');expect(module).to_have_css('border-radius','12px')
-  expect(module.get_by_role('heading')).to_have_count(0);expect(module.get_by_role('button',name='更新 GSC',exact=True)).to_be_visible()
+  expect(module.get_by_role('heading')).to_have_count(0);expect(module.get_by_role('button',name='更新 GSC',exact=True)).to_have_count(0);expect(card.locator('.context-title').get_by_role('button',name='更新 GSC',exact=True)).to_be_visible()
+  header=card.locator('.context-title');header_boxes=[header.get_by_role('button',name='更新 GSC',exact=True).bounding_box(),header.get_by_role('combobox',name='网站阶段',exact=True).bounding_box(),header.get_by_role('button',name='登记工作',exact=True).bounding_box()];assert max(box['y'] for box in header_boxes)-min(box['y'] for box in header_boxes)<8
   expect(metrics.nth(0)).to_have_css('background-color','rgb(244, 244, 245)');expect(metrics.nth(0)).to_have_css('border-radius','0px')
   for metric in metrics.all():
    label=metric.locator('.gsc-metric-label');assert label.evaluate('el=>el.scrollWidth<=el.clientWidth'),(width,label.inner_text())
@@ -228,6 +242,11 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  expect(card.locator('.gsc-metric')).to_have_count(4);expect(panel.get_by_role('toolbar',name='快捷工具')).to_be_visible()
  panel.evaluate('async()=>{const tab=await chrome.tabs.getCurrent();await chrome.tabs.setZoom(tab.id,1)}')
  panel.set_viewport_size({'width':430,'height':1000})
+ # Stage edits use one direct PATCH; failures reset the dropdown and leave next-action drafts untouched.
+ card.get_by_text('编辑下一步与阶段',exact=True).click();card.get_by_label('下一步',exact=True).fill('Keep next-action draft')
+ stage=card.get_by_role('combobox',name='网站阶段',exact=True);before=len(requests);fail=True;stage.select_option('维护');expect(card.get_by_role('alert')).to_contain_text('保存失败');expect(stage).to_have_value('增长');expect(card.get_by_label('下一步',exact=True)).to_have_value('Keep next-action draft');fail=False
+ stage.select_option('维护');expect(card.locator('.inline-notice')).to_contain_text('阶段已更新');assert requests[-1]==('PATCH','websites/1',dict(stage='维护'))
+ card.get_by_role('button',name='保存下一步',exact=True).click();expect(card.locator('.inline-notice')).to_contain_text('下一步已更新');assert requests[-1][2]==dict(next_action='Keep next-action draft') and len(requests)==before+3
  # A matched page follows automatically; manual choice is retained within that page.
  source_page=context.new_page()
  context.route('https://example.test/wp-admin/edit.php**',lambda route:route.fulfill(content_type='text/html',body='<ul class="subsubsub"><li class="publish"><a>Published <span class="count">(12)</span></a></li></ul>'))
@@ -262,7 +281,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  expect(first_row.get_by_role('button',name='运营 · 原文测试',exact=True)).to_have_css('background-color','rgba(0, 0, 0, 0)')
  assert len(set(first_row.locator('td,th').evaluate_all('cells=>cells.map(cell=>getComputedStyle(cell).backgroundColor)')))==1
  first_row.get_by_role('button',name='运营 · 原文测试',exact=True).hover();panel.mouse.down();expect(first_row.get_by_role('button',name='运营 · 原文测试',exact=True)).to_have_css('box-shadow','none');expect(first_row.get_by_role('button',name='运营 · 原文测试',exact=True)).to_have_css('border-top-width','0px');panel.screenshot(path='/tmp/domain-prompts-title-pressed.png');panel.mouse.move(0,0);panel.mouse.up()
- for row in [first_row,second_row]:expect(row.locator('.prompt-actions button')).to_have_count(3)
+ for row in [first_row,second_row]:expect(row.locator('.prompt-actions button')).to_have_count(4)
  first_row.get_by_role('button',name='收藏：运营 · 原文测试',exact=True).click();expect(library.locator('.inline-notice')).to_contain_text('已更新');assert requests[-1]==('PATCH','prompts/9',dict(is_favorite=True));expect(library.get_by_label('提示词原文',exact=True)).to_have_count(0)
  first_row.get_by_role('button',name='运营 · 原文测试',exact=True).focus();panel.keyboard.press('Enter');displayed_body='\\- 原文\nC:\\tools\\run';expect(library.get_by_label('提示词原文',exact=True)).to_have_value(displayed_body)
  expect(first_row.get_by_role('button',name='运营 · 原文测试',exact=True)).to_have_css('outline-width','0px')
@@ -369,6 +388,30 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  panel.evaluate("()=>{window.realSend=chrome.runtime.sendMessage.bind(chrome.runtime);chrome.runtime.sendMessage=message=>message.type==='DRAFT'?Promise.resolve({ok:false,error:'fixture draft write failed'}):window.realSend(message)}")
  panel.get_by_label('页面总量',exact=True).fill('88');expect(panel.get_by_role('alert')).to_contain_text('本机草稿保存失败');expect(panel.get_by_label('页面总量',exact=True)).to_have_value('88')
  panel.evaluate('chrome.runtime.sendMessage=window.realSend');panel.get_by_label('页面总量',exact=True).fill('89')
+ # Article plans retain drafts on failure, never count title-only work, and require explicit URL completion.
+ navigate(panel,'录入');panel.get_by_label('录入内容',exact=True).select_option('work');panel.get_by_label('工作类型',exact=True).select_option('文章开发');article=panel.get_by_role('region',name='文章开发计划',exact=True)
+ article.get_by_label('文章标题清单',exact=True).fill('1. First article\n2. Second article\n3. First article');before=len(requests);article.get_by_role('button',name='识别文章标题',exact=True).click();expect(article.get_by_role('checkbox')).to_have_count(2);assert len(requests)==before
+ panel.evaluate("()=>{window.articleSend=chrome.runtime.sendMessage.bind(chrome.runtime);chrome.runtime.sendMessage=message=>message.type==='TOOL_DRAFT'&&message.key==='article-plan:1'&&'value' in message?Promise.resolve({ok:false,error:'fixture draft write failed'}):window.articleSend(message)}")
+ article.get_by_label('文章标题清单',exact=True).fill('First article\nSecond article');expect(article.get_by_role('alert')).to_contain_text('本机草稿保存失败')
+ panel.get_by_label('工作类型',exact=True).select_option('样式调整');expect(panel.get_by_label('工作类型',exact=True)).to_have_value('文章开发');expect(article.get_by_label('文章标题清单',exact=True)).to_have_value('First article\nSecond article')
+ panel.get_by_label('录入内容',exact=True).select_option('metrics');expect(panel.get_by_label('录入内容',exact=True)).to_have_value('work');expect(article).to_be_visible()
+ panel.evaluate('chrome.runtime.sendMessage=window.articleSend');article.get_by_label('文章标题清单',exact=True).fill('1. First article\n2. Second article\n3. First article');article.get_by_role('button',name='识别文章标题',exact=True).click()
+ navigate(panel,'网站');navigate(panel,'录入');expect(article.get_by_label('文章标题清单',exact=True)).to_have_value('1. First article\n2. Second article\n3. First article')
+ fail=True;article.get_by_role('button',name='确认记录 2 个标题',exact=True).click();expect(article.get_by_role('alert')).to_contain_text('保存失败');expect(article.get_by_role('checkbox')).to_have_count(2);fail=False
+ article.get_by_role('button',name='确认记录 2 个标题',exact=True).click();expect(article.get_by_label('文章标题清单',exact=True)).to_have_value('');expect(article.get_by_label('待写文章',exact=True).locator('option')).to_have_count(3);assert requests[-1]==('POST','websites/1/article-tasks',dict(titles=['First article','Second article']))
+ source_page=context.new_page();context.route('https://example.test/first-article',lambda route:route.fulfill(content_type='text/html',body='<title>First article | Example</title><h1>First article</h1>'));source_page.goto('https://example.test/first-article');source_page.bring_to_front();navigate(panel,'录入',preserve_page=True)
+ expect(article.get_by_label('待写文章',exact=True)).to_be_visible();before=len(requests);article.get_by_role('button',name='读取并匹配当前文章',exact=True).click();expect(article.get_by_label('文章 URL',exact=True)).to_have_value('https://example.test/first-article');expect(article.get_by_label('待写文章',exact=True)).not_to_have_value('');assert len(requests)==before
+ article.get_by_label('文章 URL',exact=True).fill('https://other.test/wrong');article.get_by_role('button',name='确认 URL 并完成文章开发',exact=True).click();expect(article.get_by_role('alert')).to_contain_text('所属网站');assert len(requests)==before
+ article.get_by_label('文章 URL',exact=True).fill('https://example.test/first-article');fail=True;article.get_by_role('button',name='确认 URL 并完成文章开发',exact=True).click();expect(article.get_by_role('alert')).to_contain_text('保存失败');expect(article.get_by_label('文章 URL',exact=True)).to_have_value('https://example.test/first-article');fail=False
+ article.get_by_role('button',name='确认 URL 并完成文章开发',exact=True).click();expect(article.locator('.inline-notice')).to_contain_text('已登记一次文章开发');expect(article.get_by_label('待写文章',exact=True).locator('option')).to_have_count(2);assert requests[-1][0]=='PUT' and requests[-1][2]==dict(status='已完成',result_url='https://example.test/first-article')
+ assert not any(path.endswith('/work-records') for _,path,_ in requests[before:])
+ panel.get_by_label('录入内容',exact=True).select_option('metrics')
+ navigate(panel,'提示词');library=panel.get_by_role('region',name='搜索已有提示词',exact=True);library.get_by_role('searchbox',name='搜索提示词').fill('原文测试');first_row=library.locator('.prompt-entry').filter(has=panel.get_by_role('button',name='运营 · 原文测试',exact=True))
+ first_row.get_by_role('button',name='删除提示词：运营 · 原文测试',exact=True).click();dialog=panel.get_by_role('dialog',name='删除提示词',exact=True);expect(dialog.get_by_role('button',name='取消',exact=True)).to_be_focused();before=len(requests);dialog.get_by_role('button',name='取消',exact=True).click();expect(dialog).not_to_be_visible();assert len(requests)==before
+ first_row.get_by_role('button',name='删除提示词：运营 · 原文测试',exact=True).click();panel.keyboard.press('Escape');expect(dialog).not_to_be_visible();assert len(requests)==before
+ fail=True;first_row.get_by_role('button',name='删除提示词：运营 · 原文测试',exact=True).click();dialog.get_by_role('button',name='确认删除',exact=True).click();expect(library.get_by_role('alert')).to_contain_text('保存失败');expect(first_row).to_be_visible();fail=False;library.get_by_role('button',name='关闭提示',exact=True).click()
+ first_row.get_by_role('button',name='删除提示词：运营 · 原文测试',exact=True).click();dialog.get_by_role('button',name='确认删除',exact=True).click();expect(first_row).to_have_count(0);assert requests[-1]==('DELETE','prompts/9',None)
+ assert not worker.evaluate("async()=>{const {promptLibrary}=await chrome.storage.local.get('promptLibrary');return promptLibrary.items.some(item=>item.id===9)}")
  # Consume an offline-migrated copy through the real current components, without business writes.
  navigate(panel,'网站');panel.close()
  exported=worker.evaluate('chrome.storage.local.get(null)')

@@ -2,9 +2,8 @@
  <section aria-label="当前网站工作台">
   <ErrorNotice v-model="error" /><InlineNotice v-model="notice" />
   <template v-if="websiteId&&context">
-   <div class="section-heading context-title"><h1>{{ context.website.name }}</h1><div class="inline"><span class="hint">{{ context.website.stage }}</span><IconButton icon="work" label="登记工作" @click="emit('quick','work')" :disabled="busy||settingsBusy" /></div></div>
+   <div class="section-heading context-title"><h1 :title="context.website.name">{{ context.website.name }}</h1><div class="inline"><IconButton icon="chart" :label="context.website.gsc_saved_at?'更新 GSC':'同步 GSC'" :disabled="busy||settingsBusy" @click="emit('gsc')">GSC</IconButton><select class="site-stage" aria-label="网站阶段" :value="context.website.stage" :disabled="busy||settingsBusy" @change="saveHeaderStage($event)"><option v-for="stage in websiteStages" :key="stage">{{ stage }}</option></select><IconButton icon="work" label="登记工作" @click="emit('quick','work')" :disabled="busy||settingsBusy" /></div></div>
    <section aria-label="GSC 曲线" class="context-performance">
-    <div class="section-heading"><button type="button" class="quiet" :disabled="busy||settingsBusy" @click="emit('gsc')"><ActionIcon name="chart" />{{ context.website.gsc_saved_at?'更新 GSC':'同步 GSC' }}</button></div>
     <GscPerformanceChart v-if="context.gsc" :key="context.gsc.saved_at||context.gsc.data.period_end" :gsc="context.gsc.data" compact />
     <p v-else class="hint">尚无已保存的 GSC 数据，点击同步后可查看趋势。</p>
     <p v-if="context.website.gsc_saved_at" class="hint context-sync" :title="'保存于 '+formatTime(context.website.gsc_saved_at)+' · 下次可更新 '+formatTime(gscNextUpdate(context.website.gsc_saved_at)!)">{{ gscReceiptLabel(context.website.gsc_saved_at,clock) }}</p>
@@ -26,7 +25,7 @@
     <div v-for="domain in dueDomains" :key="domain.id"><dt>{{ domain.domain }}</dt><dd>{{ domain.expiry_date }}<strong> · {{ domain.expiry_date<today?'已到期':domain.expiry_date===today?'今日到期':'90 天内到期' }}</strong></dd></div></dl></section>
    <details :open="actionOpen"><summary @click.prevent="actionOpen=!actionOpen;startAction()">编辑下一步与阶段</summary>
     <p class="hint">{{ context.website.next_action||'尚未填写下一步' }}<template v-if="context.website.next_action_due_date"> · 截止 {{ context.website.next_action_due_date }}</template></p>
-    <form v-if="draft.action" aria-label="更新下一步与阶段" @submit.prevent="saveAction"><fieldset :disabled="busy||settingsBusy"><legend class="sr-only">下一步与阶段</legend><label for="next-action">下一步</label><textarea id="next-action" name="next_action" v-model="draft.action.next_action" maxlength="300" rows="3" /><label for="next-due">截止日期</label><input id="next-due" name="next_action_due_date" v-model="draft.action.next_action_due_date" type="date" /><div class="two"><div><label for="next-status">下一步状态</label><select id="next-status" name="next_action_status" v-model="draft.action.next_action_status"><option v-for="status in ['待做','处理中','已完成']" :key="status">{{ status }}</option></select></div><div><label for="site-stage">网站阶段</label><select id="site-stage" name="stage" v-model="draft.action.stage"><option v-for="stage in websiteStages" :key="stage">{{ stage }}</option></select></div></div><button class="primary" type="submit"><ActionIcon name="save" />保存下一步</button></fieldset></form>
+    <form v-if="draft.action" aria-label="更新下一步与阶段" @submit.prevent="saveAction"><fieldset :disabled="busy||settingsBusy"><legend class="sr-only">下一步与阶段</legend><label for="next-action">下一步</label><textarea id="next-action" name="next_action" v-model="draft.action.next_action" maxlength="300" rows="3" /><label for="next-due">截止日期</label><input id="next-due" name="next_action_due_date" v-model="draft.action.next_action_due_date" type="date" /><div><label for="next-status">下一步状态</label><select id="next-status" name="next_action_status" v-model="draft.action.next_action_status"><option v-for="status in ['待做','处理中','已完成']" :key="status">{{ status }}</option></select></div><button class="primary" type="submit"><ActionIcon name="save" />保存下一步</button></fieldset></form>
    </details>
   </template><p v-else-if="websiteId" class="hint">{{ busy?'正在读取本站资料…':'本站资料未加载。' }} <IconButton v-if="!busy" icon="refresh" label="重试" @click="load(true)" /></p><p v-else class="hint">请选择目标网站</p>
  </section>
@@ -67,6 +66,11 @@ const formatTime=(value:string)=>new Date(value).toLocaleString('zh-CN',{timeZon
 const settingsSaved=(website:ExtensionContext['website'])=>{if(context.value)context.value.website=website;notice.value='本站设置已更新'}
 const read=async(force=false)=>{const data=await rpc({type:'CONTEXT',id:props.websiteId,force});if(!data.website||!Object.prototype.hasOwnProperty.call(data,'gsc')||!Object.prototype.hasOwnProperty.call(data.website,'ownership'))throw new Error('网站管理服务版本尚未更新，请更新配套服务后点击顶部刷新');context.value=data}
 const load=(force=false)=>action(()=>read(force))
+const saveHeaderStage=(event:Event)=>action(async()=>{
+ const control=event.target as HTMLSelectElement,stage=control.value
+ if(!context.value||!websiteStages.includes(stage as typeof websiteStages[number])||stage===context.value.website.stage)return
+ try{const saved=await rpc({type:'API',path:`/api/websites/${props.websiteId}`,method:'PATCH',body:{stage}});Object.assign(context.value.website,saved);if(draft.action)draft.action.stage=stage;if(draft.actionOriginal)draft.actionOriginal.stage=stage;notice.value='阶段已更新'}finally{control.value=context.value.website.stage}
+},true)
 const countPreview=ref<{value:number;date:string;page:string}|null>(null),countError=ref('')
 const countPage=computed(()=>`${props.page.tabId}:${props.page.url}`)
 let scannedCountPage='',countRead=0,alive=true
@@ -95,7 +99,7 @@ const saveCount=()=>action(async()=>{
 watch(countPage,()=>{countRead++;scannedCountPage='';countPreview.value=null;countError.value=''},{flush:'sync'})
 watch(()=>[countPage.value,Boolean(context.value),busy.value,settingsBusy.value],()=>{if(!busy.value&&!settingsBusy.value&&countPage.value!==scannedCountPage&&isCountPage())void captureCount()},{flush:'post'})
 const startAction=()=>{if(!draft.action&&context.value){const w=context.value.website;draft.action={next_action:w.next_action||'',next_action_due_date:w.next_action_due_date||'',next_action_status:w.next_action_status,stage:w.stage};draft.actionOriginal={...draft.action}}}
-const saveAction=()=>action(async()=>{if(!context.value||!draft.action)return;const body=websiteEditPatch(draft.action,draft.actionOriginal||context.value.website);if(!Object.keys(body).length)throw new Error('没有需要更新的字段');await rpc({type:'API',path:`/api/websites/${props.websiteId}`,method:'PATCH',body});draft.action=null;draft.actionOriginal=null;actionOpen.value=false;await read();notice.value='下一步与阶段已更新'},true)
+const saveAction=()=>action(async()=>{if(!context.value||!draft.action)return;const {stage,...nextAction}=draft.action,body=websiteEditPatch(nextAction,draft.actionOriginal||context.value.website);if(!Object.keys(body).length)throw new Error('没有需要更新的字段');await rpc({type:'API',path:`/api/websites/${props.websiteId}`,method:'PATCH',body});draft.action=null;draft.actionOriginal=null;actionOpen.value=false;await read();notice.value='下一步已更新'},true)
 const selectTask=()=>{
  if(activeTaskId)draft.taskDrafts[activeTaskId]={status:draft.status,completion_summary:draft.completion_summary,result_url:draft.result_url,original:draft.taskOriginal}
  const task=selectedTask.value,saved=draft.taskDrafts[draft.task_id]

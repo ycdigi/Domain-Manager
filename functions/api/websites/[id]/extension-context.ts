@@ -16,7 +16,7 @@ export const onRequestGet:PagesFunction<Env>=async context=>{
     next_action,next_action_due_date,next_action_status,github_push_url,wp_login_url,
     (SELECT MAX(gsc_saved_at) FROM website_top_page_snapshots WHERE website_id=websites.id) gsc_saved_at FROM websites WHERE id=?`).bind(id),
    context.env.DB.prepare('SELECT id,website_id,domain,registrar,registrar_date,expiry_date,is_primary FROM domains WHERE website_id=? ORDER BY is_primary DESC,id').bind(id),
-   context.env.DB.prepare(`SELECT id,title,task_type,status,due_at,completion_summary,result_url FROM website_tasks WHERE website_id=? AND status<>'已完成' ORDER BY COALESCE(due_at,'9999-12-31'),id`).bind(id),
+   context.env.DB.prepare(`SELECT id,title,task_type,status,due_at,completion_summary,result_url,article_request_id FROM website_tasks WHERE website_id=? AND status<>'已完成' ORDER BY COALESCE(due_at,'9999-12-31'),id`).bind(id),
    context.env.DB.prepare(`SELECT gsc_json,gsc_saved_at FROM website_top_page_snapshots WHERE website_id=? AND gsc_saved_at IS NOT NULL AND gsc_json IS NOT NULL ORDER BY gsc_saved_at DESC LIMIT 1`).bind(id)
   ])
   const website=sites.results?.[0],snapshot=gsc.results?.[0] as {gsc_json:string;gsc_saved_at:string}|undefined

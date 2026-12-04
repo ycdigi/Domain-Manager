@@ -81,6 +81,7 @@ export interface Website {
 export interface WebsiteTask {
   id: number
   website_id: number
+  article_request_id?: string | null
   task_type: WebsiteTaskType
   title: string
   description?: string | null

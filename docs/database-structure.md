@@ -1,6 +1,6 @@
 # 当前数据库结构
 
-结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.42，36 张业务表、68 个索引（含 SQLite 自动索引）、8 个触发器。此处描述本地源码，不声明线上版本。
+结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.43，36 张业务表、69 个索引（含 SQLite 自动索引）、8 个触发器。此处描述本地源码，不声明线上版本。
 
 网站账号与真实资源分开；网站收入与 AdSense 账号收入分开；公开页面数量、GSC、Ahrefs 与 Site 数量不互相推算。普通备份排除凭据、favicon、Runner 和租约，完整恢复须另外保存 SQL。
 
@@ -575,6 +575,7 @@ erDiagram
 |---|---|---|---|---|
 | id | INTEGER | 是 | — | 1 |
 | website_id | INTEGER | 是 | — | — |
+| article_request_id | TEXT | 否 | — | — |
 | task_type | TEXT | 是 | '其他' | — |
 | title | TEXT | 是 | — | — |
 | description | TEXT | 否 | — | — |
@@ -690,6 +691,12 @@ v1.15 原迁移创建的 website_ai_notes／website_ai_note_versions 缺少当�
 `GET /api/keywords` 按网站可选筛选、日期／编号游标读取摘要，不读取 JSON；`GET /api/websites/:id/keyword-reports/:report_id` 每次五十词，支持国家、关键词、复合主键游标及 comparison_id；仅同站同域同范围的更早报告可对照，以关键词主键联查本页，未在对照采集不推断流失。原单页 POST 保持兼容并增加 report_id／keyword_count／page_count 回执。
 
 使用 `npm run db:migrate:v1.41.0`：先按列存在性处理新增关联列，再执行 `scripts/migrations/schema-migration-v1.41.0.sql` 的其余幂等结构，按未关联旧来源分批调用相同投影。发布后以 `node scripts/migrate-keyword-reports.mjs --remote --backfill-only` 追平旧应用写入。勿直接重复执行包含 ADD COLUMN 的原 SQL。JSON 备份包含原始快照与报告／明细，校验三者一致，按来源原子重建汇总与编号；旧格式无汇总时照样重建。应用回滚保留新结构和全部历史，不默认 DROP 或全库覆盖恢复。
+
+## v1.43 文章待办身份
+
+`scripts/migrations/schema-migration-v1.43.0.sql` 给 website_tasks 追加可空 article_request_id，并在非空时按网站与身份唯一。普通任务保持 NULL；文章标题确认后按规范标题 SHA-256 生成身份，完成时核验所属网站 URL，并和文章开发工作记录同批写入。标题保存不计已完成工作，不修改文章数量或文章库。完整备份保留身份，恢复后重试仍幂等。
+
+ADD COLUMN 不可重复执行。发布前核对列、唯一部分索引和目标库状态，先在真实副本演练，已有数据只新增 NULL 列，不初始化或重跑历史迁移；随后核验外键、原记录与序号，再发布配套 Pages。应用回滚保留字段、索引及新任务，真实发布结果见 [执行记录](audit/execution.md)。
 
 ## v1.42 域名资料与续费报价
 

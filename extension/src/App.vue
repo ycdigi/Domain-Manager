@@ -38,13 +38,13 @@
    </section>
    <section v-else-if="ui.tab==='site-search'"><SiteSearchCollector ref="siteSearchCollector" v-if="websiteId" :key="websiteId" :website-id="Number(websiteId)" :sites="sites" @busy="childBusy=$event" /><p v-else class="hint">请选择查询域名对应的网站</p></section>
    <form v-else-if="ui.tab==='quick'" aria-label="快捷录入" @submit.prevent="saveQuick"><fieldset :disabled="busy">
-    <div v-if="ui.quick.kind!=='ahrefs-keywords'" class="field-heading inline"><QuickKindSelect v-model="ui.quick.kind" :disabled="busy" /><HelpTip v-if="ui.quick.kind==='ahrefs'" label="Ahrefs 更新规则">超过 15 天且 Organic keywords 变化才更新。仅采集已加载项目，K/M 为近似值。</HelpTip></div>
+    <div v-if="ui.quick.kind!=='ahrefs-keywords'" class="field-heading inline"><QuickKindSelect :model-value="ui.quick.kind" :disabled="busy" @update:model-value="changeQuickKind" /><HelpTip v-if="ui.quick.kind==='ahrefs'" label="Ahrefs 更新规则">超过 15 天且 Organic keywords 变化才更新。仅采集已加载项目，K/M 为近似值。</HelpTip></div>
     <AhrefsCollector ref="ahrefsCollector" v-if="ui.quick.kind==='ahrefs'" @busy="childBusy=$event" /><AhrefsKeywordsCollector ref="keywordCollector" v-else-if="ui.quick.kind==='ahrefs-keywords'" :sites="sites" @busy="childBusy=$event"><template #kind><QuickKindSelect v-model="ui.quick.kind" :disabled="busy" compact /></template></AhrefsKeywordsCollector><fieldset v-else class="form-section"><legend class="sr-only">{{ quickTitles[ui.quick.kind] }}</legend>
     <template v-if="ui.quick.kind==='metrics'"><details><summary>识别内容数量</summary><div class="field-heading"><label for="counts-raw">明确的统计字段</label><div class="inline"><IconButton icon="read" label="读取 WordPress 已发布数" :disabled="busy" @click="captureCounts">WP</IconButton><IconButton icon="search" label="识别统计文字" @click="previewCounts" :disabled="busy||!countsRaw.trim()" /></div></div><textarea id="counts-raw" v-model="countsRaw" rows="3" @input="countsPreview=null" /><div v-if="countsPreview"><p class="hint">{{ countsSource }}</p><pre>{{ countsPreview }}</pre><label v-if="countsUrl&&matchWebsite(sites,countsUrl)!==Number(websiteId)" class="check"><input v-model="countsConfirmed" type="checkbox" />已核对来源归属</label><button type="button" @click="applyCounts" :disabled="!websiteId||!countsConfirmed"><ActionIcon name="download" />检查后带入数量</button></div></details><div class="two"><div v-for="field in countFields" :key="field.key"><label :for="field.key">{{ field.label }}</label><input :id="field.key" v-model="ui.quick[field.key]" type="number" min="0" step="1" /></div></div><label for="metric-date">统计日期</label><input id="metric-date" v-model="ui.quick.date" type="date" required /></template>
     <template v-else-if="['website','domain'].includes(ui.quick.kind)"><template v-if="ui.quick.kind==='website'"><label for="site-name">网站名称</label><input id="site-name" v-model.trim="ui.quick.name" required maxlength="200" /></template><div class="field-heading"><label for="domain">域名</label><IconButton icon="link" label="带入当前域名" @click="capturePage" :disabled="busy" /></div><input id="domain" v-model.trim="ui.quick.domain" required placeholder="example.com" autocapitalize="none" spellcheck="false" /><label for="registrar">注册商</label><input id="registrar" v-model.trim="ui.quick.registrar" required /><div class="two"><div><label for="registered">注册日期</label><input id="registered" v-model="ui.quick.registrar_date" type="date" required /></div><div><label for="expires">到期日期</label><input id="expires" v-model="ui.quick.expiry_date" type="date" required /></div></div></template>
-    <template v-else-if="ui.quick.kind==='work'"><label for="work-kind">工作类型</label><select id="work-kind" v-model="ui.quick.work_kind"><option v-for="kind in workKinds" :key="kind">{{ kind }}</option></select></template>
+    <template v-else-if="ui.quick.kind==='work'"><label for="work-kind">工作类型</label><select id="work-kind" :value="ui.quick.work_kind" @change="changeWorkKind($event)"><option v-for="kind in workKinds" :key="kind">{{ kind }}</option></select><ArticleDevelopment v-if="ui.quick.work_kind==='文章开发'" ref="articleDevelopment" :key="websiteId" :website-id="Number(websiteId)||0" @busy="childBusy=$event" @saved="quickReference?.refresh()" /></template>
     <template v-else><template v-if="ui.quick.kind==='task'"><label for="task-type">任务分类</label><select id="task-type" v-model="ui.quick.task_type"><option v-for="kind in ['SEO','内容','技术','其他']" :key="kind">{{ kind }}</option></select><label for="task-title">任务标题</label><input id="task-title" v-model="ui.quick.title" required maxlength="200" /></template><div class="field-heading"><label for="quick-content">{{ ui.quick.kind==='task'?'任务描述':'想法内容' }}</label><IconButton icon="read" label="读取选中文字" @click="capturePage" :disabled="busy" /></div><textarea id="quick-content" v-model="ui.quick.content" rows="5" :required="ui.quick.kind==='note'" maxlength="5000" /></template>
-    <button class="primary" type="submit" :disabled="busy"><ActionIcon name="save" />{{ busy?'正在保存…':ui.quick.kind==='metrics'?'保存指标':'保存' }}</button><InlineNotice v-model="notice" /></fieldset></fieldset>
+    <button v-if="!(ui.quick.kind==='work'&&ui.quick.work_kind==='文章开发')" class="primary" type="submit" :disabled="busy"><ActionIcon name="save" />{{ busy?'正在保存…':ui.quick.kind==='metrics'?'保存指标':'保存' }}</button><InlineNotice v-model="notice" /></fieldset></fieldset>
     <QuickReference ref="quickReference" v-if="['metrics','work','task','note'].includes(ui.quick.kind)" :website-id="Number(websiteId)||0" :kind="ui.quick.kind" @open="changeTab('context')" />
    </form>
    <Maintenance ref="activeTool" v-else-if="ui.tab==='maintenance'" :key="websiteId" :website-id="Number(websiteId)||0" @busy="childBusy=$event" @switch-website="switchWebsite" />
@@ -88,6 +88,7 @@ import Income from './Income.vue'
 import Renewal from './Renewal.vue'
 import PromptLibrary from './PromptLibrary.vue'
 import SiteContext from './SiteContext.vue'
+import ArticleDevelopment from './ArticleDevelopment.vue'
 import { rpc,bindSidebarWindow } from './rpc'
 import {createDraftWriter} from './local-draft'
 import {requireDraftVersion} from './draft-format'
@@ -100,14 +101,15 @@ import { gscCanUpdate, gscNextUpdate, gscIntervalMs, recognizeGscDays, validateG
 import { todayShanghaiDate } from '../../functions/utils/domain-validation'
 import PanelSettings from './components/PanelSettings.vue'
 import { recognizeCounts } from './recognize'
-import { defaultOrigin, emptyQuickForm, matchWebsite, gscBelongsToSite, collectorStateForPage, quickRequest, switchQuickWebsite, switchQuickKind, serviceOrigin, type SiteOption,siteOptions } from './model'
+import { defaultOrigin, emptyQuickForm, matchWebsite, gscBelongsToSite, collectorStateForPage, quickRequest, switchQuickWebsite, switchQuickKind, serviceOrigin, type SiteOption,type QuickKind,siteOptions } from './model'
 const MarkdownTool=defineAsyncComponent(()=>import('./MarkdownTool.vue'))
 const markdownTool=ref<{flushDraft:()=>Promise<void>;discardDraft:()=>void}>()
 const siteSearchCollector=ref<{capture:(canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const ahrefsCollector=ref<{capture:(authorized?:boolean,canApply?:()=>boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const keywordCollector=ref<{capture:(authorized?:boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const activeTool=ref<{flushDraft:()=>Promise<void>;refresh?:()=>Promise<void>}>()
-const flushDrafts=async()=>{await markdownTool.value?.flushDraft();await activeTool.value?.flushDraft?.();await ahrefsCollector.value?.flushDraft?.();await keywordCollector.value?.flushDraft?.();await siteSearchCollector.value?.flushDraft?.();try{await uiWriter.flush()}catch{throw new Error('本机草稿保存失败，请保留当前侧栏并重试')}}
+const articleDevelopment=ref<{flushDraft:()=>Promise<void>}>()
+const flushDrafts=async()=>{await articleDevelopment.value?.flushDraft();await markdownTool.value?.flushDraft();await activeTool.value?.flushDraft?.();await ahrefsCollector.value?.flushDraft?.();await keywordCollector.value?.flushDraft?.();await siteSearchCollector.value?.flushDraft?.();try{await uiWriter.flush()}catch{throw new Error('本机草稿保存失败，请保留当前侧栏并重试')}}
 const changeTab=(tab:string)=>run(async()=>{await readCurrent();await flushDrafts();manualToolPage=pageIdentity.value;routedPage=pageIdentity.value;ui.tab=tab})
 declare const chrome:any
 const origin=ref(defaultOrigin),username=ref(''),password=ref(''),authenticated=ref(false),rootBusy=ref(false),childBusy=ref(false),error=ref(''),notice=ref(''),sites=ref<SiteOption[]>([]),pending=ref<any>(null)
@@ -246,6 +248,8 @@ const quickTitles={metrics:'网站指标',website:'网站与主域名',domain:'�
 const duplicateId=ref<number|null>(null),duplicate=ref<any>(null)
 const formatTime=(value:string)=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'medium',timeStyle:'short'}).format(new Date(value))
 const run=async(action:()=>Promise<void>|void)=>{if(busy.value)return;rootBusy.value=true;error.value='';notice.value='';try{await action()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{rootBusy.value=false}}
+const changeQuickKind=(kind:QuickKind)=>run(async()=>{await articleDevelopment.value?.flushDraft();ui.quick.kind=kind})
+const changeWorkKind=(event:Event)=>run(async()=>{const control=event.target as HTMLSelectElement,kind=control.value;try{await articleDevelopment.value?.flushDraft();ui.quick.work_kind=kind}finally{control.value=ui.quick.work_kind}})
 let draftOwner:string|null=null
 const uiWriter=createDraftWriter((value:{draft:unknown;owner:string|null})=>rpc({type:'DRAFT',...value}),()=>{error.value='本机草稿保存失败，请保留当前侧栏并重试'})
 const restoreDraft=(draft:any)=>{if(draft!=null)requireDraftVersion(draft,2);switchingKind=true;Object.assign(ui,blank(),draft||{},{version:2,manual:{...emptyManual(),...draft?.manual}});switchingKind=false}

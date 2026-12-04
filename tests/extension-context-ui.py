@@ -528,6 +528,7 @@ def site_search(p):
   page.goto('https://www.google.com/search?q=site%3Asecond.test');page.bring_to_front();expect_tool(panel,'MD');navigate(panel,'Site',preserve_page=True)
   expect(picker(panel)).to_have_value('2')
   scope=panel.get_by_role('region',name='Google Site 查询',exact=True);expect(scope.get_by_text('打开 site:域名 搜索，显示结果数量后自动读取。',exact=True)).to_be_visible();before=list(reads)
+  search=scope.get_by_role('link',name='打开 Google Site 查询：second.test',exact=True);expect(search).to_have_attribute('href','https://www.google.com/search?q=site%3Asecond.test');expect(search).to_have_attribute('target','_blank');expect(search).to_have_text('')
   page.evaluate("()=>{const el=document.createElement('div');el.id='result-stats';el.textContent='Page 3 of about 35 results (0.12s)';document.body.append(el)}")
   expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_be_enabled();expect(scope.get_by_text('约 35',exact=True)).to_be_visible();assert not writes and reads==before,(reads,before)
   panel.reload();expect_tool(panel,'MD');navigate(panel,'Site');expect(scope.get_by_text('约 35',exact=True)).to_be_visible();assert not writes
@@ -539,6 +540,9 @@ def site_search(p):
   scope.locator('summary').click();panel.screenshot(path='/tmp/domain-site-search-plugin.png',full_page=True)
   page.evaluate("document.querySelector('#result-stats').remove()");expect(scope.get_by_text('约 40',exact=True)).to_be_visible();assert len(writes)==1
   page.goto('https://www.google.com/search?q=site%3Aexample.test');page.bring_to_front();expect_tool(panel,'MD');navigate(panel,'Site',preserve_page=True);expect(picker(panel)).to_have_value('1');expect(scope.get_by_role('button',name='保存 Site 数量',exact=True)).to_have_count(0)
+  search=scope.get_by_role('link',name='打开 Google Site 查询：example.test',exact=True);expect(search).to_have_attribute('href','https://www.google.com/search?q=site%3Aexample.test')
+  with context.expect_page() as opened:search.click()
+  opened.value.wait_for_url('https://www.google.com/search?q=site%3Aexample.test');opened.value.close();assert len(writes)==1
 
 def site_search_receipt_gate(p):
  with fixture(p) as (context,worker,panel,page):

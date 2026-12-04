@@ -45,7 +45,8 @@ export const validateBackupRows = (input: Row) => {
         && (row.review_delay_days === undefined || integer(row.review_delay_days) && row.review_delay_days >= 28)
         && (row.review_window_days === undefined || integer(row.review_window_days) && row.review_window_days >= 1)
         && (row.review_conclusion == null || oneOf(row.review_conclusion, ['提升', '持平', '下降', '数据不足']))
-        && (row.baseline_missing === undefined || oneOf(row.baseline_missing, [0, 1])))
+        && (row.baseline_missing === undefined || oneOf(row.baseline_missing, [0, 1]))
+        && (row.article_request_id == null || row.task_type === '内容' && typeof row.article_request_id === 'string' && /^article_[a-f0-9]{64}$/.test(row.article_request_id)))
     validate('website_click_snapshots', row => oneOf(row.period_kind, ['before', 'after']) && isValidDate(row.period_start) && isValidDate(row.period_end) && row.period_start <= row.period_end && integer(row.clicks))
     for (const table of ['website_ai_notes', 'website_ai_note_versions']) validate(table, row => oneOf(row.kind, ['AI提示词', '想法说明']) && typeof row.content === 'string' && (table !== 'website_ai_note_versions' || positiveId(row.version_no)))
     validate('website_batches', row => positiveId(row.id) && requiredText(row.name) && (row.status === undefined || oneOf(row.status, ['进行中', '待复盘', '已复盘', '已归档'])))
@@ -67,6 +68,7 @@ export const validateBackupRows = (input: Row) => {
     unique('provider_accounts', row => JSON.stringify([row.provider, row.name]))
     unique('provider_resources', row => row.account_id == null ? null : JSON.stringify([row.account_id, row.name]))
     unique('website_tasks', row => row.review_of_task_id ?? null)
+    unique('website_tasks', row => row.article_request_id == null ? null : `${row.website_id}:${row.article_request_id}`)
     unique('website_batch_members', row => row.membership_status === 'removed' ? null : JSON.stringify([row.batch_id, row.website_id]))
     unique('website_resources', row => row.is_primary === 1 ? JSON.stringify([row.website_id, row.role]) : null)
     return errors

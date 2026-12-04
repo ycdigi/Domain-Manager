@@ -1,6 +1,6 @@
 <template>
  <section aria-label="Google Site 查询">
-  <div class="field-heading"><span class="hint">{{ snapshot?snapshot.query:'打开 site:域名 搜索，显示结果数量后自动读取。' }}</span><IconButton icon="refresh" label="读取 Site 查询" :disabled="busy" @click="capture()" /></div>
+  <div class="field-heading"><span class="hint">{{ snapshot?snapshot.query:'打开 site:域名 搜索，显示结果数量后自动读取。' }}</span><div class="inline"><a v-if="searchUrl" class="icon-button" :href="searchUrl" :aria-label="'打开 Google Site 查询：'+targetDomain" :title="'site:'+targetDomain" target="_blank" rel="noopener noreferrer"><ActionIcon name="search" /></a><IconButton icon="refresh" label="读取 Site 查询" :disabled="busy" @click="capture()" /></div></div>
   <ErrorNotice v-model="error" />
   <template v-if="snapshot">
    <div class="preview"><p class="data-source">{{ formatTime(snapshot.captured_at) }}</p>
@@ -24,6 +24,8 @@ import ActionIcon from './components/ActionIcon.vue'
 import ErrorNotice from './components/ErrorNotice.vue'
 import InlineNotice from './components/InlineNotice.vue'
 const props=defineProps<{websiteId:number;sites:SiteOption[]}>(),emit=defineEmits<{busy:[value:boolean]}>()
+const targetDomain=computed(()=>props.sites.find(site=>site.id===props.websiteId)?.domains[0]||'')
+const searchUrl=computed(()=>targetDomain.value?'https://www.google.com/search?q='+encodeURIComponent('site:'+targetDomain.value):'')
 const snapshot=ref<SiteSearchSnapshot|null>(null),history=ref<any[]>([]),busy=ref(false),error=ref(''),notice=ref(''),receiptNext=ref<string|null>(null),clock=ref(Date.now())
 const historyBusy=ref(false),historyError=ref('')
 let historyVersion=0

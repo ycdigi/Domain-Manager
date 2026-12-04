@@ -247,11 +247,13 @@ CREATE TABLE IF NOT EXISTS website_tasks (
     baseline_missing INTEGER NOT NULL DEFAULT 0 CHECK (baseline_missing IN (0, 1)),
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    article_request_id TEXT,
     FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE,
     FOREIGN KEY (review_of_task_id) REFERENCES website_tasks(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_website_tasks_queue ON website_tasks(website_id, status, due_at, id);
 CREATE INDEX IF NOT EXISTS idx_website_tasks_type ON website_tasks(task_type, status, due_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_website_article_task ON website_tasks(website_id,article_request_id) WHERE article_request_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS website_articles (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

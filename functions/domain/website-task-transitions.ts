@@ -1,8 +1,19 @@
 import { isValidDate, todayShanghaiDate } from '../utils/domain-validation'
 import { addDays, seoReviewWrites, taskStatuses, validateWindow, insertSnapshot } from './website-tasks'
 import { prepareWebsiteEdit, websiteEditWrite } from './website-edits'
+import {articleUrlBelongs} from '../../shared/article-development'
 const result = (data: unknown, status = 200, message = '成功') => ({ data, status, message })
 const allowed = new Set(['title', 'description', 'status', 'due_at', 'completed_at', 'completion_summary', 'result_url', 'review_delay_days', 'review_window_days'])
+const articleCompletionValid = async (db: D1Database, websiteId: number, task: Record<string, unknown>, patch: Record<string, unknown>) => {
+    if (!task.article_request_id || (patch.status ?? task.status) !== '已完成') return true
+    const domains = (await db.prepare('SELECT domain FROM domains WHERE website_id=?').bind(websiteId).all<{domain: string}>()).results || []
+    return articleUrlBelongs(Object.prototype.hasOwnProperty.call(patch, 'result_url') ? patch.result_url : task.result_url, domains.map(row => row.domain))
+}
+const articleWorkWrites = (db: D1Database, websiteId: number, taskId: number) => [
+    db.prepare(`INSERT INTO website_work_records(website_id,kind,request_id) SELECT website_id,'文章开发',article_request_id FROM website_tasks WHERE id=? AND website_id=? AND article_request_id IS NOT NULL AND status='已完成'
+        ON CONFLICT(website_id,request_id) DO UPDATE SET voided_at=NULL WHERE website_work_records.kind='文章开发' AND website_work_records.voided_at IS NOT NULL`).bind(taskId, websiteId),
+    db.prepare(`UPDATE website_work_records SET voided_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE website_id=? AND kind='文章开发' AND voided_at IS NULL AND request_id IN(SELECT article_request_id FROM website_tasks WHERE id=? AND website_id=? AND article_request_id IS NOT NULL AND status<>'已完成')`).bind(websiteId, taskId, websiteId)
+]
 
 export const editWebsiteTask = async (db: D1Database, id: number, taskId: number, body: Record<string, unknown>) => {
     const entries = Object.entries(body)
@@ -20,6 +31,7 @@ export const editWebsiteTask = async (db: D1Database, id: number, taskId: number
     for (const key of ['due_at', 'completed_at']) if (body[key] != null && !isValidDate(body[key])) return result(null, 400, '任务日期无效')
     const current = await db.prepare('SELECT * FROM website_tasks WHERE id=? AND website_id=?').bind(taskId, id).first<Record<string, unknown>>()
     if (!current) return result(null, 404, '任务不存在')
+    if (!await articleCompletionValid(db, id, current, body)) return result(null, 400, '请确认所属网站的文章 URL 后再完成文章待办')
     if (current.task_type === 'SEO复查' && body.status !== undefined) return result(null, 400, '复查任务状态由实际点击数据和复查结论控制')
     if (current.task_type === 'SEO' && Number(body.review_delay_days ?? current.review_delay_days) < Number(body.review_window_days ?? current.review_window_days)) return result(null, 400, '等待天数不能短于修改后点击窗口')
     if (body.completed_at != null && String(body.completed_at) > todayShanghaiDate()) return result(null, 400, '完成日期不能在未来')
@@ -37,6 +49,7 @@ export const editWebsiteTask = async (db: D1Database, id: number, taskId: number
     changes.push(['updated_at', new Date().toISOString()])
     const statements = [db.prepare(`UPDATE website_tasks SET ${changes.map(([key]) => `${key}=?`).join(', ')} WHERE id=? AND website_id=? RETURNING *`).bind(...changes.map(([, value]) => value), taskId, id)]
     if (current.task_type === 'SEO' && (body.status === '已完成' || body.status === undefined && current.status === '已完成')) statements.push(...seoReviewWrites(db, taskId))
+    if (current.article_request_id) statements.push(...articleWorkWrites(db, id, taskId))
     const applied = await db.batch(statements)
     const updated = applied[0].results?.[0]
     return result(updated, 200, '任务已更新')
@@ -58,13 +71,15 @@ export const syncWebsiteTasks = async (db: D1Database, body: { website_id?: numb
     const fields = await prepareWebsiteEdit(db, body.fields ?? {}, 'ai', website)
     if (body.task_updates !== undefined && (!Array.isArray(body.task_updates) || body.task_updates.length > 50)) return result(null, 400, 'task_updates 最多支持 50 项')
     const updates = body.task_updates || []
+    if (new Set(updates.map(item => item?.task_id)).size !== updates.length) return result(null, 400, '同一任务不能在一次同步中重复更新')
     const skipped: number[] = []
     const baselineTargets = new Map<number, number>()
     for (const item of updates) {
         if (!item || typeof item !== 'object' || Array.isArray(item)) return result(null, 400, 'task_updates 项目格式无效')
         if (Object.keys(item).some(key => !['task_id', 'status', 'completion_summary', 'result_url', 'baseline', 'review'].includes(key))) return result(null, 400, '任务更新包含不支持的字段')
-        const existingTask = Number.isInteger(item.task_id) ? await db.prepare('SELECT id, task_type, review_window_days FROM website_tasks WHERE id=? AND website_id=?').bind(item.task_id, websiteId).first<{ id: number; task_type: string; review_window_days: number }>() : null
+        const existingTask = Number.isInteger(item.task_id) ? await db.prepare('SELECT id,task_type,review_window_days,article_request_id,status,result_url FROM website_tasks WHERE id=? AND website_id=?').bind(item.task_id, websiteId).first<{ id: number; task_type: string; review_window_days: number }>() : null
         if (!existingTask) return result(null, 404, `找不到网站内任务 ${String(item.task_id)}`)
+        if (!await articleCompletionValid(db, websiteId, existingTask, item)) return result(null, 400, '请确认所属网站的文章 URL 后再完成文章待办')
         if (item.status !== undefined && !statuses.includes(String(item.status))) return result(null, 400, 'AI 只能将任务设置为待做、处理中或已完成')
         if (existingTask.task_type === 'SEO复查' && item.status !== undefined) return result(null, 400, '复查任务状态由实际点击数据和复查结论控制')
         if (item.baseline !== undefined) {
@@ -120,6 +135,7 @@ export const syncWebsiteTasks = async (db: D1Database, body: { website_id?: numb
         if (item.status === '已完成' && !task.completed_at) patch.push(['completed_at', todayShanghaiDate()])
         if (patch.length) {
             statements.push(db.prepare(`UPDATE website_tasks SET ${patch.map(([key]) => `${key}=?`).join(', ')}, updated_at=CURRENT_TIMESTAMP WHERE id=? AND website_id=?`).bind(...patch.map(([, value]) => value), item.task_id, websiteId))
+            if (task.article_request_id) statements.push(...articleWorkWrites(db, websiteId, Number(item.task_id)))
             appliedTasks.push(Number(item.task_id))
         }
         if (item.baseline !== undefined) {

@@ -58,7 +58,7 @@ export const quickRequest=(form:QuickForm)=>{
   if(['page_count','calculator_count','article_count'].some(key=>key in body))body.content_stats_updated_date=form.date
   return {path:site,method:'PATCH',body}
  }
- if(form.kind==='work')return {path:site+'/work-records',method:'POST',body:{kind:form.work_kind,request_id:form.request_id}}
+ if(form.kind==='work'){if(form.work_kind==='文章开发')throw new Error('请先记录文章标题，确认对应 URL 后完成文章开发');return {path:site+'/work-records',method:'POST',body:{kind:form.work_kind,request_id:form.request_id}}}
  if(form.kind==='task')return {path:site+'/tasks',method:'POST',body:{task_type:form.task_type,title:form.title,description:form.content}}
  if(form.kind==='note')return {path:site+'/ai-notes',method:'POST',body:{kind:'想法说明',content:form.content}}
  const domain={domain:form.domain.trim().toLowerCase(),registrar:form.registrar,registrar_date:form.registrar_date,expiry_date:form.expiry_date,status:'在线',service_type:'网站'}

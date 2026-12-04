@@ -10,6 +10,16 @@ const transport=()=>{
  const browser={storage:{local:{get:async()=>state,set:async values=>Object.assign(state,values),remove:async keys=>{for(const key of Array.isArray(keys)?keys:[keys])delete state[key]}}},tabs:{query:async()=>[{id:1,url:'https://example.test/article',title:'Example article'}]}}
  return {state,reads,browser,fetcher:async(url,options)=>{reads.push([url,options]);return Response.json({status:200,data:{id:1,name:'Example',tasks:[],domains:[]}})}}
 }
+test('prompt deletion is allowed only for a specific item and removes its local full copy and draft',async()=>{
+ const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
+ t.state.draftOwner='owner';t.state.promptLibrary={owner:'owner',version:1,revision:'a'.repeat(64),checked_at:Date.now(),items:[{id:9,content:'remove'},{id:10,content:'keep'}]}
+ t.state.toolDrafts={'prompts:global':{version:1,edits:{9:{content:'draft'},10:{content:'keep draft'}},selectedId:9}}
+ const bridge=createBridge(t.browser,async()=>Response.json({data:null}))
+ await bridge({type:'API',path:'/api/prompts/9',method:'DELETE'})
+ assert.deepEqual(t.state.promptLibrary.items,[{id:10,content:'keep'}]);assert.equal(t.state.promptLibrary.checked_at,0)
+ assert.equal(t.state.toolDrafts['prompts:global'].edits[9],undefined);assert.equal(t.state.toolDrafts['prompts:global'].edits[10].content,'keep draft');assert.equal(t.state.toolDrafts['prompts:global'].selectedId,null)
+ await assert.rejects(bridge({type:'API',path:'/api/prompts',method:'DELETE'}),/不支持/)
+})
 test('stage options and successful stage edits stay cached without a website refetch',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),{siteOptions}=await server.ssrLoadModule('/extension/src/model.ts'),t=transport()
  assert.deepEqual(siteOptions([{id:1,domains:['example.test'],stage:'增长',name:'private'}]),[{id:1,domains:['example.test'],stage:'增长'}])
@@ -191,7 +201,7 @@ test('prompt body edits send only body fields and update the complete local rece
  const bridge=createBridge(t.browser,async(url,options)=>{requests.push([url,options]);return Response.json({data:saved})})
  assert.deepEqual(await bridge({type:'API',path:'/api/prompts/9',method:'PATCH',body:{content:saved.content,expected_content:original.content}}),saved)
  assert.equal(requests[0][1].method,'PATCH');assert.deepEqual(JSON.parse(requests[0][1].body),{content:saved.content,expected_content:original.content});assert.equal(t.state.promptLibrary.items[0].content,saved.content);assert.equal(t.state.promptLibrary.checked_at,0)
- await assert.rejects(bridge({type:'API',path:'/api/prompts/9',method:'DELETE'}),/接口/)
+ await assert.rejects(bridge({type:'API',path:'/api/prompts/9',method:'PUT'}),/接口/)
 })
 test('incomplete and late prompt sync responses never replace the complete local library',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport();t.state.draftOwner='owner'

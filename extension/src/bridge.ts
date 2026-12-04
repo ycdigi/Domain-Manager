@@ -59,7 +59,8 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   const articleRoute=/^(GET \/api\/websites\/\d+\/articles(?:\/\d+|\?before=\d+)?|POST \/api\/websites\/\d+\/articles)$/.test(route)
   const keywordRoute=/^(GET \/api\/websites\/\d+\/ahrefs-keywords(?:\/\d+|\?before=\d+)?|POST \/api\/websites\/\d+\/ahrefs-keywords)$/.test(route)
   const renewalRoute=route==='POST /api/domains/sync'
-  if(!articleRoute&&!keywordRoute&&!renewalRoute&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources|missing-github)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
+  const promptDelete=method==='DELETE'&&/^\/api\/prompts\/\d+$/.test(path),articleTasks=method==='POST'&&/^\/api\/websites\/\d+\/article-tasks$/.test(path)
+  if(!articleRoute&&!keywordRoute&&!renewalRoute&&!promptDelete&&!articleTasks&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources|missing-github)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
   const id=path.match(/^\/api\/websites\/(\d+)\/top-pages$/)?.[1]
   if(method==='POST'&&id&&(body as any)?.gsc){
    const local=await state(),{cooldowns}=local;let saved=storedGscReceipt(local,Number(id))
@@ -93,7 +94,8 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    await store.set({cache:Object.fromEntries(Object.entries(cache).filter(([key])=>keep(key)))})
    if(path.startsWith('/api/prompts')){
     const {promptLibrary}=await store.get('promptLibrary')
-    if(promptLibrary&&promptLibrary.owner===latest.draftOwner){const saved=result.data,items=typeof saved?.content==='string'?[...promptLibrary.items.filter((item:Prompt)=>item.id!==saved.id),saved]:promptLibrary.items;await store.set({promptLibrary:{...promptLibrary,items,checked_at:0}})}
+    if(promptLibrary&&promptLibrary.owner===latest.draftOwner){const saved=result.data,items=promptDelete?promptLibrary.items.filter((item:Prompt)=>item.id!==Number(path.split('/').pop())):typeof saved?.content==='string'?[...promptLibrary.items.filter((item:Prompt)=>item.id!==saved.id),saved]:promptLibrary.items;await store.set({promptLibrary:{...promptLibrary,items,checked_at:0}})}
+    if(promptDelete){const id=Number(path.split('/').pop()),draft=latest.toolDrafts?.['prompts:global'];if(draft){const edits={...draft.edits};delete edits[id];await store.set({toolDrafts:{...latest.toolDrafts,'prompts:global':{...draft,edits,selectedId:draft.selectedId===id?null:draft.selectedId}}})}}
    }
   })}
   if(method==='POST'&&/^\/api\/websites\/\d+\/site-search$/.test(path)&&result.data?.saved){
@@ -246,7 +248,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    inFlight.set(key,pending);try{return await pending}finally{inFlight.delete(key)}
   }
   if(message.type==='TOOL_DRAFT'){
-   if(typeof message.key!=='string'||! /^(?:(?:context|site-settings|renewal|maintenance|income|ahrefs|ahrefs-keywords|prompts|site-search):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')
+   if(typeof message.key!=='string'||! /^(?:(?:context|site-settings|renewal|maintenance|income|ahrefs|ahrefs-keywords|prompts|site-search|article-plan):[a-z0-9-]+|(?:markdown|bindings):global)$/.test(message.key))throw new Error('草稿编号无效')
    if(message.value===undefined){await storageQueue;const latest=await state(),value=latest.toolDrafts?.[message.key]??null;return message.withOwner?{value,owner:latest.draftOwner??null}:value}
    await change(async({toolDrafts={},draftOwner})=>{
     if(Object.prototype.hasOwnProperty.call(message,'owner')&&message.owner!==(draftOwner??null))throw new Error('工作区已切换，请重新打开工具')
@@ -281,7 +283,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
      await browser.scripting.executeScript({target:{tabId:tab.id},files:['site-search-reader.js']})
      await verifyPage(message,tab)
     }
-    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_RENEWAL'?{args:[renewalColumnPatterns]}:{}),...(message.type==='CAPTURE_GSC'?{args:[(message.daily===undefined?['date','day'].includes(new URL(tab.url).searchParams.get('breakdown')||''):message.daily)?'daily':'pages']}:{}),func:message.type==='CAPTURE_SITE_SEARCH'?()=>((globalThis as any).__dmSiteSearch?.()):message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:message.type==='CAPTURE_RENEWAL'?readRenewalPage:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
+    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_RENEWAL'?{args:[renewalColumnPatterns]}:{}),...(message.type==='CAPTURE_GSC'?{args:[(message.daily===undefined?['date','day'].includes(new URL(tab.url).searchParams.get('breakdown')||''):message.daily)?'daily':'pages']}:{}),func:message.type==='CAPTURE_SITE_SEARCH'?()=>((globalThis as any).__dmSiteSearch?.()):message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:message.type==='CAPTURE_RENEWAL'?readRenewalPage:()=>({title:document.title,heading:document.querySelector('h1')?.innerText||'',url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
     await verifyPage(message,tab)
     if(!result[0]?.result)throw new Error('页面未返回可识别内容');if(result[0].result.error)throw new Error(result[0].result.error);return result[0].result
    }catch(error){const detail=error instanceof Error?error.message:String(error);throw new Error(/Cannot access contents|permission to access|Missing host permission/i.test(detail)?pageAccessMessage:detail)}

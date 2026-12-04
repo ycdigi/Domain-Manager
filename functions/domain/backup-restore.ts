@@ -367,9 +367,11 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
         const oldTasks = (input.website_tasks || []).filter((item: Row) => Number(item.website_id) === Number(site.id)).sort((a: Row, b: Row) => Number(Boolean(a.review_of_task_id)) - Number(Boolean(b.review_of_task_id)) || a.id - b.id)
         for (const row of oldTasks) {
             const parent = row.review_of_task_id ? taskMap.get(Number(row.review_of_task_id)) || null : null
-            const existing = await db.prepare('SELECT id, website_id FROM website_tasks WHERE id=?').bind(row.id).first<{ id: number; website_id: number }>()
+            const articleTask: { id: number; website_id: number } | null = row.article_request_id ? await db.prepare('SELECT id, website_id FROM website_tasks WHERE website_id=? AND article_request_id=?').bind(websiteId, row.article_request_id).first<{ id: number; website_id: number }>() : null
+            const existing: { id: number; website_id: number } | null = articleTask || await db.prepare('SELECT id, website_id FROM website_tasks WHERE id=?').bind(row.id).first<{ id: number; website_id: number }>()
             const taskColumns = ['website_id', 'task_type', 'title', 'description', 'status', 'completion_summary', 'result_url', 'due_at', 'completed_at', 'review_of_task_id', 'review_delay_days', 'review_window_days', 'review_conclusion', 'review_basis', 'baseline_missing']
             const taskValues = [websiteId, row.task_type, row.title, row.description || null, row.status, row.completion_summary || null, row.result_url || null, row.due_at || null, row.completed_at || null, parent, row.review_delay_days || 28, row.review_window_days || 28, row.review_conclusion || null, row.review_basis || null, row.baseline_missing || 0]
+            taskColumns.push('article_request_id');taskValues.push(row.article_request_id ?? null)
             for (const key of ['created_at', 'updated_at']) if (row[key] !== undefined) { taskColumns.push(key); taskValues.push(row[key]) }
             let restoredId: number
             if (existing?.website_id === websiteId) {

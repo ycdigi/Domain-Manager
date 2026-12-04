@@ -76,6 +76,7 @@ export const backupColumns: Record<string, readonly string[]> = {
     "created_at"
   ],
   "website_tasks": [
+    "article_request_id",
     "id",
     "website_id",
     "task_type",

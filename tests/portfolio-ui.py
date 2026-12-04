@@ -102,6 +102,11 @@ with sync_playwright() as p:
  page.evaluate("window.postMessage({type:'domain-manager:site-search-saved',websiteId:1},location.origin)");page.wait_for_timeout(100)
  pending,stale=state['pending_websites'];state['hold_websites']=False;pending.fulfill(json=dict(status=200,message='成功',data=stale))
  expect(row.locator('.site-search-cell')).to_contain_text('61');expect(page.get_by_role('alert')).to_have_count(0)
+ page.get_by_role('button',name='域名资产',exact=True).click();expect(table).not_to_be_visible()
+ before=state['reads'].get('websites',0);sites[0]['site_search']['estimated_count']=62
+ page.evaluate("window.postMessage({type:'domain-manager:site-search-saved',websiteId:1},location.origin)");page.wait_for_timeout(100)
+ assert state['reads'].get('websites',0)==before,('inactive Home fetched',state['reads'],before)
+ page.get_by_role('button',name='网站总表',exact=True).click();expect(row.locator('.site-search-cell')).to_contain_text('62')
  sites[0]['site_search']['estimated_count']=25;page.get_by_role('button',name='刷新',exact=True).click();expect(row.get_by_label('较上次下降 5',exact=True)).to_have_text('↓')
  sites[0]['site_search']['previous_count']=0;page.get_by_role('button',name='刷新',exact=True).click();expect(row.locator('.site-search-trend')).to_have_count(0)
  sites[0]['site_search'].update(estimated_count=35,previous_count=30);page.get_by_role('button',name='刷新',exact=True).click();expect(row.get_by_label('较上次上升 5',exact=True)).to_have_text('↑')
