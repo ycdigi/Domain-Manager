@@ -4,7 +4,7 @@
   <p v-if="error" role="alert">{{ error }}</p>
   <GscPerformanceChart v-if="visible" :gsc="site.gsc" :daily="site.daily" compact />
   <p v-else class="overview-placeholder">GSC 趋势 · 滚动查看</p>
-  <footer><span>同步 {{ date(site.saved_at) }} · 下次 {{ date(site.next_update_at) }}</span><span v-for="metric in metrics" :key="metric.key" tabindex="0" :title="detail(metric.key)" :aria-label="detail(metric.key)">{{ metric.label }}：{{ value(metric.key) }} <span :class="direction(metric.key)">{{ arrow(metric.key) }}</span></span></footer>
+  <footer><span><template v-if="site.local_saved_at">本地 {{ date(site.local_saved_at) }} · </template>云端 {{ date(site.saved_at) }} · 下次 {{ date(site.next_update_at) }}</span><span v-for="metric in metrics" :key="metric.key" tabindex="0" :title="detail(metric.key)" :aria-label="detail(metric.key)">{{ metric.label }}：{{ value(metric.key) }} <span :class="direction(metric.key)">{{ arrow(metric.key) }}</span></span></footer>
  </article>
 </template>
 <script setup lang="ts">

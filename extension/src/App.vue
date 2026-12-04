@@ -10,7 +10,7 @@
   </fieldset></form>
   <template v-else>
    <ToolSwitcher :current="ui.tab" :busy="busy" @change="changeTab" />
-   <aside v-if="pending" class="pending-capture" aria-label="待载入内容"><span class="capture-label">待载入</span><span class="capture-title" :title="pending.title || pending.url || '选中文本'">{{ pending.title || pending.url || '选中文本' }}</span><div class="capture-actions"><IconButton icon="download" label="载入收集内容" @click="loadCapture" :disabled="busy" /><IconButton icon="close" label="移除待载入内容" @click="dismissCapture" :disabled="busy" /></div></aside>
+
    <section v-if="usesWebsite" class="site-picker" aria-label="目标网站选择">
     <button v-if="currentSiteId&&String(currentSiteId)!==websiteId" type="button" class="site-state warning" :title="pageStatus+'；点击使用当前网站'" :aria-label="pageStatus+'；使用当前网站'" :disabled="busy" @click="useCurrentSite">!</button>
     <span v-else class="site-state" :class="pageStatus?'warning':'matched'" role="img" :title="pageStatus||'已匹配当前网站'" :aria-label="pageStatus||'已匹配当前网站'">{{ pageStatus?'!':'✓' }}</span>
@@ -21,11 +21,11 @@
    <WebsiteOverview v-if="ui.tab==='overview'" @open="openOverview" />
    <SiteContext ref="activeTool" v-else-if="ui.tab==='context'" :key="websiteId" :website-id="Number(websiteId)||0" :origin="origin" :page="currentPage" @quick="openQuickSafely" @gsc="changeTab('gsc')" @busy="childBusy=$event" />
    <section v-else-if="ui.tab==='gsc'" aria-label="GSC 采集"><GscQueryCollector v-if="websiteId" :key="websiteId" :website-id="Number(websiteId)" @busy="childBusy=$event" />
-    <div class="section-heading gsc-tools"><div class="inline"><IconButton icon="read" label="读取当前 GSC 页面" description="智能读取网页 Top 10 或整站每日数据" @click="captureGsc" :disabled="busy||!eligible" /><span class="hint">GSC · 近 3 个月</span><HelpTip label="GSC 采集规则">Web · 无筛选 · 点击降序。网页 Top 10 与整站日数据可按任意顺序读取（每日表每页 100 行）。保存间隔超过 20 天。</HelpTip></div><div v-if="websiteId" class="inline"><select id="website-stage" v-model="stageValue" class="site-stage" aria-label="阶段" title="网站阶段" :disabled="busy"><option v-if="!selectedSite?.stage" value="" disabled>阶段</option><option v-for="stage in websiteStages" :key="stage">{{ stage }}</option></select><IconButton v-if="stageChanged" icon="save" label="保存阶段" @click="saveStage" :disabled="busy" /></div></div>
-    <p v-if="gscLoading" class="hint" role="status">正在检查本站更新时间…</p><ErrorNotice v-model="gscStatusError"><IconButton icon="refresh" label="重试检查" @click="loadGscStatus(true)" :disabled="busy" /></ErrorNotice><p v-if="nextUpdate" class="gsc-availability">{{ eligible?'可更新':'下次可更新：'+formatTime(nextUpdate) }}</p>
+    <div class="section-heading gsc-tools"><div class="inline"><IconButton icon="read" label="读取当前 GSC 页面" description="智能读取网页 Top 10 或整站每日数据" @click="captureGsc" :disabled="busy||!localGscEligible" /><span class="hint">GSC · 本地每日更新</span><HelpTip label="GSC 采集规则">Web · 无筛选 · 点击降序。网页 Top 10 与整站日数据可按任意顺序读取（每日表每页 100 行）。本地采集至少间隔 24 小时；上传云端仍须超过 20 天。</HelpTip></div><div v-if="websiteId" class="inline"><select id="website-stage" v-model="stageValue" class="site-stage" aria-label="阶段" title="网站阶段" :disabled="busy"><option v-if="!selectedSite?.stage" value="" disabled>阶段</option><option v-for="stage in websiteStages" :key="stage">{{ stage }}</option></select><IconButton v-if="stageChanged" icon="save" label="保存阶段" @click="saveStage" :disabled="busy" /></div></div>
+    <p v-if="gscLoading" class="hint" role="status">正在检查本站更新时间…</p><ErrorNotice v-model="gscStatusError"><IconButton icon="refresh" label="重试检查" @click="loadGscStatus(true)" :disabled="busy" /></ErrorNotice><p v-if="nextUpdate" class="gsc-availability">{{ eligible?'可上传云端':'下次可上传云端：'+formatTime(nextUpdate) }}</p>
     <section v-if="collector?.kind==='gsc'" class="gsc-candidates" aria-label="待更新 GSC 网站"><div class="field-heading"><h3>待更新 <span v-if="gscResourcesLoaded" class="field-meta">{{ gscCandidates.length }}</span></h3><IconButton icon="refresh" label="刷新当前账号 GSC 网站" :disabled="busy" @click="loadGscResources(true)" /></div><p v-if="gscResourcesLoading" class="hint" role="status">正在读取当前账号网站…</p><p v-else-if="gscResourcesError" class="hint" role="status">{{ gscResourcesError }}</p><p v-else-if="gscResourcesLoaded&&!gscCandidates.length" class="hint">当前账号暂无其他待更新网站</p><ul v-if="gscCandidates.length"><li v-for="candidate in gscCandidates" :key="candidate.id"><span>{{ candidate.domain }}<small v-if="!candidate.known" class="field-meta">待核对</small></span><button type="button" :aria-label="'切换到 '+candidate.domain" :disabled="busy" @click="switchGscResource(candidate.property)"><ActionIcon name="current" />切换</button></li></ul></section>
     <div v-if="gscPreview" class="preview">
-     <div class="gsc-preview-heading"><span class="field-meta" :title="gscPreview.period_start+' 至 '+gscPreview.period_end">{{ gscShortDate(gscPreview.period_start) }} 至 {{ gscShortDate(gscPreview.period_end) }}</span><button type="button" class="primary gsc-save" aria-label="保存 GSC 记录" :disabled="busy||!canSaveGsc" :title="canSaveGsc?'保存当前 GSC 记录':'等待网页与整站日数据识别完整'" @click="saveGsc"><ActionIcon name="save" />保存</button></div>
+     <div class="gsc-preview-heading"><span class="field-meta" :title="gscPreview.period_start+' 至 '+gscPreview.period_end">{{ gscShortDate(gscPreview.period_start) }} 至 {{ gscShortDate(gscPreview.period_end) }}</span><button type="button" class="primary gsc-save" aria-label="上传 GSC 到云端" :disabled="busy||!canSaveGsc" :title="canSaveGsc?'保存当前 GSC 记录':'等待网页与整站日数据识别完整'" @click="saveGsc"><ActionIcon name="save" />保存</button></div>
      <GscMetrics :summary="gscPreview.summary" />
      <div v-if="ui.gsc" class="scroll" tabindex="0" role="region" aria-label="GSC 网页预览"><table><thead><tr><th>URL</th><th>展示</th><th>点击</th></tr></thead><tbody><tr v-for="(row,index) in ui.gsc.pages" :key="index"><td class="url"><div class="gsc-url"><a :href="row.url" :title="row.url" target="_blank" rel="noopener noreferrer">{{ gscUrlPath(row.url) }}</a><IconButton :icon="copiedUrl===row.url?'save':'copy'" :label="'复制 URL：'+row.url" @click="copyGscUrl(row.url)" /></div></td><td>{{ row.impressions ?? '—' }}</td><td>{{ row.clicks ?? '—' }}</td></tr></tbody></table></div>
     </div><InlineNotice v-model="notice" />
@@ -60,7 +60,7 @@
     </div><InlineNotice v-model="notice" /></form></div></PromptLibrary></section>
   </template>
  </main>
- <QuickBar v-if="authenticated" :busy="busy" :permission-required="ahrefsPermissionRequired" @action="shortcut" />
+ <QuickBar v-if="authenticated" :busy="busy" :permission-required="ahrefsPermissionRequired" :has-capture="!!pending" @action="shortcut" />
  <ToolBindings v-if="authenticated&&bindingsOpen" :initial="bindings" :owner="draftOwner" @close="bindingsOpen=false" @saved="bindingsSaved" />
  <PanelSettings v-if="authenticated&&settingsOpen" @close="settingsOpen=false" @busy="childBusy=$event" />
 </template>
@@ -236,9 +236,13 @@ const actionCollector=computed(()=>{
  else if(!gscBelongsToSite(site,new URL(state.url).searchParams.get('resource_id')||''))reason='GSC 资源与目标网站不一致'
  else if(status?.loading)reason='正在检查本站更新时间…'
  else if(!status?.known)reason=status?.error||'更新时间未确认，请进入 GSC 采集页重试'
- else if(!gscCanUpdate(status.saved_at,gscClock.value))reason='下次可更新：'+formatTime(gscNextUpdate(status.saved_at)!)
+ else if(localGscTimes.value[id]&&gscClock.value-localGscTimes.value[id]!*1000<86400000)reason='本地 GSC 采集至少间隔 24 小时'
  return reason?{...state,ready:false,reason}:state
 })
+const localGscTimes=ref<Record<number,number>>({})
+const localGscEligible=computed(()=>!localGscTimes.value[Number(websiteId.value)]||gscClock.value-localGscTimes.value[Number(websiteId.value)]!*1000>=86400000)
+async function readLocalGsc(){try{const data=await rpc({type:'LOCAL_GSC'});localGscTimes.value=Object.fromEntries(data.items.map((item:any)=>[item.websiteId,item.savedAt]))}catch{/* Native status is displayed separately. */}}
+watch(websiteId,()=>{void readLocalGsc()})
 const gscPreview=computed(()=>ui.gsc?.gsc||ui.dailyDraft?.gsc)
 const summaryFields=[{key:'clicks',label:'整站点击'},{key:'impressions',label:'整站展示'},{key:'ctr',label:'整站 CTR'},{key:'position',label:'平均排名'}] as const
 const countsRaw=ref(''),countsPreview=ref<Record<string,number>|null>(null),countsSource=ref(''),countsTarget=ref(''),countsUrl=ref(''),countsConfirmed=ref(false)
@@ -297,7 +301,7 @@ const loadCapture=()=>run(async()=>{
 })
 const sameGscReport=(a:NonNullable<TopPageSnapshot['gsc']>,b:NonNullable<TopPageSnapshot['gsc']>)=>a.property===b.property&&a.period_start===b.period_start&&a.period_end===b.period_end&&a.summary.clicks===b.summary.clicks&&a.summary.impressions===b.summary.impressions
 const readGsc=async(daily?:boolean,prepare=false,canApply=()=>true)=>{
- if(!eligible.value)throw new Error('距上次 GSC 更新须超过 20 天')
+ if(!localGscEligible.value)throw new Error('本地 GSC 采集至少间隔 24 小时')
  const target=websiteId.value,page=pageIdentity.value,result=await rpc(prepare?{type:'PREPARE_GSC',mode:daily?'daily':'pages'}:{type:'CAPTURE_GSC',daily})
  if(!canApply())return
  if(page!==pageIdentity.value||target!==websiteId.value)throw new Error('当前页面已变化，请重新读取')
@@ -314,13 +318,14 @@ const readGsc=async(daily?:boolean,prepare=false,canApply=()=>true)=>{
   ui.gsc=snapshot;ui.dailyDraft=null
   notice.value=''
  }
+ if(ui.gsc?.gsc.daily?.length){const result=await rpc({type:'LOCAL_GSC',id:Number(target),snapshot:copy(ui.gsc)});localGscTimes.value[Number(target)]=result.savedAt;notice.value='GSC 已更新到本机，未上传 D1；24 小时后可再次采集'}
 }
 const captureGsc=()=>run(()=>readGsc())
 let lastAutomaticRead=''
 const automaticRead=async()=>{
  const state=actionCollector.value,page=pageIdentity.value
  if(!ready||!authenticated.value||busy.value||bindingsOpen.value||settingsOpen.value||!state||!state.ready&&!state.preparable||!state.revision)return
- if(state.kind==='gsc'&&(ui.tab!=='gsc'||!eligible.value||String(gscTargetId.value)!==websiteId.value||ui.manual.raw.trim()||ui.manual.daily.trim()))return
+ if(state.kind==='gsc'&&(ui.tab!=='gsc'||!localGscEligible.value||String(gscTargetId.value)!==websiteId.value||ui.manual.raw.trim()||ui.manual.daily.trim()))return
  if(state.kind==='site-search'&&(ui.tab!=='site-search'||!siteSearchCollector.value||String(currentSiteId.value)!==websiteId.value))return
  if(state.kind==='ahrefs'&&(state.report==='keywords'||ui.tab!=='quick'||ui.quick.kind!=='ahrefs'||!ahrefsCollector.value))return
  const token=page+':'+websiteId.value+':'+state.kind+':'+(state.mode||'')+':'+state.revision+':'+Boolean(state.pairReady)
@@ -329,7 +334,7 @@ const automaticRead=async()=>{
  rootBusy.value=true
  try{await flushDrafts();const current=()=>page===pageIdentity.value&&collector.value?.url===state.url&&(state.preparable||collector.value?.revision===state.revision);if(!current()){lastAutomaticRead='';return}if(state.kind==='gsc'){
   await readGsc(state.mode==='daily',Boolean(state.preparable),current)
-  const samePage=()=>page===pageIdentity.value&&String(gscTargetId.value)===websiteId.value&&eligible.value
+  const samePage=()=>page===pageIdentity.value&&String(gscTargetId.value)===websiteId.value&&localGscEligible.value
   if(state.pairReady&&samePage()&&!ui.manual.raw.trim()&&!ui.manual.daily.trim()){
    if(ui.gsc&&!ui.gsc.gsc.daily?.length)await readGsc(true,true,samePage)
    else if(ui.dailyDraft&&!ui.gsc)await readGsc(false,true,samePage)
@@ -352,6 +357,8 @@ const savePrompt=()=>run(async()=>{if(!ui.prompt)throw new Error('请先识别�
 const showDuplicate=()=>run(async()=>{duplicate.value=await rpc({type:'API',path:`/api/prompts/${duplicateId.value}`,method:'GET'})})
 const shortcut=(key:string)=>{
  if(busy.value)return
+ if(key==='load-capture'){void loadCapture();return}
+ if(key==='dismiss-capture'){void dismissCapture();return}
  if(key==='logout'){void logout();return}
  const choosingTool=['markdown','counts','prompt','note'].includes(key)
  // Permission requests remain on the original user gesture, before flushing or mounting.

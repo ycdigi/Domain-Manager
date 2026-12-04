@@ -19,7 +19,7 @@
 import {computed,onBeforeUnmount,onMounted,ref} from 'vue'
 import ActionIcon from './ActionIcon.vue'
 import type {IconName} from './icons'
-const props=defineProps<{busy:boolean;permissionRequired:boolean}>()
+const props=defineProps<{busy:boolean;permissionRequired:boolean;hasCapture?:boolean}>()
 const emit=defineEmits<{action:[key:string]}>()
 const nativeFocus='focusGroup' in HTMLElement.prototype,compact=ref(false),active=ref(0),bar=ref<HTMLElement>(),menu=ref<HTMLElement>(),expanded=ref(false)
 let enterMenu=false
@@ -29,6 +29,7 @@ const actions=[
  {key:'prompt',label:'Prompt',name:'Prompt：添加提示词',icon:'prompt'}
 ] as {key:string;label:string;name:string;icon:IconName}[]
 const moreActions=computed(()=>[
+ ...(props.hasCapture?[{key:'load-capture',label:'载入右键收集内容',icon:'download'},{key:'dismiss-capture',label:'清除右键收集内容',icon:'close'}]:[]),
  {key:'settings',label:'设置',icon:'settings'},
  {key:'bindings',label:'网址绑定',icon:'link'},
  ...(props.permissionRequired?[{key:'allow-ahrefs',label:'允许读取 Ahrefs',icon:'connect'}]:[]),

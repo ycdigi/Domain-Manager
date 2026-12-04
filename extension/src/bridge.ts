@@ -9,6 +9,8 @@ import {readAhrefsKeywords} from './ahrefs-keywords-reader'
 import { ahrefsDecision, validateAhrefsItem } from '../../shared/ahrefs'
 import { readApiResponse } from '../../shared/api-response'
 import { defaultOrigin, serviceOrigin, siteOptions } from './model'
+import {gscBelongsToSite} from './model'
+import {validateGsc} from '../../shared/gsc'
 import { gscCanUpdate, gscNextUpdate, gscIntervalMs } from '../../shared/gsc'
 import {readRenewalPage} from './renewal-reader'
 import {renewalColumnPatterns} from '../../shared/domain-renewal'
@@ -118,6 +120,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
  }
  return async(input:unknown):Promise<any>=>{
   const message=readBridgeRequest(input)
+  if(message.type==='LOCAL_GSC'){const {connection}=await state();if(!connection?.token)throw Error('请先登录');if(message.snapshot){const snapshot=message.snapshot as any;const validation=validateGsc(snapshot.gsc,true);if(validation)throw Error(validation);const sites=await api('/api/websites?view=extension');const site=sites.find((s:any)=>s.id===message.id);if(!site||!gscBelongsToSite(site,snapshot.gsc.property))throw Error('GSC 网站不匹配')}return replica.gsc(connection,message.snapshot,message.id)}
   if(message.type==='REPLICA'){const {connection}=await state();if(!connection?.token)throw Error('请先登录');return message.action==='sync'?replica.sync(connection,true):replica.status(connection)}
   if(message.type==='STATE'){await storageQueue;const data=await state();return {origin:data.connection?.origin||defaultOrigin,owner:data.draftOwner??null,authenticated:Boolean(data.connection?.token),sharedCache:await nativeCache.status(),sharedCacheError:nativeCache.error(),pendingCapture:data.pendingCapture||null,draft:data.draft||null}}
   if(message.type==='LOGIN'){

@@ -18,6 +18,7 @@ export type BridgeRequest = Context & (
  | ({ type: 'REFERENCE'; kind: 'site-search'|'website-income'|'adsense-income'; id:number } & Refresh)
  | ({ type: 'PROMPT_LIBRARY'; localOnly?: boolean } & Refresh)
  | { type: 'TOOL_DRAFT'; key: string; value?: unknown; owner?: string | null; withOwner?: boolean }
+ | {type:'LOCAL_GSC';id?:number;snapshot?:unknown}
  | {type:'REPLICA';action:'status'|'sync'}
  | {type:'NOTIFICATIONS';action:'status'|'save'|'refresh'|'read';value?:import('./notifications').NotificationSettings}
  | { type: 'PANEL_SETTINGS'; value?: PanelSettings }
@@ -29,7 +30,7 @@ export type BridgeRequest = Context & (
  | { type: 'API'; path: string; method?: string; body?: unknown }
 )
 const object = (value: unknown): value is Record<string, any> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
-const types = new Set(['REPLICA','NOTIFICATIONS','STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_AHREFS_KEYWORDS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_RENEWAL','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','CAPTURE_GSC_QUERIES','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','REFERENCE','PROMPT_LIBRARY','TOOL_DRAFT','PANEL_SETTINGS','KEYWORD_AUTOMATION','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
+const types = new Set(['LOCAL_GSC','REPLICA','NOTIFICATIONS','STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_AHREFS_KEYWORDS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_RENEWAL','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','CAPTURE_GSC_QUERIES','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','REFERENCE','PROMPT_LIBRARY','TOOL_DRAFT','PANEL_SETTINGS','KEYWORD_AUTOMATION','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
 
 // Validate the envelope before touching external boundaries. Domain schemas remain with their consumers.
 export function readBridgeRequest(value: unknown): BridgeRequest {

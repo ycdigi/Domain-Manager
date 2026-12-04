@@ -45,6 +45,14 @@ class SharedCacheTests(unittest.TestCase):
   self.assertFalse(service.handle(request)['available'])
   self.assertTrue(service.handle({**request,'replica':'forget'})['forgotten'])
   with self.assertRaisesRegex(ValueError,'退出'):service.handle(request)
+ def test_local_gsc_is_shared_and_limited_to_once_per_24_hours(self):
+  service=self.service();base=self.request(path='/api/business-sync',replica='gsc-save',websiteId=1,snapshot={'gsc':{'summary':{'clicks':1}}})
+  self.assertTrue(service.handle(base)['saved'])
+  self.assertFalse(service.handle({**base,'token':'profile-two'})['saved'])
+  result=service.handle(self.request('profile-two',path='/api/business-sync',replica='gsc-read'))
+  self.assertEqual(result['items'][0]['websiteId'],1)
+  self.now+=86400;self.assertTrue(service.handle(base)['saved'])
+  self.assertFalse(any(path!='/api/local-cache-session' for path,_,_ in self.calls))
  def test_profiles_share_one_database_and_one_concurrent_read(self):
   with ThreadPoolExecutor(2) as executor:
    results=list(executor.map(lambda token:self.service().handle(self.request(token)), ['profile-one','profile-two']))

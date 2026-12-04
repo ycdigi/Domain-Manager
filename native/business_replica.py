@@ -38,10 +38,26 @@ class Replica:
    for col in cols:
     quote(col)
     if col in ['ciphertext','password','token','secret']:raise ValueError('Credential column excluded')
+ def reconcile(self,db,pending,latest):
+  self.validate(latest)
+  changed=[n for n,info in latest['tables'].items() if pending['manifest']['tables'].get(n)!=info]
+  if not changed:raise ValueError('版本冲突但清单未更新，请稍后重试')
+  rounds=pending.get('rechecks',0)+1
+  if rounds>8:raise ValueError('云端持续变化，已保留下载进度，请稍后同步')
+  for name in changed:db.execute('DELETE FROM _replica_stage WHERE name=?',(name,))
+  remaining=list(dict.fromkeys(pending['remaining']+changed))
+  if pending['remaining'] and pending['remaining'][0] in changed:pending['after']=0
+  pending.update(manifest=latest,remaining=remaining,changed=list(dict.fromkeys(pending['changed']+changed)),rechecks=rounds)
+  self.put(db,'pending',pending);db.commit()
+  return {**self.status(),'complete':False}
  def sync(self,force=False):
   # At most one bounded remote page per call; progress survives Chrome/host restart.
   with self.connect() as db:
-   if force:self.put(db,'retryAt',0);db.commit()
+   if force:
+    self.put(db,'retryAt',0)
+    retry=self.get(db,'pending')
+    if retry:retry['rechecks']=0;self.put(db,'pending',retry)
+    db.commit()
    pending=self.get(db,'pending');active=self.get(db,'manifest',{'tables':{}})
    if not force and self.get(db,'retryAt',0)>self.clock():raise ValueError('同步暂未成功，请稍后或手动同步')
    if not pending and not force and not self.get(db,'dirty') and self.get(db,'checkedDay')==today(self.clock):return {**self.status(),'complete':True}
@@ -57,7 +73,10 @@ class Replica:
    if not pending['remaining']:
     self.put(db,'pending',None);db.execute('DELETE FROM _replica_stage');db.commit();return {**self.status(),'complete':False}
    name=pending['remaining'][0];version=pending['manifest']['tables'][name]['version'];after=pending['after']
-   page=self.remote('/api/business-sync?table='+name+'&version='+str(version)+'&after='+str(after))
+   try:page=self.remote('/api/business-sync?table='+name+'&version='+str(version)+'&after='+str(after))
+   except ValueError as error:
+    if str(error)!='sync version changed':raise
+    return self.reconcile(db,pending,self.remote('/api/business-sync'))
    if page.get('table')!=name or page.get('version')!=version or not isinstance(page.get('rows'),list):raise ValueError('Replica page mismatch')
    columns=pending['manifest']['tables'][name]['columns'];last=after
    for row in page['rows']:
@@ -74,7 +93,7 @@ class Replica:
    # Validate every table version again before atomically replacing active tables.
    latest=self.remote('/api/business-sync');self.validate(latest)
    if latest!=pending['manifest']:
-    self.put(db,'pending',None);db.execute('DELETE FROM _replica_stage');db.commit();raise ValueError('数据同步期间发生变化，请继续同步')
+    return self.reconcile(db,pending,latest)
    manifest=pending['manifest'];changed=pending['changed']
    db.execute('BEGIN IMMEDIATE')
    for name in changed:

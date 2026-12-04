@@ -30,8 +30,11 @@ export function createBusinessReplica(browser:any){
   const params=Object.fromEntries(route.keys.map((key,i)=>[key,matched[i+1]]))
   const response=await (route.read as any)({env:{DB:db,USER:'local-replica',PASS:secret},request:new Request(url,{headers:{Authorization:'Bearer '+token}}),params,data:{},waitUntil:()=>{throw Error('本地读取不支持后台写入')}})
   if(response.status>=500)throw Error('本地业务读取失败：'+(await response.json()).message)
-  return {status:response.status,body:await response.text(),replica:true,syncedAt:state.syncedAt}
+  let body=await response.text()
+  if(url.pathname==='/api/website-overview'){const local=await send(message(request,'gsc-read'));const payload=JSON.parse(body);for(const site of payload.data||[]){const item=local.items.find((r:any)=>r.websiteId===site.id&&r.snapshot.gsc?.property===site.gsc.property&&r.savedAt*1000>Date.parse(site.saved_at));if(item){site.gsc=item.snapshot.gsc;site.daily=item.snapshot.gsc.daily;site.local_saved_at=new Date(item.savedAt*1000).toISOString()}}body=JSON.stringify(payload)}
+  return {status:response.status,body,replica:true,syncedAt:state.syncedAt}
  }
  const forget=async(connection:any)=>{if(await ready())await send(message(connection,'forget'))}
- return {ready,status,sync,read,forget}
+ const gsc=async(connection:any,snapshot?:unknown,websiteId?:number)=>{if(!await ready())throw Error('本地 GSC 需要本机服务 v3');return send(message(connection,snapshot?'gsc-save':'gsc-read',{snapshot,websiteId}))}
+ return {ready,status,sync,read,forget,gsc}
 }

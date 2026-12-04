@@ -103,7 +103,7 @@ class CacheService:
   if body is not None and (not isinstance(body,str) or len(body.encode())>MAX_BYTES): raise ValueError('请求正文无效或过大')
   if method=='GET' and body is not None: raise ValueError('GET 不接受正文')
   replica_op=message.get('replica')
-  if replica_op is not None and (path!='/api/business-sync' or method!='GET' or replica_op not in ['status','sync','query','forget']):raise ValueError('副本操作无效')
+  if replica_op is not None and (path!='/api/business-sync' or method!='GET' or replica_op not in ['status','sync','query','forget','gsc-read','gsc-save']):raise ValueError('副本操作无效')
   claim=message.get('claim')
   if claim is not None and (path!='/api/notifications' or method!='GET' or not isinstance(claim,list) or len(claim)>100 or any(not isinstance(key,str) or not 1<=len(key)<=200 for key in claim)):
    raise ValueError('通知标识无效')
@@ -134,6 +134,17 @@ class CacheService:
      if result['status']!=200 or payload.get('status')!=200:raise ValueError('完整副本同步接口不可用，请检查服务版本')
      return payload['data']
     replica=Replica(self.directory/('business-'+hashlib.sha256(workspace.encode()).hexdigest()+'.sqlite3'),fetch_replica,self.clock)
+    if replica_op in ['gsc-read','gsc-save']:
+     db.execute('CREATE TABLE IF NOT EXISTS local_gsc(workspace TEXT,website_id INTEGER,body TEXT,saved REAL,PRIMARY KEY(workspace,website_id))')
+     db.execute('DELETE FROM local_gsc WHERE saved<?',(self.clock()-180*86400,))
+     if replica_op=='gsc-save':
+      site=message.get('websiteId');snapshot=message.get('snapshot')
+      if not isinstance(site,int) or site<1 or not isinstance(snapshot,dict) or len(json.dumps(snapshot))>1000000:raise ValueError('本地 GSC 格式无效')
+      previous=db.execute('SELECT saved FROM local_gsc WHERE workspace=? AND website_id=?',(workspace,site)).fetchone()
+      if previous and self.clock()-previous[0]<86400:return {'saved':False,'savedAt':previous[0]}
+      db.execute('INSERT OR REPLACE INTO local_gsc VALUES(?,?,?,?)',(workspace,site,json.dumps(snapshot),self.clock()));db.commit();return {'saved':True,'savedAt':self.clock()}
+     rows=db.execute('SELECT website_id,body,saved FROM local_gsc WHERE workspace=?',(workspace,)).fetchall();db.commit()
+     return {'items':[{'websiteId':r[0],'snapshot':json.loads(r[1]),'savedAt':r[2]} for r in rows]}
     if replica_op=='status':return replica.status()
     if replica_op=='query':
      queries=message.get('queries')

@@ -124,10 +124,6 @@ form>button:not(.primary),.preview>button:not(.primary),details>button:not(.prim
 .capture { display:flex; align-items:center; gap:8px; background:var(--raised); border-color:var(--line); }
 .capture span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .capture button { flex:none; font-size:var(--text-ui); }
-.pending-capture {display:flex;align-items:center;gap:8px;min-width:0;margin-block:8px;padding-block:4px;border-block-end:1px solid var(--line);}
-.capture-label {flex:none;color:var(--muted);font-size:var(--text-meta);}
-.capture-title {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.capture-actions {display:flex;flex:none;gap:4px;}
 .two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px 12px; }
 .two>div { min-width:0; }
 @container panel (max-width:300px) {.two {grid-template-columns:minmax(0,1fr);}}
@@ -216,7 +212,7 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--text-meta); 
 .collector-status strong {font-weight:500;}
 .collector-status[data-state="paused"] {border-color:var(--warning);}
 .keywords-main {display:flex;flex-direction:column;}
-.keywords-main>.tool-switcher,.keywords-main>.pending-capture {flex:none;}
+.keywords-main>.tool-switcher {flex:none;}
 .keywords-main>form,.keywords-main>form>fieldset,.keyword-collector {display:flex;flex:1;flex-direction:column;min-height:0;}
 .keyword-collector>* {flex:none;}
 .keyword-collector>.keyword-table-scroll {flex:1;min-height:0;max-block-size:none;margin-block:8px;}

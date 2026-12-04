@@ -60,6 +60,18 @@ class ReplicaTests(unittest.TestCase):
    self.assertEqual(r.status()['error'],'original timeout')
    self.assertFalse(r.sync(force=True)['complete'])
    self.assertTrue(r.sync()['complete'])
+ def test_version_change_retries_only_changed_table(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   versions={'websites':1,'prompts':1};calls=[];changed=[False]
+   def remote(path):
+    if '?' not in path:return {'protocol':3,'tables':{n:{'version':v,'columns':['id','name']} for n,v in versions.items()}}
+    name='websites' if 'table=websites' in path else 'prompts';calls.append(name)
+    if name=='prompts' and not changed[0]:versions[name]=2;changed[0]=True;raise ValueError('sync version changed')
+    return {'table':name,'version':versions[name],'rows':[],'next':None}
+   r=Replica(Path(tmp)/'replica.sqlite3',remote,lambda:1000)
+   for _ in range(10):
+    if r.sync()['complete']:break
+   self.assertTrue(r.status()['available']);self.assertEqual(calls.count('websites'),1)
  def test_failed_sync_keeps_complete_replica(self):
   with tempfile.TemporaryDirectory() as tmp:
    def remote(path):raise TimeoutError('offline')
