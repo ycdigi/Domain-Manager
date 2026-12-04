@@ -27,3 +27,5 @@ export const invalidateSharedCache=async(token:string)=>{
  const result=await send({origin:location.origin,path:'/api/websites',method:'GET',token,invalidate:true},70000)
  if(result.status!==200)throw new Error('共享缓存失效失败，请重新登录后核对资料')
 }
+
+export const localInstallationStatus=()=>send({type:'status'},2000) as Promise<{available:boolean;nativeVersion:number;extensionVersion:string;extensionId:string}>

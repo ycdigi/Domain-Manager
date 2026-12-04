@@ -378,13 +378,15 @@ test('toolbar opens the side panel without replacing pending content unless text
  const result=await build({entryPoints:['extension/src/background.ts'],bundle:true,format:'iife',platform:'browser',write:false})
  const t=transport(),opened=[],notifications=[];let clicked,contextClicked,selection='',inaccessible=false
  Object.assign(t.browser,{
-  runtime:{id:'fixture',sendMessage:async message=>{notifications.push(message)},getURL:path=>'chrome-extension://fixture/'+path,onMessage:{addListener(){}} ,onInstalled:{addListener(){}}},
+  runtime:{id:'fixture',sendMessage:async message=>{notifications.push(message)},getURL:path=>'chrome-extension://fixture/'+path,onMessage:{addListener(){}} ,onInstalled:{addListener(){}},onStartup:{addListener(){}}},
+  alarms:{onAlarm:{addListener(){}},clear:async()=>{}},
   action:{onClicked:{addListener:fn=>{clicked=fn}},setBadgeText:async()=>{},setTitle:async()=>{}},
   contextMenus:{onClicked:{addListener:fn=>{contextClicked=fn}}},
   sidePanel:{open:async options=>{opened.push(options)},setOptions:async()=>{}},
   permissions:{contains:async()=>true,onRemoved:{addListener(){}}},
   scripting:{executeScript:async()=>{if(inaccessible)throw new Error('Protected page');return [{result:{title:'Example article',url:'https://example.test/article',text:selection}}]}}
  })
+ t.browser.storage.onChanged={addListener(){}}
  t.browser.storage.local.setAccessLevel=async()=>{}
  t.browser.tabs.onCreated={addListener(){}}
  t.browser.tabs.onUpdated={addListener(){}}

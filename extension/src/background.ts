@@ -1,3 +1,4 @@
+import {createNotifications} from './notifications'
 import { createNativeCache } from './native-cache'
 import { createBridge } from './bridge'
 import {createPanelSettings} from './panel-settings'
@@ -11,13 +12,14 @@ chrome.runtime.onMessage.addListener((message:any,sender:any,reply:any)=>{
   const origin=new URL(sender.url).origin
   if(!/^https?:$/.test(new URL(origin).protocol)||!await chrome.permissions.contains({origins:[origin+'/*']}))throw new Error('工作区地址未授权')
   const available=await nativeCache.status()
-  if(message.request?.type==='status')return {available}
+  if(message.request?.type==='status')return {available,nativeVersion:nativeCache.version(),extensionVersion:chrome.runtime.getManifest().version,extensionId:chrome.runtime.id}
   if(!available)throw new Error('本机共享缓存未连接')
-  return nativeCache.send({...message.request,origin})
+  if(message.request?.claim!==undefined)throw Error('此操作仅供插件通知使用');return nativeCache.send({...message.request,origin})
  }
  void run().then(result=>reply({result})).catch(error=>reply({error:error.message}));return true
 })
 const handle=createBridge(chrome)
+const notifications=createNotifications(chrome,handle)
 const keywordAutomation=createKeywordAutomation(chrome,handle)
 const panelSettings=createPanelSettings(chrome)
 void panelSettings.ready.catch((error:Error)=>console.error('侧栏设置读取失败：',error.message))
@@ -25,7 +27,7 @@ void chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'})
 chrome.runtime.onMessage.addListener((message:any,sender:any,reply:any)=>{
  if(message?.type==='COLLECTOR_STATE'&&sender.id===chrome.runtime.id&&sender.frameId===0&&sender.tab){keywordAutomation.changed(message.state,sender).then(()=>reply({ok:true})).catch((error:Error)=>reply({ok:false,error:error.message}));return true}
  if(sender.id!==chrome.runtime.id||sender.url!==chrome.runtime.getURL('sidepanel.html'))return false
- const dispatch=async()=>{const request=readBridgeRequest(message);if(request.type==='KEYWORD_AUTOMATION')return keywordAutomation.command(request);if(request.type==='LOGIN'||request.type==='LOGOUT')await keywordAutomation.stop();return request.type==='PANEL_SETTINGS'?request.value===undefined?panelSettings.read():panelSettings.save(request.value):handle(request)}
+ const dispatch=async()=>{const request=readBridgeRequest(message);if(request.type==='NOTIFICATIONS')return notifications.command(request);if(request.type==='KEYWORD_AUTOMATION')return keywordAutomation.command(request);if(request.type==='LOGIN'||request.type==='LOGOUT')await keywordAutomation.stop();return request.type==='PANEL_SETTINGS'?request.value===undefined?panelSettings.read():panelSettings.save(request.value):handle(request)}
  dispatch().then(data=>reply({ok:true,data})).catch((error:any)=>reply({ok:false,error:error.message||'操作失败',data:error.data}))
  return true
 })
@@ -39,7 +41,7 @@ const menus=()=>{chrome.contextMenus.removeAll(()=>{
  chrome.contextMenus.create({id:'dm-quick',title:'添加到网站管理',contexts:['page','selection','link']})
 })}
 chrome.runtime.onInstalled.addListener(menus)
-const openPanel=(tab:{id?:number;windowId:number})=>{void panelSettings.open(tab).then(()=>{void chrome.action.setBadgeText({text:''});void chrome.action.setTitle({title:'打开网站管理助手'});return chrome.runtime.sendMessage({type:'PAGE_CONTEXT_CHANGED',windowId:tab.windowId}).catch(()=>{})}).catch((error:Error)=>{void chrome.action.setBadgeText({text:'!'});void chrome.action.setTitle({title:'侧栏打开失败：'+error.message});console.error('侧栏打开失败：',error.message)})}
+const openPanel=(tab:{id?:number;windowId:number})=>{void panelSettings.open(tab).then(()=>{void notifications.check();void chrome.action.setTitle({title:'打开网站管理助手'});return chrome.runtime.sendMessage({type:'PAGE_CONTEXT_CHANGED',windowId:tab.windowId}).catch(()=>{})}).catch((error:Error)=>{void chrome.action.setBadgeText({text:'!'});void chrome.action.setTitle({title:'侧栏打开失败：'+error.message});console.error('侧栏打开失败：',error.message)})}
 chrome.action.onClicked.addListener((tab:any)=>{
  openPanel(tab)
  if(!tab.id||!/^https?:/.test(tab.url||''))return

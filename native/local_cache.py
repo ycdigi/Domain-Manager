@@ -43,7 +43,7 @@ def cache_ttl(path):
  parsed = urllib.parse.urlsplit(path)
  if re.search(r'credentials|backups?|export|/copy(?:/|$)|/income(?:/|$)|^/api/finance', parsed.path): return 0
  # Explicit public business-data endpoints only; unknown future endpoints are fresh reads.
- if not re.fullmatch(r'/api/(?:websites(?:/\d+(?:/(?:gsc-queries|top-pages|extension-context|site-search|ahrefs-keywords(?:/\d+)?|keyword-reports/\d+|articles(?:/\d+)?|tasks|work-records|monitor|operations|ai-notes))?)?|domains|domain-seo|keywords|articles(?:/\d+)?|prompts(?:/\d+)?|prompt-categories|extension-catalog|website-management|gsc/accounts|resources(?:/accounts|/links|/account-links)?|adsense/accounts|workspace-summary|work-queue|batches(?:/\d+(?:/members)?)?|monitor)', parsed.path): return 0
+ if not re.fullmatch(r'/api/(?:websites(?:/\d+(?:/(?:gsc-queries|top-pages|extension-context|site-search|ahrefs-keywords(?:/\d+)?|keyword-reports/\d+|articles(?:/\d+)?|tasks|work-records|monitor|operations|ai-notes))?)?|domains|domain-seo|keywords|articles(?:/\d+)?|prompts(?:/\d+)?|prompt-categories|extension-catalog|website-management|gsc/accounts|resources(?:/accounts|/links|/account-links)?|adsense/accounts|notifications|workspace-summary|work-queue|batches(?:/\d+(?:/members)?)?|monitor)', parsed.path): return 0
  return 60 if parsed.path == '/api/monitor' else 300
 
 class CacheService:
@@ -80,6 +80,7 @@ class CacheService:
      os.chmod(self.directory/'cache.sqlite3',0o600)
      db.executescript('''CREATE TABLE IF NOT EXISTS sessions (origin TEXT, token_hash TEXT, workspace TEXT, expires REAL, PRIMARY KEY(origin,token_hash));
      CREATE TABLE IF NOT EXISTS cache (workspace TEXT, path TEXT, status INTEGER, body TEXT, saved REAL, PRIMARY KEY(workspace,path));
+     CREATE TABLE IF NOT EXISTS notification_claims (workspace TEXT, event TEXT, saved REAL, PRIMARY KEY(workspace,event));
      CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires);
      CREATE INDEX IF NOT EXISTS idx_cache_saved ON cache(saved);''')
      yield db
@@ -87,7 +88,7 @@ class CacheService:
     fcntl.flock(lock,fcntl.LOCK_UN)
     if request_lock is not None:request_lock.close()
  def handle(self, message):
-  if message == {'type':'status'}: return {'available':True,'version':1}
+  if message == {'type':'status'}: return {'available':True,'version':2}
   origin=message.get('origin'); path=message.get('path',''); token=message.get('token',''); method=message.get('method','GET')
   if origin not in self.origins: raise ValueError('本机服务未授权此工作区地址')
   decoded=urllib.parse.unquote(path)
@@ -98,7 +99,10 @@ class CacheService:
   body=message.get('body')
   if body is not None and (not isinstance(body,str) or len(body.encode())>MAX_BYTES): raise ValueError('请求正文无效或过大')
   if method=='GET' and body is not None: raise ValueError('GET 不接受正文')
-  shared=method=='GET' and not message.get('invalidate') and not re.fullmatch(r'/api/jobs/[a-f0-9-]{36}',path)
+  claim=message.get('claim')
+  if claim is not None and (path!='/api/notifications' or method!='GET' or not isinstance(claim,list) or len(claim)>100 or any(not isinstance(key,str) or not 1<=len(key)<=200 for key in claim)):
+   raise ValueError('通知标识无效')
+  shared=claim is None and method=='GET' and not message.get('invalidate') and not re.fullmatch(r'/api/jobs/[a-f0-9-]{36}',path)
   with self.locked(shared=shared,key=(origin+'|'+path) if shared else None) as db:
    now=self.clock(); digest=hashlib.sha256(token.encode()).hexdigest()
    identity=db.execute('SELECT workspace FROM sessions WHERE origin=? AND token_hash=? AND expires>?',(origin,digest,now)).fetchone()
@@ -118,6 +122,13 @@ class CacheService:
    db.commit()
    if message.get('invalidate'):
     db.execute('DELETE FROM cache WHERE workspace=?',(workspace,)); db.commit(); return {'status':200,'body':'{"status":200,"data":null}'}
+   if claim is not None:
+    db.execute('DELETE FROM notification_claims WHERE saved<?',(now-180*86400,))
+    claimed=[]
+    for key in claim:
+     if db.execute('INSERT OR IGNORE INTO notification_claims VALUES(?,?,?)',(workspace,key,now)).rowcount: claimed.append(key)
+    db.commit()
+    return {'claimed':claimed}
    ttl=cache_ttl(path) if method=='GET' else 0
    if ttl and not message.get('force'):
     cached=db.execute('SELECT status,body FROM cache WHERE workspace=? AND path=? AND saved>?',(workspace,path,now-ttl)).fetchone()

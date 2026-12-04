@@ -1,5 +1,5 @@
 const host='com.domain_manager.cache'
-export type LocalRequest={origin:string;path:string;method:string;token:string;body?:string;force?:boolean;invalidate?:boolean;localOnly?:boolean}
+export type LocalRequest={origin:string;path:string;method:string;token:string;body?:string;force?:boolean;invalidate?:boolean;localOnly?:boolean;claim?:string[]}
 export const createNativeCache=(browser:any)=>{
  const send=(message:unknown):Promise<any>=>new Promise((resolve,reject)=>{
   let port:any,settled=false,text=''
@@ -16,14 +16,14 @@ export const createNativeCache=(browser:any)=>{
    port.postMessage(message)
   }catch(error){finish(error as Error)}
  })
- let lastError=''
+ let lastError='',version=0
  let checked=0,available=false,pending:Promise<boolean>|undefined
  const status=async()=>{
   if(!browser.runtime?.connectNative)return false
   if(checked&&Date.now()-checked<30000)return available
   if(pending)return pending
-  pending=(async()=>{try{available=(await send({type:'status'})).available===true}catch(error){available=false;lastError=(error as Error).message}finally{checked=Date.now();pending=undefined}return available})()
+  pending=(async()=>{try{const info=await send({type:'status'});available=info.available===true;version=info.version||0}catch(error){available=false;lastError=(error as Error).message}finally{checked=Date.now();pending=undefined}return available})()
   return pending
  }
- return {status,error:()=>lastError,send:(message:LocalRequest)=>send(message)}
+ return {status,version:()=>version,error:()=>lastError,send:(message:LocalRequest)=>send(message)}
 }

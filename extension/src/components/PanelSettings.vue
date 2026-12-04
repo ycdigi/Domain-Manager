@@ -10,11 +10,13 @@
    <p v-if="saving" class="hint" role="status">正在保存设置…</p>
    <div class="binding-actions"><button type="button" @click="settings={...defaultPanelSettings}"><ActionIcon name="reset" />恢复默认</button><button class="primary" type="submit"><ActionIcon name="save" />保存设置</button></div>
   </fieldset></form>
+  <NotificationSettings />
   <ErrorNotice v-model="error"><IconButton v-if="!ready" icon="refresh" label="重试读取设置" @click="load" /></ErrorNotice>
   <InlineNotice v-model="notice" aria-label="设置保存结果" />
  </dialog>
 </template>
 <script setup lang="ts">
+import NotificationSettings from './NotificationSettings.vue'
 import {onMounted,ref,watch} from 'vue'
 import {defaultPanelSettings,type PanelSettings} from '../panel-settings'
 import {rpc} from '../rpc'

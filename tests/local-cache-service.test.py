@@ -30,6 +30,12 @@ class SharedCacheTests(unittest.TestCase):
  def service(self): return module.CacheService(Path(self.temp.name), ['https://example.test'], self.remote, lambda:self.now)
  def request(self, token='profile-one', **changes):
   return {'origin':'https://example.test','path':'/api/websites','method':'GET','token':token, **changes}
+ def test_notification_claim_is_atomic_across_profiles_and_workspace_scoped(self):
+  def claim(token):return self.service().handle(self.request(token,path='/api/notifications',claim=['incident:x:open']))
+  with ThreadPoolExecutor(2) as executor: results=list(executor.map(claim,['profile-one','profile-two']))
+  self.assertEqual(sum(len(r['claimed']) for r in results),1)
+  self.assertEqual(claim('other')['claimed'],['incident:x:open'])
+  self.assertEqual(sum(p=='/api/notifications' for p,_,_ in self.calls),0)
  def test_profiles_share_one_database_and_one_concurrent_read(self):
   with ThreadPoolExecutor(2) as executor:
    results=list(executor.map(lambda token:self.service().handle(self.request(token)), ['profile-one','profile-two']))
