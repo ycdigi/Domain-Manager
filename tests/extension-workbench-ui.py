@@ -167,20 +167,31 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  assert task_row.evaluate("row=>row.querySelector('button').getAttribute('aria-controls')===row.querySelector('form').id")
  card.get_by_label('完成摘要').fill('任务一草稿');card.get_by_role('button',name=re.compile('检查部署')).click();card.get_by_label('完成摘要').fill('任务二草稿');card.get_by_role('button',name=re.compile('优化标题')).click();expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');panel.reload();expect_tool(panel,'MD');navigate(panel,'网站');expect(card.get_by_label('完成摘要')).to_have_value('任务一草稿');card.get_by_label('任务状态',exact=True).select_option('已完成');card.get_by_label('完成摘要').fill('已修改标题');card.get_by_role('button',name='更新任务',exact=True).click();expect(card.get_by_role('status')).to_contain_text('任务已更新');assert requests[-1]==('PUT','websites/1/tasks/11',dict(status='已完成',completion_summary='已修改标题'))
  expect(card.get_by_text('复查：复查效果',exact=False)).to_be_visible();expect(card.get_by_role('button',name=re.compile('复查效果'))).to_have_count(0)
- settings=card.get_by_role('region',name='常用设置',exact=True)
+ navigate(panel,'MD')
+ worker.evaluate("async site=>{const {toolDrafts={}}=await chrome.storage.local.get('toolDrafts');toolDrafts['site-settings:1']={version:1,editors:{computer_name:{values:{value:'Legacy computer draft',other:'',account:'',opened:''},original:site}},expanded:['computer_name'],countDate:''};await chrome.storage.local.set({toolDrafts})}",site)
+ navigate(panel,'网站');settings=card.get_by_role('region',name='常用设置',exact=True)
+ expect(settings.get_by_role('heading',name='常用设置',exact=True)).to_have_count(0)
+ expect(settings.get_by_role('button',name=re.compile('^管理电脑'))).to_have_count(0)
  before=len(requests)
  settings.get_by_role('button',name=re.compile('^网站名称')).click();settings.get_by_label('网站名称',exact=True).fill('Edited Example')
- settings.get_by_role('button',name=re.compile('^管理电脑')).click();settings.get_by_label('管理电脑',exact=True).fill('Mac Mini Draft')
- settings.get_by_role('button',name='撤销管理电脑的修改（未保存）',exact=True).click();expect(settings.get_by_role('button',name='撤销管理电脑的修改（未保存）',exact=True)).to_have_count(0)
+ settings.get_by_role('button',name=re.compile('^GitHub')).click();settings.get_by_label('GitHub',exact=True).fill('https://github.com/acme/draft')
+ settings.get_by_role('button',name='撤销GitHub的修改（未保存）',exact=True).click();expect(settings.get_by_role('button',name='撤销GitHub的修改（未保存）',exact=True)).to_have_count(0)
+ settings.get_by_role('button',name=re.compile('^GitHub')).click();settings.get_by_label('GitHub',exact=True).fill('https://example.test/not-a-repository')
+ settings.get_by_role('button',name=re.compile('保存全部修改')).click();expect(settings.get_by_role('alert')).to_contain_text('GitHub');assert len(requests)==before
+ settings.get_by_label('GitHub',exact=True).fill('https://github.com/acme/project')
  settings.get_by_role('button',name=re.compile('^技术栈')).click();settings.get_by_label('技术栈',exact=True).select_option('WordPress')
  settings.get_by_role('button',name=re.compile('^网站归属')).click();settings.get_by_label('网站归属',exact=True).select_option('企业客户网站')
  settings.get_by_role('button',name=re.compile('^新站标记')).click();settings.get_by_label('新站标记',exact=True).select_option('1')
  expect(settings.get_by_role('button',name=re.compile('^GSC|^页面数|^文章数|^计算器数'))).to_have_count(0)
- expect(settings.get_by_role('button',name=re.compile('保存全部修改'))).to_contain_text('4');assert len(requests)==before
+ expect(settings.get_by_role('button',name=re.compile('保存全部修改'))).to_contain_text('5');assert len(requests)==before
  panel.get_by_label('目标网站',exact=True).select_option('2');panel.get_by_label('目标网站',exact=True).select_option('1');expect(settings.get_by_label('网站名称',exact=True)).to_have_value('Edited Example')
+ expect(settings.get_by_label('GitHub',exact=True)).to_have_value('https://github.com/acme/project')
+ assert worker.evaluate("async()=>{const {toolDrafts}=await chrome.storage.local.get('toolDrafts');return toolDrafts['site-settings:1'].editors.computer_name.values.value}")=='Legacy computer draft'
  fail=True;settings.get_by_role('button',name=re.compile('保存全部修改')).click();expect(settings.get_by_role('alert')).to_contain_text('保存失败');expect(settings.get_by_label('网站归属',exact=True)).to_have_value('企业客户网站');fail=False
  settings.get_by_role('button',name=re.compile('保存全部修改')).click();expect(settings.get_by_role('button',name=re.compile('撤销.*的修改'))).to_have_count(0)
- assert requests[-1]==('PATCH','websites/1',dict(name='Edited Example',platform='WordPress',platform_other=None,ownership='企业客户网站',new_site_override=1)) and len(requests)==before+2
+ assert requests[-1]==('PATCH','websites/1',dict(name='Edited Example',platform='WordPress',platform_other=None,github_push_url='https://github.com/acme/project.git',ownership='企业客户网站',new_site_override=1)) and len(requests)==before+2
+ expect(settings.get_by_role('button',name='GitHub acme/project',exact=True)).to_have_attribute('title','GitHub：https://github.com/acme/project.git')
+ settings.get_by_role('button',name=re.compile('^GitHub')).click();settings.get_by_label('GitHub',exact=True).fill('');settings.get_by_role('button',name=re.compile('保存全部修改')).click();expect(settings.get_by_role('button',name='GitHub —',exact=True)).to_be_visible();assert requests[-1][2]==dict(github_push_url=None)
  chart_data=dict(data=dict(property='sc-domain:example.test',period_start='2026-09-29',period_end='2026-11-29',preset='3_months',search_type='web',filters=[],sort='clicks_desc',summary=dict(clicks=1214,impressions=190123,ctr=0.64,position=11.8),daily=[dict(date='2026-11-27',clicks=37,impressions=3678,ctr=1,position=25),dict(date='2026-11-28',clicks=0,impressions=0,ctr=0,position=None),dict(date='2026-11-29',clicks=1,impressions=134,ctr=0.75,position=27.1)]),saved_at='2026-12-01T17:38:00Z')
  site['gsc_saved_at']='2026-12-01T17:38:00Z';panel.get_by_role('button',name='刷新网站列表',exact=True).click()
  for width in [320,360,430,640]:
@@ -189,7 +200,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   assert [metrics.nth(index).locator('.gsc-metric-label').inner_text().replace('✓','').strip() for index in range(4)]==['总点击','总展示','点击率','排名']
   receipt=card.locator('.context-sync');assert receipt.evaluate('el=>el.scrollWidth<=el.clientWidth')
   module=card.locator('.context-performance');expect(module).to_have_css('background-color','rgb(255, 255, 255)');expect(module).to_have_css('border-radius','12px')
-  assert module.locator('h2').inner_text()=='GSC 曲线'
+  expect(module.get_by_role('heading')).to_have_count(0);expect(module.get_by_role('button',name='更新 GSC',exact=True)).to_be_visible()
   expect(metrics.nth(0)).to_have_css('background-color','rgb(244, 244, 245)');expect(metrics.nth(0)).to_have_css('border-radius','0px')
   for metric in metrics.all():
    label=metric.locator('.gsc-metric-label');assert label.evaluate('el=>el.scrollWidth<=el.clientWidth'),(width,label.inner_text())

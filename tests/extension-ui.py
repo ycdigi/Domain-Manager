@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix='domain-extension-test-') as profile, sy
  gsc.set_content(fixture());gsc.bring_to_front()
  # Invoke the same capture button without moving the active GSC tab out of the side panel's context.
  panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
- expect(panel.get_by_role('heading',name='检查后保存')).to_be_visible();expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1');assert not snapshots;expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_disabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
+ expect(panel.get_by_role('heading',name='检查后保存')).to_have_count(0);expect(panel.locator('.gsc-preview-heading')).to_be_visible();expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1');assert not snapshots;expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_disabled();panel.screenshot(path='/tmp/domain-extension-gsc.png',full_page=True)
  # A rejected reread cannot replace a valid preview or change the selected website.
  gsc.set_content(fixture().replace('https://example.test/1"','https://example.test/0"'));gsc.bring_to_front();panel.evaluate("document.querySelector('[aria-label=\"读取当前 GSC 页面\"]').click()")
  expect(panel.get_by_role('alert')).to_contain_text('重复 URL');expect(panel.get_by_role('region',name='GSC 网页预览').locator('tbody tr').nth(1).locator('a')).to_have_attribute('href','https://example.test/1');expect(panel.get_by_label('目标网站',exact=True)).to_have_value('1')

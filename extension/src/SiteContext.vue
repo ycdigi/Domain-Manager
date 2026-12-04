@@ -4,7 +4,7 @@
   <template v-if="websiteId&&context">
    <div class="section-heading context-title"><h1>{{ context.website.name }}</h1><div class="inline"><span class="hint">{{ context.website.stage }}</span><IconButton icon="work" label="登记工作" @click="emit('quick','work')" :disabled="busy||settingsBusy" /></div></div>
    <section aria-label="GSC 曲线" class="context-performance">
-    <div class="section-heading"><h2>GSC 曲线</h2><button type="button" class="quiet" :disabled="busy||settingsBusy" @click="emit('gsc')"><ActionIcon name="chart" />{{ context.website.gsc_saved_at?'更新 GSC':'同步 GSC' }}</button></div>
+    <div class="section-heading"><button type="button" class="quiet" :disabled="busy||settingsBusy" @click="emit('gsc')"><ActionIcon name="chart" />{{ context.website.gsc_saved_at?'更新 GSC':'同步 GSC' }}</button></div>
     <GscPerformanceChart v-if="context.gsc" :key="context.gsc.saved_at||context.gsc.data.period_end" :gsc="context.gsc.data" compact />
     <p v-else class="hint">尚无已保存的 GSC 数据，点击同步后可查看趋势。</p>
     <p v-if="context.website.gsc_saved_at" class="hint context-sync" :title="'保存于 '+formatTime(context.website.gsc_saved_at)+' · 下次可更新 '+formatTime(gscNextUpdate(context.website.gsc_saved_at)!)">{{ gscReceiptLabel(context.website.gsc_saved_at,clock) }}</p>

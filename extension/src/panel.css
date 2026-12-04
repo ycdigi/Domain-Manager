@@ -140,7 +140,6 @@ details[open]>summary { margin-block-end:8px; color:var(--ink); }
 details details { border:0; padding:0; }
 .manual { margin-block-start:12px; }
 .preview { margin-block-start:16px; padding:12px; border:1px solid var(--line); border-radius:var(--radius-panel); background:var(--surface); }
-.preview h2 { margin-block:0 8px; }
 .summary-grid { display:grid; grid-template-columns:1fr 1fr; gap:0; margin-block:12px; background:var(--surface); border-block:1px solid var(--line); }
 .summary-grid>div { min-width:0;padding:8px; border-inline-end:1px solid var(--line); }
 .summary-grid>div:last-child {border-inline-end:0;}
@@ -158,8 +157,7 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--text-meta); 
 .context-title .inline {flex:none;gap:4px;}
 .context-title .hint {margin:0;}
 .context-performance {--color-rule:var(--line);--color-paper:var(--surface);--color-muted:var(--muted);--color-ink:var(--ink);--color-brand:var(--brand);margin-block:16px;padding:12px 0 0;border:1px solid var(--line);border-radius:var(--radius-panel);background:var(--surface);}
-.context-performance>.section-heading {margin:0 12px 12px;gap:4px;}
-.context-performance>.section-heading h2 {white-space:nowrap;}
+.context-performance>.section-heading {margin:0 12px 12px;gap:4px;justify-content:flex-end;}
 .context-performance>.hint {margin:12px;}
 .context-performance>.context-sync {margin:0;padding:8px 12px;border-block-start:1px solid var(--line);font-size:var(--text-meta);}
 .context-counts {margin-block:12px;padding:12px;border-inline-start:2px solid var(--accent);background:var(--surface);}
@@ -304,8 +302,6 @@ a .action-icon {width:13px;height:13px;margin:0 0 0 3px;vertical-align:-2px;}
 
 
 .gsc-preview-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-block-end:8px;}
-.gsc-preview-heading .field-title {flex-wrap:wrap;gap:4px 8px;}
-.gsc-preview-heading h2 {margin:0;}
 .gsc-preview-heading .field-meta {overflow-wrap:anywhere;}
 .gsc-url {display:flex;align-items:center;gap:4px;min-width:0;}
 .gsc-url a {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}

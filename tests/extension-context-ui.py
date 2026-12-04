@@ -332,7 +332,7 @@ def gsc_prepare(p):
  with fixture(p) as (context,worker,panel,page):
   defer_gsc_observer(panel);visit(page);interactive_gsc(page);button=panel.get_by_role('button',name='读取当前 GSC 页面',exact=True);resume_gsc_observer(panel)
   expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled(timeout=25000)
-  heading=panel.locator('.gsc-preview-heading');expect(heading).to_contain_text('检查后保存');expect(heading).to_contain_text('08-30');expect(heading).to_contain_text('11-29');expect(panel.locator('.preview > p').filter(has_text='https://example.test/')).to_have_count(0)
+  heading=panel.locator('.gsc-preview-heading');expect(heading.get_by_role('heading')).to_have_count(0);expect(heading).to_contain_text('08-30');expect(heading).to_contain_text('11-29');expect(panel.locator('.preview > p').filter(has_text='https://example.test/')).to_have_count(0)
   expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled(timeout=25000)
   expect(page).to_have_url(re.compile('breakdown=date'));expect(page.get_by_label('每页行数')).to_have_value('100');expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();expect(panel.get_by_role('button',name='保存 GSC 记录',exact=True)).to_be_enabled();assert not writes
   assert page.evaluate('window.prepClicks')==['tab','rows:100']
@@ -421,7 +421,7 @@ def url_bindings(p):
   page.goto('https://www.perplexity.ai/search/one');page.bring_to_front();expect_tool(panel,'MD')
   navigate(panel,'网站',preserve_page=True);expect_tool(panel,'网站');page.evaluate("document.body.innerHTML='<p>Changed</p>'");expect_tool(panel,'网站')
   page.goto('https://www.perplexity.ai/search/two');page.bring_to_front();expect_tool(panel,'MD')
-  visit(page);expect_tool(panel,'GSC');expect(panel.get_by_text('检查后保存',exact=True)).to_be_visible()
+  visit(page);expect_tool(panel,'GSC');expect(panel.locator('.gsc-preview-heading')).to_be_visible();expect(panel.get_by_text('检查后保存',exact=True)).to_have_count(0)
   page.goto('https://app.ahrefs.com/dashboard');page.bring_to_front();expect(panel.get_by_label('录入内容',exact=True)).to_have_value('ahrefs');expect(panel.get_by_role('region',name='Ahrefs 指标').locator('tbody tr')).to_have_count(1);assert panel.evaluate('window.captures')>=2
   navigate(panel,'录入',preserve_page=True);panel.get_by_label('录入内容',exact=True).select_option('note');panel.get_by_label('想法内容',exact=True).fill('Keep note across automatic routing')
   page.goto('https://www.perplexity.ai/search/three');page.bring_to_front();expect_tool(panel,'MD');expect(panel.get_by_role('button',name='Note：添加笔记',exact=True)).to_be_enabled();panel.get_by_role('button',name='Note：添加笔记',exact=True).evaluate('el=>el.click()');expect(panel.get_by_label('想法内容',exact=True)).to_have_value('Keep note across automatic routing')

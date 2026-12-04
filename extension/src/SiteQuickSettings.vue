@@ -1,12 +1,11 @@
 <template>
  <section aria-label="常用设置" class="site-settings">
-  <div class="section-heading"><h2>常用设置</h2><span v-if="changedKeys.length" class="hint" role="status">{{ changedKeys.length }} 项未保存</span></div>
   <ErrorNotice v-model="error" />
   <form aria-label="编辑网站常用设置" @submit.prevent="save">
    <fieldset :disabled="busy||disabled||!ready"><legend class="sr-only">网站资料</legend>
     <div class="site-settings-grid">
      <div v-for="entry in entries" :key="entry.key" class="setting-field" :class="{'is-editing':draft.expanded.includes(entry.key),'is-changed':changedKeys.includes(entry.key)}">
-      <div class="setting-heading"><button type="button" class="setting-toggle" :aria-expanded="draft.expanded.includes(entry.key)" :aria-controls="'setting-'+entry.key" :title="entry.label+'：'+entry.value" @click="toggle(entry.key)"><span>{{ entry.label }}</span><strong>{{ entry.value }}</strong></button><button v-if="changedKeys.includes(entry.key)" type="button" class="setting-reset" :title="'撤销'+entry.label+'的修改'" :aria-label="'撤销'+entry.label+'的修改（未保存）'" @click="reset(entry.key)">×</button></div>
+      <div class="setting-heading"><button type="button" class="setting-toggle" :aria-expanded="draft.expanded.includes(entry.key)" :aria-controls="'setting-'+entry.key" :title="entry.title" @click="toggle(entry.key)"><span>{{ entry.label }}</span><strong>{{ entry.value }}</strong></button><button v-if="changedKeys.includes(entry.key)" type="button" class="setting-reset" :title="'撤销'+entry.label+'的修改'" :aria-label="'撤销'+entry.label+'的修改（未保存）'" @click="reset(entry.key)">×</button></div>
       <div v-if="draft.expanded.includes(entry.key)&&draft.editors[entry.key]" :id="'setting-'+entry.key" class="setting-inputs">
        <template v-if="entry.key==='platform'"><label :for="'input-'+entry.key" class="sr-only">技术栈</label><select :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" name="platform"><option v-for="platform in platforms" :key="platform">{{ platform }}</option></select><template v-if="draft.editors[entry.key].values.value==='其他'"><label for="setting-other">自定义技术栈</label><input id="setting-other" v-model.trim="draft.editors[entry.key].values.other" name="platform_other" maxlength="100" /></template></template>
        <template v-else-if="entry.key==='ownership'"><label :for="'input-'+entry.key" class="sr-only">网站归属</label><select :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" name="ownership"><option v-for="ownership in siteOwnerships" :key="ownership">{{ ownership }}</option></select></template>
@@ -14,7 +13,7 @@
        <template v-else-if="entry.key==='adsense_connected'"><label :for="'input-'+entry.key" class="sr-only">{{ entry.label }}开通状态</label><select :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" :name="entry.key"><option v-for="state in serviceStates" :key="state">{{ state }}</option></select>
         <template v-if="entry.key==='adsense_connected'"><ErrorNotice v-model="catalogError"><IconButton icon="refresh" label="重试读取 AdSense 账号" @click="loadAccounts(true)" :disabled="busy" /></ErrorNotice><label for="setting-account">关联账号</label><select id="setting-account" v-model="draft.editors[entry.key].values.account" name="adsense_account_id" :disabled="!accountsReady"><option value="">未关联</option><option v-if="draft.editors[entry.key].values.account&&!accounts.some(account=>String(account.id)===draft.editors[entry.key].values.account)" :value="draft.editors[entry.key].values.account">当前账号 {{ website.adsense_account_name||draft.editors[entry.key].values.account }}</option><option v-for="account in selectableAccounts" :key="account.id" :value="String(account.id)">{{ account.name }}{{ account.status==='停用'?'（已停用）':'' }}</option></select><label for="setting-opened">开通日期</label><input id="setting-opened" v-model="draft.editors[entry.key].values.opened" name="adsense_opened_date" type="date" /></template>
        </template>
-       <template v-else><label :for="'input-'+entry.key" class="sr-only">{{ entry.label }}</label><input :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" :name="entry.key" type="text" :maxlength="entry.key==='name'?200:entry.key==='computer_name'?120:undefined" :required="entry.key==='name'" :list="entry.key==='computer_name'?'setting-computers':undefined" /><datalist v-if="entry.key==='computer_name'" id="setting-computers"><option v-for="computer in computers" :key="computer" :value="computer" /></datalist></template>
+       <template v-else><label :for="'input-'+entry.key" class="sr-only">{{ entry.label }}</label><input :id="'input-'+entry.key" v-model="draft.editors[entry.key].values.value" :name="entry.key" :type="entry.key==='github_push_url'?'url':'text'" :maxlength="entry.key==='name'?200:2048" :required="entry.key==='name'" :placeholder="entry.key==='github_push_url'?'https://github.com/owner/repository.git':undefined" :autocapitalize="entry.key==='github_push_url'?'none':undefined" :spellcheck="entry.key==='github_push_url'?false:undefined" /></template>
       </div>
      </div>
     </div>
@@ -30,7 +29,7 @@ import {siteOwnerships} from '../../shared/website-classification'
 import {websiteEditPatch} from '../../shared/website-edits'
 import {isWebsiteNew} from '../../shared/website-newness'
 import {todayShanghaiDate} from '../../functions/utils/domain-validation'
-import {sortComputerNames} from '../../src/utils/computer-options'
+import {githubPushUrl} from '../../shared/website-maintenance'
 import {useToolDraft} from './local-draft'
 import {rpc} from './rpc'
 import ActionIcon from './components/ActionIcon.vue'
@@ -39,7 +38,7 @@ import ErrorNotice from './components/ErrorNotice.vue'
 
 const props=defineProps<{website:ExtensionContext['website'];domains:ExtensionContext['domains'];disabled:boolean}>()
 const emit=defineEmits<{busy:[value:boolean];saved:[website:ExtensionContext['website']]}>()
-const fields=[{key:'name',label:'网站名称'},{key:'platform',label:'技术栈'},{key:'computer_name',label:'管理电脑'},{key:'ownership',label:'网站归属'},{key:'new_site_override',label:'新站标记'},{key:'adsense_connected',label:'AdSense'}] as const
+const fields=[{key:'name',label:'网站名称'},{key:'platform',label:'技术栈'},{key:'github_push_url',label:'GitHub'},{key:'ownership',label:'网站归属'},{key:'new_site_override',label:'新站标记'},{key:'adsense_connected',label:'AdSense'}] as const
 type SettingKey=typeof fields[number]['key']
 type SettingValues={value:string;other:string;account:string;opened:string}
 type Editor={values:SettingValues;original:Record<string,unknown>}
@@ -50,13 +49,13 @@ const draft=reactive({version:1,editors:{} as Record<string,Editor>,expanded:[] 
 const {ready,loadDraft,flushDraft}=useToolDraft(`site-settings:${props.website.id}`,()=>draft,saved=>Object.assign(draft,saved),error)
 defineExpose({flushDraft})
 const editableKeys=computed(()=>fields.filter(field=>draft.editors[field.key]).map(field=>field.key))
-const computers=computed(()=>sortComputerNames([props.website.computer_name,draft.editors.computer_name?.values.value]))
 const selectableAccounts=computed(()=>accounts.value.filter(account=>account.status!=='停用'||String(account.id)===draft.editors.adsense_connected?.values.account))
 const inputFor=(key:SettingKey,editor:Editor):Record<string,unknown>=>{
  const values=editor.values
  if(key==='platform')return {platform:values.value,platform_other:values.value==='其他'?values.other.trim()||null:null}
  if(key==='new_site_override')return {new_site_override:values.value===''?null:Number(values.value)}
  if(key==='adsense_connected')return {adsense_connected:values.value,adsense_account_id:values.account?Number(values.account):null,adsense_opened_date:values.opened||null}
+ if(key==='github_push_url')return {github_push_url:githubPushUrl(values.value)||values.value.trim()||null}
  return {[key]:values.value.trim()||null}
 }
 const changedKeys=computed(()=>fields.filter(field=>{const editor=draft.editors[field.key];if(!editor)return false;const input=inputFor(field.key,editor);return Object.keys(websiteEditPatch(input,editor.original)).length>0}).map(field=>field.key))
@@ -67,7 +66,9 @@ const entries=computed(()=>fields.map(field=>{
  if(field.key==='platform')display=value==='其他'?(values?.other??site.platform_other)||'其他':value
  if(field.key==='new_site_override'){const override=value==null||value===''?null:Number(value);display=override==null?'自动 · '+(isWebsiteNew(null,primary?.registrar_date,todayShanghaiDate())?'新站':'普通站'):override===1?'新站':'普通站'}
  if(field.key==='adsense_connected'){const accountId=values?Number(values.account)||null:site.adsense_account_id;const name=accounts.value.find(account=>account.id===accountId)?.name||(accountId===site.adsense_account_id?site.adsense_account_name:'');display=(value||'未知')+(name?' · '+name:'')}
- return {...field,value:display==null||display===''?'—':String(display)}
+ const title=field.label+'：'+(display==null||display===''?'—':String(display))
+ if(field.key==='github_push_url'&&typeof display==='string'&&githubPushUrl(display))display=githubPushUrl(display)!.replace('https://github.com/','').replace(/\.git$/,'')
+ return {...field,title,value:display==null||display===''?'—':String(display)}
 }))
 const loadAccounts=async(force=false)=>{
  catalogError.value=''
@@ -94,6 +95,7 @@ const save=async()=>{
   const body:Record<string,unknown>={}
   for(const key of changedKeys.value){
    const editor=draft.editors[key]
+   if(key==='github_push_url'&&editor.values.value.trim()&&!githubPushUrl(editor.values.value))throw new Error('请填写有效的 GitHub 仓库推送地址')
    Object.assign(body,websiteEditPatch(inputFor(key,editor),editor.original))
   }
   const result=await rpc({type:'API',path:`/api/websites/${props.website.id}`,method:'PATCH',body})
