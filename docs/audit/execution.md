@@ -610,3 +610,5 @@ Git 功能提交 8baaf814645da622bc24964e16d7db66a8ea5ac4 已推送 origin/main�
 生产旧 monitor 配置改为关闭监控与空 Cron；平台 API 发现旧 Wrangler 未清除既有触发器，再显式 PUT 空 schedules 并确认。新 jobs 版本 a78529f6-13e2-4870-9283-6d404f268b69 每分钟调度并绑定真实 Queue／D1／R2；watchdog 版本 1585a385-c1e1-4964-b08f-a118d62b8165 每五分钟。Pages 配置 ARCHIVE 并启用 OPERATIONS_ENABLED=true。
 
 Tail 消费者绑定生产被 Cloudflare 拒绝，错误 100150 要求 Workers Paid；移除 Tail 绑定，未升级套餐。日志 Worker 已部署但没有业务日志输入，不声称已实现 R2 日志导出。邮件开关仍关闭。采集归档清理沿用 180 天窗口及 02:00–05:00 上海时间低峰规则，不等同已实测下一次维护。当前真实 Preview 验证覆盖备份与重复投递，不代替故障恢复、到期采集归档、300 站全天额度验收。
+
+激活结果：Pages 发布 3c1229ea 成功，部署环境 OPERATIONS_ENABLED=true，ARCHIVE 指向生产私有桶，r2.dev 访问确认关闭。生产调度心跳 2026-12-04T14:37:56.914Z 无错误；真实生产 export_backup 一次成功，archive_objects 状态 verified，七天到期。看门狗平台 GraphQL 指标确认 1 次执行／0 错误，Cron 每五分钟；队列消费者批量 1、并发 1。旧 monitor 云端 schedules=[]。未伪造夜间时钟触发生产过期删除，180 天到期归档首次低峰运行仍待实际观察。后台功能已激活，Tail 日志导出与邮件未启用。
