@@ -202,6 +202,11 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--text-meta); 
 .prompt-list .prompt-body-row>td {padding:0 8px 12px;background:var(--raised);}
 @container panel (min-width:360px) {.prompt-list thead th:nth-child(2) {width:68px;}}
 .prompt-collection { margin-block:12px; padding:12px; border:1px solid var(--line);border-radius:var(--radius-control);background:var(--surface); }
+.prompt-editor {display:flex;flex-direction:column;block-size:calc(100dvh - 112px);min-block-size:280px;margin-block-start:12px;scroll-margin-block-start:12px;}
+.prompt-editor>* {flex:none;}
+.prompt-metadata {display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;}
+.prompt-metadata label {margin-block-start:0;}
+.prompt-editor>textarea {flex:1;min-block-size:120px;}
 .record-fields { margin-block:16px;padding-block:4px 12px;border-block:1px solid var(--line); }
 .form-section {margin-block:16px;padding-block-start:4px;border-block-start:1px solid var(--line);}
 .form-section>legend:not(.sr-only) {padding-inline-end:8px;color:var(--secondary);font-size:var(--text-meta);}
@@ -239,7 +244,13 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--text-meta); 
 .inline-notice {margin-block:4px 8px;color:var(--positive);font-size:var(--text-meta);line-height:20px;border:0;background:transparent;padding:0;}
 .prompt-title {min-width:0;padding:0;border:0;border-radius:0;background:transparent;text-align:start;font-weight:500;overflow-wrap:anywhere;}
 .prompt-title:focus-visible {outline:0;}
-.prompt-original textarea {display:block;}
+.prompt-body-field {font-size:var(--text-meta);line-height:1.55;}
+.prompt-body-field textarea {display:block;field-sizing:content;min-block-size:96px;font:inherit;overflow-wrap:anywhere;overflow-y:hidden;resize:none;}
+@supports not (field-sizing:content) {
+ .prompt-body-field {display:grid;}
+ .prompt-body-field textarea,.prompt-body-field::after {grid-area:1/1;}
+ .prompt-body-field::after {content:attr(data-content) " ";box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;padding:4px 8px;border:1px solid transparent;visibility:hidden;}
+}
 .prompt-edit-actions {display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-block-start:8px;}
 .prompt-edit-actions .primary {width:auto;margin:0;padding:4px 8px;}
 .preview-values {margin-block:8px;}

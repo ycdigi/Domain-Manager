@@ -80,7 +80,7 @@ def fixture(p,delay_init=False,saved_at=None,legacy_menu=False,permission_gestur
  reads.clear();writes.clear();created.clear();unfavorited=False
  with tempfile.TemporaryDirectory(prefix='domain-context-test-') as tmp:
   unpacked=pathlib.Path(tmp)/'extension';shutil.copytree(ROOT/'dist-extension 4',unpacked)
-  manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://search.google.com/*','https://app.ahrefs.com/*','https://example.test/*','https://second.test/*','https://www.perplexity.ai/*','https://www.google.com/*','https://www.dynadot.com/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
+  manifest=json.loads((unpacked/'manifest.json').read_text());manifest['host_permissions']=[origin+'/*','https://search.google.com/*','https://app.ahrefs.com/*','https://example.test/*','https://second.test/*','https://www.perplexity.ai/*','https://perplexity.ai/*','https://www.google.com/*','https://www.dynadot.com/*'];(unpacked/'manifest.json').write_text(json.dumps(manifest))
   context=p.chromium.launch_persistent_context(str(pathlib.Path(tmp)/'profile'),channel='chromium',headless=True,args=['--disable-extensions-except='+str(unpacked),'--load-extension='+str(unpacked)],viewport={'width':430,'height':900})
   if legacy_menu:context.add_init_script("delete HTMLButtonElement.prototype.commandForElement;delete HTMLElement.prototype.focusGroup;delete ToggleEvent.prototype.source;const supports=CSS.supports.bind(CSS);CSS.supports=(...args)=>args[0]==='position-area'?false:supports(...args)")
   context.route('https://search.google.com/**',lambda route:route.fulfill(content_type='text/html',body=gsc_fixture('breakdown=date' in route.request.url).replace('example.test','second.test' if 'second.test' in route.request.url else 'example.test')))
@@ -895,6 +895,74 @@ cases['startup-page-switch']=startup_page_switch
 cases['renewal-queue']=renewal_queue
 cases['dynadot-renewal']=dynadot_renewal
 cases['related-records']=related_records
+
+def perplexity_prompts(p):
+ with fixture(p) as (context,worker,panel,page):
+  phrase='请阅读下面的文章,判断是否有价值。有价值才继续,把可复用的方法提炼成极简的通用提示词,并结合我的业务场景给出迁移方向。'
+  context.route('https://www.perplexity.ai/**',lambda route:route.fulfill(content_type='text/html; charset=utf-8',body='<aside>'+phrase+'</aside><main><p id="message">普通对话</p><p style="display:none">'+phrase+'</p></main>'))
+  panel.evaluate("()=>{window.promptSignals=[];chrome.runtime.onMessage.addListener(message=>{if(message.type==='COLLECTOR_STATE'&&message.state?.kind==='prompts')window.promptSignals.push(message.state)})}")
+  page.goto('https://www.perplexity.ai/search/one');page.bring_to_front();expect_tool(panel,'MD')
+  panel.wait_for_function('()=>window.promptSignals.at(-1)?.ready===false')
+  page.locator('#message').evaluate('(element,text)=>element.textContent=text',phrase.replace(',','，\n'))
+  expect_tool(panel,'提示词');expect(panel.get_by_role('form',name='快捷添加提示词')).to_be_visible();expect(panel.get_by_label('粘贴原始内容',exact=True)).to_have_value('');assert not writes
+  navigate(panel,'MD',preserve_page=True)
+  page.locator('#message').evaluate("element=>element.textContent='普通对话'");panel.wait_for_function('()=>window.promptSignals.at(-1)?.ready===false')
+  page.locator('#message').evaluate('(element,text)=>element.textContent=text',phrase);panel.wait_for_function('()=>window.promptSignals.at(-1)?.ready===true');expect_tool(panel,'MD')
+  page.goto('https://www.perplexity.ai/search/manual');page.bring_to_front();expect_tool(panel,'MD');panel.wait_for_function('()=>window.promptSignals.at(-1)?.url.endsWith("/manual")&&window.promptSignals.at(-1)?.ready===false')
+  navigate(panel,'维护',preserve_page=True);page.locator('#message').evaluate('(element,text)=>element.textContent=text',phrase);panel.wait_for_function('()=>window.promptSignals.at(-1)?.ready===true');expect_tool(panel,'维护')
+  page.goto('https://www.perplexity.ai/search/two');page.bring_to_front();expect_tool(panel,'MD');panel.wait_for_function('()=>window.promptSignals.at(-1)?.url.endsWith("/two")&&window.promptSignals.at(-1)?.ready===false')
+  panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='设置',exact=True).click();dialog=panel.get_by_role('dialog',name='设置',exact=True);expect(dialog).to_be_visible()
+  page.locator('#message').evaluate('(element,text)=>element.textContent=text',phrase);panel.wait_for_function('()=>window.promptSignals.at(-1)?.ready===true');expect(dialog).to_be_visible()
+  panel.keyboard.press('Escape');expect_tool(panel,'提示词');assert not writes
+  state=panel.evaluate('()=>window.promptSignals.at(-1)');assert set(state)=={'url','kind','ready','reason'} and phrase not in json.dumps(state,ensure_ascii=False)
+  navigate(panel,'MD',preserve_page=True);page.evaluate("()=>{history.pushState({},'', '/search/spa');document.querySelector('#message').append(document.createTextNode(' 同页导航'))}")
+  expect_tool(panel,'提示词');assert not writes
+  context.route('https://perplexity.ai/**',lambda route:route.fulfill(content_type='text/html; charset=utf-8',body='<main><p>'+phrase+'</p></main>'))
+  page.goto('https://perplexity.ai/search/article');page.bring_to_front();expect_tool(panel,'提示词');assert not writes
+
+def prompt_editor_layout(p):
+ with fixture(p) as (context,worker,panel,page):
+  panel.get_by_role('button',name='Prompt：添加提示词',exact=True).click();form=panel.get_by_role('form',name='快捷添加提示词',exact=True)
+  body='保留正文原样。\n'*80;raw='【提示词标题】转化.任务分流与询盘交接\n'+body
+  form.get_by_label('粘贴原始内容',exact=True).fill(raw)
+  for width,height in [(320,600),(360,900),(430,900),(640,900)]:
+   panel.set_viewport_size(dict(width=width,height=height));form.get_by_role('button',name='识别',exact=True).click()
+   category=form.get_by_label('分类',exact=True);title=form.get_by_label('标题',exact=True);content=form.get_by_label('正文',exact=True);save=form.get_by_role('button',name='添加提示词',exact=True)
+   expect(category).to_have_value('转化');expect(category).to_be_focused();expect(title).to_have_value('任务分流与询盘交接');expect(content).to_have_value(body)
+   boxes=[element.bounding_box() for element in [category,title,content,save]];assert abs(boxes[0]['y']-boxes[1]['y'])<1 and boxes[0]['x']+boxes[0]['width']<boxes[1]['x']
+   assert boxes[0]['width']<=100 and boxes[1]['width']>boxes[0]['width'];assert boxes[2]['height']>=height*0.45,(width,boxes)
+   main=panel.locator('main').bounding_box();assert boxes[0]['y']>=main['y'] and boxes[3]['y']+boxes[3]['height']<=main['y']+main['height'],(width,height,boxes,main)
+   assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+   panel.keyboard.press('Tab');expect(title).to_be_focused();panel.keyboard.press('Tab');expect(content).to_be_focused()
+   panel.screenshot(path='/tmp/domain-prompt-editor-'+str(width)+'.png')
+  expect(form.get_by_label('粘贴原始内容',exact=True)).to_have_value(raw);assert not writes
+
+cases['perplexity-prompts']=perplexity_prompts
+cases['prompt-editor-layout']=prompt_editor_layout
+
+def prompt_body_expansion(p):
+ with fixture(p) as (context,worker,panel,page):
+  nav(panel,'提示词');library=panel.get_by_role('region',name='搜索已有提示词',exact=True);expect(library.get_by_role('button',name='同步提示词',exact=True)).to_be_enabled()
+  entry=library.get_by_role('button',name='未分类 · First favorite',exact=True);entry.click();body=library.get_by_label('提示词原文',exact=True)
+  expect(body).to_have_css('font-size','14px');short=body.bounding_box()['height'];text=('1. 读取项目需求、素材、旧稿和品牌参考，保留原始正文。\n\n'*35)+'最后一行\n'
+  body.fill(text)
+  for width in [320,430,640]:
+   panel.set_viewport_size(dict(width=width,height=900));expect(body).to_have_value(text)
+   body.evaluate('element=>element.scrollIntoView({block:"start"})')
+   panel.wait_for_function('()=>{const element=document.querySelector(".prompt-original textarea");return element.scrollHeight<=element.clientHeight+1}')
+   assert body.bounding_box()['height']>short*3;assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+  entry.click();entry.click();expect(body).to_have_value(text);panel.wait_for_function('()=>{const element=document.querySelector(".prompt-original textarea");return element.scrollHeight<=element.clientHeight+1}')
+  library.get_by_role('button',name='取消修改',exact=True).click();expect(body).to_have_value('favorites first raw');assert body.bounding_box()['height']<=short+1
+  worker.evaluate("async text=>{const {promptLibrary}=await chrome.storage.local.get('promptLibrary');promptLibrary.items[0].content=text;await chrome.storage.local.set({promptLibrary})}",text)
+  expect(body).to_have_value(text);panel.wait_for_function('()=>{const element=document.querySelector(".prompt-original textarea");return element.scrollHeight<=element.clientHeight+1}')
+  fallback=panel.evaluate("()=>[...document.styleSheets].flatMap(sheet=>[...sheet.cssRules]).filter(rule=>rule instanceof CSSSupportsRule&&rule.conditionText.replaceAll(' ','')==='not(field-sizing:content)').flatMap(rule=>[...rule.cssRules].map(style=>style.cssText)).join('\\n')")
+  assert fallback,'Missing textarea sizing fallback';panel.add_style_tag(content=fallback+'\n.prompt-original textarea{field-sizing:fixed!important}')
+  for width in [320,640]:
+   panel.set_viewport_size(dict(width=width,height=900));body.fill(text+'追加正文\n')
+   panel.wait_for_function('()=>{const element=document.querySelector(".prompt-original textarea");return element.scrollHeight<=element.clientHeight+1}')
+  panel.screenshot(path='/tmp/domain-prompt-full-body.png');assert not writes
+
+cases['prompt-body-expansion']=prompt_body_expansion
 failed=[]
 with sync_playwright() as p:
  for name in sys.argv[1:] or cases:

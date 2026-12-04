@@ -1,4 +1,5 @@
 import {siteSearchTarget} from '../../shared/site-search'
+import {isPerplexityPage} from './tool-bindings'
 import { websiteStages } from '../../shared/website-classification'
 import { readAhrefsPage } from './ahrefs-reader'
 import {readAhrefsKeywords} from './ahrefs-keywords-reader'
@@ -186,7 +187,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    const [tab]=await activeTab(message)
    // Chrome withholds tab.url before the optional host grant; keep authorization reachable.
    const permission=await browser.permissions.contains({origins:['https://app.ahrefs.com/*']})?{}:{permissionRequired:true}
-   if(!tab?.id||!siteSearchTarget(tab.url||'')&&!/^https:\/\/(?:search\.google\.com\/search-console\/performance\/search-analytics|app\.ahrefs\.com\/(?:dashboard|site-explorer\/organic-keywords))(?:[?#]|$)/.test(tab.url||''))return {watching:false,...permission}
+   if(!tab?.id||!isPerplexityPage(tab.url||'')&&!siteSearchTarget(tab.url||'')&&!/^https:\/\/(?:search\.google\.com\/search-console\/performance\/search-analytics|app\.ahrefs\.com\/(?:dashboard|site-explorer\/organic-keywords))(?:[?#]|$)/.test(tab.url||''))return {watching:false,...permission}
    if(tab.url.startsWith('https://app.ahrefs.com/')&&permission.permissionRequired)return {watching:false,...permission}
    await browser.scripting.executeScript({target:{tabId:tab.id},files:['collector-watch.js']})
    return {watching:true,...permission}

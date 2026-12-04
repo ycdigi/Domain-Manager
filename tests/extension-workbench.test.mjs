@@ -379,6 +379,21 @@ test('toolbar opens the side panel without replacing pending content unless text
  assert.equal(t.state.pendingCapture.url,'https://example.test/whole-page');assert.equal(t.state.pendingCapture.text,'');assert.equal(opened.length,6);assert.equal(notifications.length,6);assert.equal(notifications[0].type,'PAGE_CONTEXT_CHANGED');assert.equal(notifications[0].windowId,3)
 })
 
+test('Perplexity prompt routing requires the requested sentence on the exact HTTPS host',async()=>{
+ const {isPerplexityPage,perplexityPromptReady}=await server.ssrLoadModule('/extension/src/tool-bindings.ts')
+ const phrase='请阅读下面的文章,判断是否有价值。有价值才继续,把可复用的方法提炼成极简的通用提示词,并结合我的业务场景给出迁移方向。'
+ for(const url of ['https://www.perplexity.ai/search/article','https://perplexity.ai/search/article']){
+  assert.equal(isPerplexityPage(url),true)
+  assert.equal(perplexityPromptReady(url,phrase),true)
+  assert.equal(perplexityPromptReady(url,'引言\n'+phrase.replaceAll(',','，\n')+'\n只完成以下任务'),true)
+  assert.equal(perplexityPromptReady(url,'普通对话'),false)
+  assert.equal(perplexityPromptReady(url,phrase.slice(0,-5)),false)
+ }
+ for(const url of ['https://www.perplexity.ai.evil.test/','https://evil.test/?url=https://www.perplexity.ai','https://app.perplexity.ai/','http://www.perplexity.ai/','invalid']){
+  assert.equal(isPerplexityPage(url),false);assert.equal(perplexityPromptReady(url,phrase),false)
+ }
+})
+
 test('collector watching injects only on supported granted report hosts and never calls the service',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport(),injected=[]
  let url='https://example.test/article',allowed=false
@@ -393,8 +408,9 @@ test('collector watching injects only on supported granted report hosts and neve
  allowed=true;assert.deepEqual(await bridge({type:'WATCH_COLLECTOR'}),{watching:true})
  url='https://search.google.com/search-console/performance/search-analytics?breakdown=date'
  assert.deepEqual(await bridge({type:'WATCH_COLLECTOR'}),{watching:true})
- for(const invalid of ['https://app.ahrefs.com/site-explorer/overview','https://app.ahrefs.com/dashboard-evil','https://search.google.com.evil.test/search-console/performance/search-analytics']){url=invalid;assert.deepEqual(await bridge({type:'WATCH_COLLECTOR'}),{watching:false})}
- assert.equal(injected.length,2);assert.deepEqual(injected[0],{target:{tabId:9},files:['collector-watch.js']});assert.equal(t.reads.length,0)
+ for(const page of ['https://www.perplexity.ai/search/article','https://perplexity.ai/search/article']){url=page;assert.deepEqual(await bridge({type:'WATCH_COLLECTOR'}),{watching:true})}
+ for(const invalid of ['https://app.ahrefs.com/site-explorer/overview','https://app.ahrefs.com/dashboard-evil','https://search.google.com.evil.test/search-console/performance/search-analytics','https://www.perplexity.ai.evil.test/search/article','http://www.perplexity.ai/']){url=invalid;assert.deepEqual(await bridge({type:'WATCH_COLLECTOR'}),{watching:false})}
+ assert.equal(injected.length,4);assert.deepEqual(injected[0],{target:{tabId:9},files:['collector-watch.js']});assert.equal(t.reads.length,0)
 })
 
 test('all page readers explain missing host grants without changing drafts or calling D1',async()=>{
@@ -496,6 +512,11 @@ test('collector updates follow SPA URLs while rejecting stale frames, tabs and o
  assert.equal(collectorStateForPage({...message,state:{...state,kind:'ahrefs'}},sender,page,'extension'),null)
  const ahrefs='https://app.ahrefs.com/dashboard?tab=overview&page=2',ahrefsState={url:ahrefs,kind:'ahrefs',ready:true,reason:'Ready'}
  assert.deepEqual(collectorStateForPage({type:'COLLECTOR_STATE',state:ahrefsState},{...sender,url:'https://app.ahrefs.com/dashboard?page=1',tab:{id:9,url:ahrefs}},{tabId:9,url:ahrefs},'extension'),ahrefsState)
+ const perplexity='https://www.perplexity.ai/search/two',promptState={url:perplexity,kind:'prompts',ready:true,reason:'匹配提示词收集场景'}
+ const promptSender={...sender,url:'https://www.perplexity.ai/search/one',tab:{id:9,url:perplexity}},promptMessage={type:'COLLECTOR_STATE',state:promptState},promptPage={tabId:9,url:perplexity}
+ assert.deepEqual(collectorStateForPage(promptMessage,promptSender,promptPage,'extension'),promptState)
+ assert.equal(collectorStateForPage(promptMessage,{...promptSender,frameId:1},promptPage,'extension'),null)
+ assert.equal(collectorStateForPage(promptMessage,{...promptSender,url:'https://example.test/'},promptPage,'extension'),null)
 })
 
 

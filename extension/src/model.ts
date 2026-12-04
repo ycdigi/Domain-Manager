@@ -1,4 +1,5 @@
 import {siteSearchTarget} from '../../shared/site-search'
+import {isPerplexityPage} from './tool-bindings'
 import { websiteStages,type WebsiteStage } from '../../shared/website-classification'
 import { isValidDate } from '../../functions/utils/domain-validation'
 import type {CollectorState} from './collector-watch'
@@ -9,7 +10,7 @@ export const collectorStateForPage=(message:any,sender:any,page:{tabId:number;ur
   // MessageSender.url can retain the document's initial URL after same-document navigation.
   // The current tab URL and reported URL must still match the sidebar exactly.
   if(source.origin!==current.origin)return null
-  const kind=current.origin==='https://search.google.com'&&current.pathname==='/search-console/performance/search-analytics'?'gsc':current.origin==='https://app.ahrefs.com'&&['/dashboard','/site-explorer/organic-keywords'].includes(current.pathname)?'ahrefs':siteSearchTarget(current.href)?'site-search':null
+  const kind=current.origin==='https://search.google.com'&&current.pathname==='/search-console/performance/search-analytics'?'gsc':current.origin==='https://app.ahrefs.com'&&['/dashboard','/site-explorer/organic-keywords'].includes(current.pathname)?'ahrefs':siteSearchTarget(current.href)?'site-search':isPerplexityPage(current.href)?'prompts':null
   return kind&&message.state.kind===kind?message.state:null
  }catch{return null}
 }

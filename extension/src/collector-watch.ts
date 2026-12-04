@@ -4,8 +4,9 @@ import { readGscPage } from './gsc-reader'
 import { readAhrefsPage } from './ahrefs-reader'
 import {readAhrefsKeywords} from './ahrefs-keywords-reader'
 import { collectorRevision } from './collector-revision'
+import {isPerplexityPage,perplexityPromptReady} from './tool-bindings'
 declare const chrome:any
-export type CollectorState={url:string;kind:'gsc'|'ahrefs'|'site-search';ready:boolean;report?:'keywords';mode?:'pages'|'daily';reason:string;revision?:string;preparable?:boolean;account?:string;pairReady?:boolean;resourcesReady?:boolean}
+export type CollectorState={url:string;kind:'gsc'|'ahrefs'|'site-search'|'prompts';ready:boolean;report?:'keywords';mode?:'pages'|'daily';reason:string;revision?:string;preparable?:boolean;account?:string;pairReady?:boolean;resourcesReady?:boolean}
 // Runs in Chrome's isolated world. Only availability metadata leaves the page.
 const host=globalThis as typeof globalThis&{__dmCollector?:{stop:()=>void;keyword:{url:string;rows:string;blocked:string}}}
 const keyword=host.__dmCollector?.keyword||{url:'',rows:'',blocked:''}
@@ -14,7 +15,10 @@ host.__dmCollector?.stop()
  let last='',timer:ReturnType<typeof setTimeout>|undefined
  const refresh=()=>{
   let state:CollectorState
-  if(location.origin==='https://search.google.com'){
+  if(isPerplexityPage(location.href)){
+   const content=document.querySelector<HTMLElement>('main,[role="main"]')||document.body
+   state={url:location.href,kind:'prompts',ready:perplexityPromptReady(location.href,content?.getClientRects().length?content.innerText:''),reason:'匹配提示词收集场景'}
+  }else if(location.origin==='https://search.google.com'){
    const daily=['date','day'].includes(new URL(location.href).searchParams.get('breakdown')||'')
    const result=readGscPage(daily?'daily':'pages')
    const ready='pages' in result&&Boolean(daily?result.daily?.length:result.pages?.length)
@@ -47,7 +51,7 @@ host.__dmCollector?.stop()
  // Coalesce DOM updates; no polling, API calls or background site navigation.
  const schedule=()=>{clearTimeout(timer);timer=setTimeout(refresh,200)}
  const observer=new MutationObserver(schedule)
- observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','aria-selected','aria-checked','aria-busy','aria-hidden','aria-sort','disabled','data-numeric-value','data-string-value','style','class']})
+ observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','aria-selected','aria-checked','aria-busy','aria-hidden','aria-sort','disabled','data-numeric-value','data-string-value','style','class','hidden']})
  const stop=()=>{observer.disconnect();clearTimeout(timer);window.removeEventListener('pageshow',schedule);window.removeEventListener('popstate',schedule);document.removeEventListener('visibilitychange',schedule)}
  host.__dmCollector={stop,keyword}
  window.addEventListener('pageshow',schedule)

@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "网站管理助手（私有）",
-  "version": "0.4.39",
+  "version": "0.4.40",
   "minimum_chrome_version": "116",
   "description": "Markdown 编辑、网站文章库、GSC 榜单、网站待办与提示词的私人侧栏。",
   "permissions": ["sidePanel", "storage", "contextMenus", "activeTab", "scripting", "tabs"],
-  "host_permissions": ["https://search.google.com/*", "https://domain-manager-4j0.pages.dev/*", "https://www.google.com/*", "https://www.google.com.hk/*", "https://www.google.de/*"],
+  "host_permissions": ["https://search.google.com/*", "https://domain-manager-4j0.pages.dev/*", "https://www.google.com/*", "https://www.google.com.hk/*", "https://www.google.de/*", "https://www.perplexity.ai/*", "https://perplexity.ai/*"],
   "optional_permissions": ["clipboardWrite"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "background": {"service_worker": "background.js", "type": "module"},

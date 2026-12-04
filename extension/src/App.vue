@@ -54,9 +54,9 @@
    <section v-else><PromptLibrary ref="activeTool" :adding="promptOpen" @add="promptOpen=!promptOpen" @busy="childBusy=$event">
    <div v-if="promptOpen" id="prompt-add-form" class="prompt-collection"><form aria-label="快捷添加提示词" @submit.prevent="savePrompt">
     <div class="field-heading"><label for="prompt-raw">粘贴原始内容</label><div class="inline"><IconButton icon="read" label="读取选中文字" @click="capturePrompt" :disabled="busy" /><IconButton icon="search" label="识别" @click="recognizePrompt" :disabled="busy||!ui.promptPaste.trim()" /></div></div><textarea id="prompt-raw" v-model="ui.promptPaste" rows="5" placeholder="【提示词标题】运营.检查页面&#10;这里是提示词正文" />
-    <template v-if="ui.prompt"><label for="prompt-category">分类</label><input id="prompt-category" v-model="ui.prompt.category_name" maxlength="50" /><label for="prompt-title">标题</label><input id="prompt-title" v-model="ui.prompt.title" maxlength="200" required /><label for="prompt-body">正文</label><textarea id="prompt-body" v-model="ui.prompt.content" rows="6" required maxlength="100000" /><button class="primary" type="submit" :disabled="busy"><ActionIcon name="plus" />{{ busy?'正在保存…':'添加提示词' }}</button></template>
-    <button v-if="duplicateId" type="button" @click="showDuplicate" :disabled="busy"><ActionIcon name="preview" />查看已有条目</button><details v-if="duplicate" open><summary>{{ duplicate.title }}</summary><pre>{{ duplicate.content }}</pre></details>
-   <InlineNotice v-model="notice" /></form></div></PromptLibrary></section>
+    <div v-if="ui.prompt" id="prompt-editor" class="prompt-editor"><div class="prompt-metadata"><div><label for="prompt-category">分类</label><input id="prompt-category" v-model="ui.prompt.category_name" maxlength="50" /></div><div><label for="prompt-title">标题</label><input id="prompt-title" v-model="ui.prompt.title" maxlength="200" required /></div></div><label for="prompt-body">正文</label><textarea id="prompt-body" v-model="ui.prompt.content" rows="16" required maxlength="100000" /><button class="primary" type="submit" :disabled="busy"><ActionIcon name="plus" />{{ busy?'正在保存…':'添加提示词' }}</button>
+     <button v-if="duplicateId" type="button" @click="showDuplicate" :disabled="busy"><ActionIcon name="preview" />查看已有条目</button><details v-if="duplicate" open><summary>{{ duplicate.title }}</summary><pre>{{ duplicate.content }}</pre></details>
+    </div><InlineNotice v-model="notice" /></form></div></PromptLibrary></section>
   </template>
  </main>
  <QuickBar v-if="authenticated" :busy="busy" :permission-required="ahrefsPermissionRequired" @action="shortcut" />
@@ -108,7 +108,7 @@ const ahrefsCollector=ref<{capture:(authorized?:boolean,canApply?:()=>boolean)=>
 const keywordCollector=ref<{capture:(authorized?:boolean)=>Promise<void>;flushDraft:()=>Promise<void>}>()
 const activeTool=ref<{flushDraft:()=>Promise<void>;refresh?:()=>Promise<void>}>()
 const flushDrafts=async()=>{await markdownTool.value?.flushDraft();await activeTool.value?.flushDraft?.();await ahrefsCollector.value?.flushDraft?.();await keywordCollector.value?.flushDraft?.();await siteSearchCollector.value?.flushDraft?.();try{await uiWriter.flush()}catch{throw new Error('本机草稿保存失败，请保留当前侧栏并重试')}}
-const changeTab=(tab:string)=>run(async()=>{await readCurrent();await flushDrafts();routedPage=pageIdentity.value;ui.tab=tab})
+const changeTab=(tab:string)=>run(async()=>{await readCurrent();await flushDrafts();manualToolPage=pageIdentity.value;routedPage=pageIdentity.value;ui.tab=tab})
 declare const chrome:any
 const origin=ref(defaultOrigin),username=ref(''),password=ref(''),authenticated=ref(false),rootBusy=ref(false),childBusy=ref(false),error=ref(''),notice=ref(''),sites=ref<SiteOption[]>([]),pending=ref<any>(null)
 const busy=computed(()=>rootBusy.value||childBusy.value)
@@ -158,20 +158,22 @@ const pageStatus=computed(()=>{
 })
 let following=false,followBlocked=''
 const bindings=ref<ToolBinding[]>([]),bindingsReady=ref(false),bindingsOpen=ref(false),settingsOpen=ref(false)
-let routedPage=''
-const loadBindings=async()=>{bindingsReady.value=false;routedPage='';const stored=await rpc({type:'TOOL_DRAFT',key:'bindings:global'});if(stored!=null)requireDraftVersion(stored,2);bindings.value=stored==null?defaultToolBindings.map(rule=>({...rule})):validateToolBindings(stored.rules);bindingsReady.value=true}
-const bindingsSaved=(rules:ToolBinding[])=>{bindings.value=rules;routedPage=''}
+let routedPage='',routedPromptPage='',manualToolPage=''
+const loadBindings=async()=>{bindingsReady.value=false;routedPage='';routedPromptPage='';manualToolPage='';const stored=await rpc({type:'TOOL_DRAFT',key:'bindings:global'});if(stored!=null)requireDraftVersion(stored,2);bindings.value=stored==null?defaultToolBindings.map(rule=>({...rule})):validateToolBindings(stored.rules);bindingsReady.value=true}
+const bindingsSaved=(rules:ToolBinding[])=>{bindings.value=rules;routedPage='';manualToolPage='';routedPromptPage=''}
 const followTool=async()=>{
- if(!ready||!authenticated.value||!bindingsReady.value||busy.value||bindingsOpen.value||settingsOpen.value||routedPage===pageIdentity.value)return
- const page=pageIdentity.value,target=toolForPage(currentPage.value.url,bindings.value,Boolean(matchWebsite(sites.value,currentPage.value.url)))
+ const promptMatch=collector.value?.kind==='prompts'&&collector.value.ready
+ if(!ready||!authenticated.value||!bindingsReady.value||busy.value||bindingsOpen.value||settingsOpen.value||manualToolPage===pageIdentity.value||routedPage===pageIdentity.value&&(!promptMatch||routedPromptPage===pageIdentity.value))return
+ const page=pageIdentity.value,target=promptMatch?'prompts':toolForPage(currentPage.value.url,bindings.value,Boolean(matchWebsite(sites.value,currentPage.value.url)))
  routedPage=page
- if(!target||target===ui.tab&&(target!=='quick'||ui.quick.kind==='metrics'))return
+ if(promptMatch)routedPromptPage=page
+ if(!promptMatch&&target===ui.tab&&(target!=='quick'||ui.quick.kind==='metrics'))return
  rootBusy.value=true
- try{await flushDrafts();if(page!==pageIdentity.value||!authenticated.value)return;if(target==='ahrefs')openQuick(currentPage.value.url.startsWith('https://app.ahrefs.com/site-explorer/organic-keywords')?'ahrefs-keywords':'ahrefs');else if(target==='quick')openQuick('metrics');else ui.tab=target}
+ try{await flushDrafts();if(page!==pageIdentity.value||!authenticated.value)return;if(target==='ahrefs')openQuick(currentPage.value.url.startsWith('https://app.ahrefs.com/site-explorer/organic-keywords')?'ahrefs-keywords':'ahrefs');else if(target==='quick')openQuick('metrics');else ui.tab=target;if(promptMatch)promptOpen.value=true}
  catch(cause){error.value=(cause as Error).message}finally{rootBusy.value=false}
 }
-watch(()=>[pageIdentity.value,currentSiteId.value,busy.value,authenticated.value,bindingsReady.value,bindingsOpen.value,settingsOpen.value,bindings.value],()=>{void followTool()},{flush:'post'})
-watch(pageIdentity,value=>{if(ui.manualPage&&ui.manualPage!==value)ui.manualPage='';followBlocked=''},{flush:'sync'})
+watch(()=>[pageIdentity.value,currentSiteId.value,collector.value?.kind,collector.value?.ready,busy.value,authenticated.value,bindingsReady.value,bindingsOpen.value,settingsOpen.value,bindings.value],()=>{void followTool()},{flush:'post'})
+watch(pageIdentity,value=>{if(ui.manualPage&&ui.manualPage!==value)ui.manualPage='';followBlocked='';manualToolPage='';routedPromptPage=''},{flush:'sync'})
 const followWebsite=async()=>{
  if(!ready||!authenticated.value||!usesWebsite.value||busy.value||bindingsOpen.value||settingsOpen.value||following||followBlocked===pageIdentity.value||ui.manualPage===pageIdentity.value||String(currentSiteId.value||'')===websiteId.value)return
  following=true;rootBusy.value=true
@@ -183,7 +185,7 @@ const switchWebsite=(id:string)=>{const page=pageIdentity.value;void run(async()
 const selectWebsite=(event:Event)=>{const input=event.target as HTMLSelectElement,id=input.value;input.value=websiteId.value;switchWebsite(id)}
 const useCurrentSite=()=>run(async()=>{await flushDrafts();ui.manualPage='';followBlocked='';if(currentSiteId.value)setWebsite(String(currentSiteId.value))})
 const openQuick=(kind:string)=>{ui.quick.kind=kind as typeof ui.quick.kind;ui.tab='quick'}
-const openQuickSafely=(kind:string)=>run(async()=>{await readCurrent();await flushDrafts();routedPage=pageIdentity.value;openQuick(kind)})
+const openQuickSafely=(kind:string)=>run(async()=>{await readCurrent();await flushDrafts();manualToolPage=pageIdentity.value;routedPage=pageIdentity.value;openQuick(kind)})
 const tabChanged=(info?:any)=>{if(!info?.windowId||info.windowId===sidebarWindowId)void readCurrent()}
 const tabUpdated=(_id:number,change:any,tab:any)=>{if(tab.windowId===sidebarWindowId&&tab.active&&(change.url||change.status==='complete'))void readCurrent()}
 const selectedSite=computed(()=>sites.value.find(site=>site.id===Number(websiteId.value)))
@@ -221,7 +223,7 @@ watch(()=>Object.values(gscStatuses).map(status=>status.saved_at),refreshGscCloc
 let localGscRead=0
 const refreshLocalGscStatuses=async()=>{const version=++localGscRead;for(const id of new Set([ui.tab==='gsc'?Number(websiteId.value):0,gscTargetId.value])){if(!id||!gscStatuses[id])continue;const data=await rpc({type:'GSC_STATUS',id,localOnly:true});if(version===localGscRead&&authenticated.value&&data.known&&gscStatuses[id])Object.assign(gscStatuses[id]!,{saved_at:data.gsc_saved_at,known:true,error:''})}}
 const actionCollector=computed(()=>{
- const state=collector.value;if(state?.kind!=='gsc')return state
+ const state=collector.value;if(state?.kind==='prompts')return null;if(state?.kind!=='gsc')return state
  const id=gscTargetId.value,status=gscStatuses[id],site=sites.value.find(site=>site.id===id)
  let reason=''
  if(!id)reason='当前页面未匹配网站'
@@ -335,7 +337,7 @@ const recognizeGsc=()=>run(()=>{if(!ui.manual.confirmed)throw new Error('请先�
 const saveGsc=()=>run(async()=>{if(!websiteId.value||!ui.gsc)throw new Error('请先选择网站并识别数据');if(!eligible.value)throw new Error('距上次 GSC 更新须超过 20 天');if(!gscBelongsToSite(selectedSite.value,ui.gsc.gsc.property))throw new Error('GSC 资源与目标网站不一致');const validation=validateGsc(ui.gsc.gsc,true);if(validation)throw new Error(validation);try{const saved=await rpc({type:'API',path:`/api/websites/${websiteId.value}/top-pages`,method:'POST',body:ui.gsc});if(selectedSite.value)selectedSite.value.gsc_saved_at=saved.gsc_saved_at;gscStatuses[Number(websiteId.value)]={saved_at:saved.gsc_saved_at,known:true,loading:false,error:''};ui.gsc=null;ui.dailyDraft=null;notice.value='GSC 已保存，超过 20 天后可再次更新'}catch(e){const next=(e as any).data?.next_update_at;if(next&&selectedSite.value){selectedSite.value.gsc_saved_at=new Date(Date.parse(next)-gscIntervalMs-1).toISOString();gscStatuses[Number(websiteId.value)]={saved_at:selectedSite.value.gsc_saved_at!,known:true,loading:false,error:''}}throw e}})
 const saveQuick=()=>run(async()=>{const kind=ui.quick.kind,request=quickRequest(ui.quick),saved=await rpc({type:'API',...request});notice.value='已保存到工作区';delete ui.quickDrafts[`${websiteId.value||'none'}:${kind}`];ui.quick={...emptyQuickForm(todayShanghaiDate()),kind,website_id:websiteId.value};await quickReference.value?.refresh();if(['website','domain'].includes(kind)){try{await fetchSites(false);const id=kind==='website'?saved.website?.id:saved.website_id;if(id){ui.manualPage=pageIdentity.value;setWebsite(String(id));notice.value='已保存到工作区'}}catch(cause){error.value='已保存成功，列表刷新失败，请点击刷新网站列表重试：'+(cause as Error).message}}})
 const capturePrompt=()=>run(async()=>{if((ui.promptPaste||ui.prompt)&&!confirm('读取内容将替换当前提示词草稿，是否继续？'))return;const page=await rpc({type:'CAPTURE_PAGE'});if(!page.text?.trim())throw new Error('请先在网页选中文字，或直接粘贴内容');ui.promptPaste=page.text;ui.prompt=null;duplicateId.value=null;duplicate.value=null;await nextTick();document.getElementById('prompt-raw')?.focus()})
-const recognizePrompt=()=>run(()=>{ui.prompt=parsePromptPaste(ui.promptPaste);duplicateId.value=null;duplicate.value=null})
+const recognizePrompt=()=>run(async()=>{ui.prompt=parsePromptPaste(ui.promptPaste);duplicateId.value=null;duplicate.value=null;await nextTick();document.getElementById('prompt-category')?.focus({preventScroll:true});document.getElementById('prompt-editor')?.scrollIntoView({block:'start',behavior:'instant'})})
 watch(()=>ui.promptPaste,()=>{ui.prompt=null;duplicateId.value=null;duplicate.value=null})
 watch(()=>[ui.tab,ui.promptPaste,ui.prompt],()=>{if(ui.tab==='prompts'&&(ui.promptPaste||ui.prompt))promptOpen.value=true},{immediate:true})
 const savePrompt=()=>run(async()=>{if(!ui.prompt)throw new Error('请先识别提示词');const fields=validatePromptFields(ui.prompt);try{await rpc({type:'API',path:'/api/prompts',method:'POST',body:fields});ui.promptPaste='';ui.prompt=null;notice.value='提示词已添加';await activeTool.value?.refresh?.()}catch(e){duplicateId.value=(e as any).data?.existing_id||null;throw e}})
@@ -350,7 +352,7 @@ const shortcut=(key:string)=>{
   if(permission&&!await permission)throw new Error('未允许读取 Ahrefs，请在更多操作中重新授权')
   if(choosingTool)await readCurrent()
   await flushDrafts()
-  if(choosingTool)routedPage=pageIdentity.value
+  if(choosingTool){manualToolPage=pageIdentity.value;routedPage=pageIdentity.value}
   if(key==='bindings'){bindingsOpen.value=true;return}
   if(key==='settings'){settingsOpen.value=true;return}
   if(key==='allow-ahrefs'){await readCurrent();return}

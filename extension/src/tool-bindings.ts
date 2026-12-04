@@ -1,4 +1,9 @@
 import {siteSearchTarget} from '../../shared/site-search'
+export const isPerplexityPage=(value:string)=>{try{return ['https://www.perplexity.ai','https://perplexity.ai'].includes(new URL(value).origin)}catch{return false}}
+export const perplexityPromptReady=(value:string,text:string)=>{
+ const normalize=(content:string)=>content.replace(/[\s，,]/g,'')
+ return isPerplexityPage(value)&&normalize(text).includes(normalize('请阅读下面的文章,判断是否有价值。有价值才继续,把可复用的方法提炼成极简的通用提示词,并结合我的业务场景给出迁移方向。'))
+}
 export const bindingTools=[{key:'context',label:'网站'},{key:'site-search',label:'Site'},{key:'gsc',label:'GSC'},{key:'ahrefs',label:'Ahrefs'},{key:'quick',label:'录入 · 指标'},{key:'prompts',label:'提示词'},{key:'renewal',label:'续费'},{key:'maintenance',label:'维护'},{key:'income',label:'收入'},{key:'markdown',label:'MD'}] as const
 export type BindingTool=typeof bindingTools[number]['key']
 export type ToolBinding={pattern:string;tool:BindingTool;enabled:boolean}
