@@ -600,3 +600,5 @@ API 增加安全结构化日志、耗时和 X-Trace-Id；Tail 只压缩白名单
 生产完整 SQL 已保存在忽略目录 backups，权限 0600；备份副本演练 v1.45／46／47 后 integrity_check=ok，foreign_key_check 无异常。生产已存在 v1.44，仅执行 v1.45／46／47；远程结构验证 45 表、外键通过，网站与域名各 156。现有 monitor Worker 发布版本 2fc0d133-6dfe-49ca-bef5-c30f4945792f，保持每分钟原调度及 OPERATIONS_ENABLED=false。
 
 完整后台服务上线受阻：有效账户密钥请求 R2 返回 10042（账户尚未开通 R2）。不创建不可用队列或停掉原监控；Pages 显式 OPERATIONS_ENABLED=false。jobs／watchdog／Tail 及归档未启用，邮件仍未配置。后续须账户开通 R2、远程 Preview 验收后再切换；本次不能称为全部后台服务已上线。Pages 发布和 Git 回执以本次实际命令为准。
+
+Git 功能提交 8baaf814645da622bc24964e16d7db66a8ea5ac4 已推送 origin/main。Pages 生产发布 1bce232f-c822-4f02-a467-9375718aa4e1 成功，Cloudflare canonical deployment 指向该提交；首页 200，网站摘要、GSC Query、operations 三个私有接口匿名请求均 401 且带 X-Trace-Id。生产登录凭据在 API 中不可读，未执行登录态业务验收，不将匿名检查当作业务读取成功。R2 未开通的后台阻塞保持。
