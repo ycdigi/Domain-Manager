@@ -2,6 +2,7 @@ import type { Env } from '../../types'
 import { checkAuth } from '../../utils/auth'
 import { normalizeDomain, todayShanghaiDate, validateDomain, type DomainInput } from '../../utils/domain-validation'
 import { renewalFields, type RenewalValues } from '../../../shared/domain-renewal'
+import { domainWebsiteStatements } from '../../domain/domain-websites'
 
 type Row=Record<string,unknown>
 const json=(data:unknown,status=200,message='成功')=>Response.json({status,message,data},{status})
@@ -24,8 +25,9 @@ export const onRequestPost:PagesFunction<Env>=async context=>{
    items.push({domain,id:raw.id,changes:raw.changes,expected:raw.expected||{}})
   }
   const db=context.env.DB,current=(await db.prepare(`SELECT * FROM domains WHERE lower(rtrim(domain,'.')) IN (${items.map(()=>'?').join(',')})`).bind(...items.map(item=>item.domain)).all<Row>()).results||[]
-  const byDomain=new Map(current.map(row=>[normalizeDomain(String(row.domain)),row])),writes:D1PreparedStatement[]=[],date=todayShanghaiDate()
+  const byDomain=new Map(current.map(row=>[normalizeDomain(String(row.domain)),row])),writes:D1PreparedStatement[]=[],indices:Array<{write:number;website?:number;linked?:number}>=[],date=todayShanghaiDate()
   for(const item of items){
+   const index:{write:number;website?:number;linked?:number}={write:writes.length};indices.push(index)
    const existing=byDomain.get(item.domain)
    if(item.id&&(!existing||existing.id!==item.id)){writes.push(db.prepare('SELECT * FROM domains WHERE 0'));continue}
    const validation=validateDomain({domain:item.domain,registrar:'',registrar_date:'',expiry_date:'',service_type:'网站',status:'离线',...(item.id?existing:{}),...item.changes} as DomainInput)
@@ -41,11 +43,13 @@ export const onRequestPost:PagesFunction<Env>=async context=>{
     const columns=['domain',...entries.map(([key])=>key),'website_id','is_primary','domain_role','service_type','status','renewal_price_checked_date'],values=[item.domain,...entries.map(([,value])=>value),null,0,'备用域名','网站','离线',item.changes.renewal_price!=null?date:null]
     writes.push(db.prepare(`INSERT INTO domains (${columns.join(',')}) VALUES (${values.map(()=>'?').join(',')}) ON CONFLICT DO NOTHING RETURNING *`).bind(...values))
    }
+   index.website=writes.length;index.linked=writes.length+1
+   writes.push(...domainWebsiteStatements(db,item.domain,{...item.expected,...item.changes},item.id))
   }
   const results=await db.batch(writes),receipts=[]
   for(const [index,item] of items.entries()){
-   const saved=results[index]!.results[0] as Row|undefined
-   if(saved){receipts.push({domain:item.domain,status:item.id?'updated':'created',record:saved});continue}
+   const position=indices[index]!,saved=results[position.write]!.results[0] as Row|undefined,linked=position.linked===undefined?undefined:results[position.linked]!.results[0] as Row|undefined
+   if(saved||linked){receipts.push({domain:item.domain,status:saved&&!item.id?'created':'updated',record:linked||saved,website_created:position.website!==undefined&&Boolean(results[position.website]!.results.length)});continue}
    const latest=await db.prepare("SELECT * FROM domains WHERE lower(rtrim(domain,'.'))=?").bind(item.domain).first<Row>()
    const unchanged=latest&&(!item.id||latest.id===item.id)&&Object.entries(item.changes).every(([key,value])=>latest[key]===value)&&Object.entries(item.expected).every(([key,value])=>Object.prototype.hasOwnProperty.call(item.changes,key)||latest[key]===value)
    receipts.push({domain:item.domain,status:unchanged?'unchanged':'conflict',record:latest,message:unchanged?'数据已一致':'数据库资料已变化，请刷新后核对；未覆盖'})

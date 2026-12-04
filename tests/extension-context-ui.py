@@ -32,8 +32,10 @@ class Handler(BaseHTTPRequestHandler):
     elif current and (not item.get('id') or current['id']!=item['id'] or any(current.get(key) not in [value,changes[key]] for key,value in item.get('expected',{}).items())):status='conflict'
     elif current:current.update(changes);status='updated'
     else:
-     current=dict(id=max([row['id'] for row in renewal_domains] or [0])+1,domain=item['domain'],website_id=None,is_primary=0,status='离线',service_type='网站',**changes);renewal_domains.append(current);status='created'
-    data.append(dict(domain=item['domain'],status=status,record=current,message='数据库资料已变化，请刷新后核对；未覆盖' if status=='conflict' else ''))
+     website_id=max([row['id'] for row in created] or [2])+1
+     created.append(dict(id=website_id,domains=[item['domain']],stage='待评估'))
+     current=dict(id=max([row['id'] for row in renewal_domains] or [0])+1,domain=item['domain'],website_id=website_id,is_primary=1,domain_role='主域名',status='离线',service_type='网站',**changes);renewal_domains.append(current);status='created'
+    data.append(dict(domain=item['domain'],status=status,record=current,website_created=status=='created',message='数据库资料已变化，请刷新后核对；未覆盖' if status=='conflict' else ''))
   elif re.fullmatch('/api/websites/[0-9]+',path) and self.command=='PATCH' and body.get('lifecycle')=='stopped':
    website_id=int(path.split('/')[-1])
    if renewal_domains is not None:
@@ -778,8 +780,10 @@ def renewal_sync(p):
    panel.once('dialog',lambda dialog:dialog.dismiss());renew.get_by_role('button',name='确认提交 2 项',exact=True).click();assert not writes
    panel.once('dialog',lambda dialog:dialog.accept());renew.get_by_role('button',name='确认提交 2 项',exact=True).click();expect(renew.get_by_role('status')).to_contain_text('新增 1 · 更新 1')
    assert len(writes)==1 and writes[0][0]=='/api/domains/sync';assert len(writes[0][1]['items'])==2
-   assert writes[0][1]['items'][0]['expected']['registrar_date']=='2026-01-01';assert renewal_domains[-1]['website_id'] is None
+   assert writes[0][1]['items'][0]['expected']['registrar_date']=='2026-01-01';assert renewal_domains[-1]['website_id'] is not None and renewal_domains[-1]['is_primary']==1
+   expect(renew.get_by_role('status')).to_contain_text('新建网站 1')
    expect(rows).to_have_count(0);expect(renew.get_by_label('续费页面内容',exact=True)).to_have_value('')
+   nav(panel,'网站');expect(panel.get_by_label('目标网站',exact=True).locator('option').filter(has_text='new.test')).to_have_count(1)
    panel.reload();nav(panel,'续费');expect(renew.locator('.renewal-row')).to_have_count(0)
    queue=renew.get_by_role('region',name='90 天内到期',exact=True);expect(queue.get_by_role('listitem')).to_have_count(1)
    stop=queue.get_by_role('button',name='停止 alias.test 所属网站',exact=True)

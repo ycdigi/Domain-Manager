@@ -117,17 +117,19 @@ test('the offline status queue only writes validated domain status fields', asyn
 })
 
 
-test('domain assets include unassigned domains and keep domain-only fields separate', async () => {
+test('new domain assets create their website while historic unassigned domains remain readable', async () => {
   await call(sites.onRequestPost, context('/api/websites', { name: 'Domains', domain: { domain: 'assigned.test', registrar: 'r', registrar_date: '2026-01-01', expiry_date: '2027-01-01', service_type: '网站' } }, 'POST'), 201)
   await call(domains.onRequestPost, context('/api/domains', { domain: 'unassigned.test', registrar: 'r', registrar_date: '2026-01-01', expiry_date: '2027-01-01', service_type: '网站' }, 'POST'), 201)
+  store.sql("INSERT INTO domains(domain,registrar,registrar_date,expiry_date,service_type,is_primary,domain_role) VALUES('historic.test','r','2026-01-01','2027-01-01','网站',0,'备用域名')")
   const rows = await call(domains.onRequestGet, context('/api/domains'))
-  assert.deepEqual(rows.map(row => row.domain).sort(), ['assigned.test', 'unassigned.test'])
-  assert.equal(rows.find(row => row.domain === 'unassigned.test').website_id, null)
+  assert.deepEqual(rows.map(row => row.domain).sort(), ['assigned.test', 'historic.test', 'unassigned.test'])
+  assert.ok(rows.find(row => row.domain === 'unassigned.test').website_id)
+  assert.equal(rows.find(row => row.domain === 'historic.test').website_id, null)
 })
 
 test('legacy domain arrays are rejected before changing asset data', async () => {
   const asset = { domain: 'legacy.test', registrar: 'r', registrar_date: '2026-01-01', expiry_date: '2027-01-01', service_type: '网站' }
-  await call(domains.onRequestPost, context('/api/domains', asset, 'POST'), 201)
+  store.sql("INSERT INTO domains(domain,registrar,registrar_date,expiry_date,service_type,is_primary,domain_role) VALUES('legacy.test','r','2026-01-01','2027-01-01','网站',0,'备用域名')")
   await call(importData.onRequestPost, context('/api/backups', [asset], 'POST'), 400)
   assert.equal(store.sql('SELECT COUNT(*) AS n FROM websites')[0].n, 0)
   assert.equal(store.sql('SELECT website_id FROM domains')[0].website_id,null)
@@ -136,7 +138,7 @@ test('legacy domain arrays are rejected before changing asset data', async () =>
 test('an unassigned domain can be attached, but a website keeps at least one domain', async () => {
   await call(sites.onRequestPost, context('/api/websites', { name: 'Attach', domain: { domain: 'attach.test', registrar: 'r', registrar_date: '2026-01-01', expiry_date: '2027-01-01', service_type: '网站' } }, 'POST'), 201)
   const original = store.sql("SELECT id FROM domains WHERE domain='attach.test';")[0].id
-  const detached = await call(domains.onRequestPost, context('/api/domains', { domain: 'free.test', registrar: 'r', registrar_date: '2026-01-01', expiry_date: '2027-01-01', service_type: '网站' }, 'POST'), 201)
+  const detached = store.sql("INSERT INTO domains(domain,registrar,registrar_date,expiry_date,service_type,is_primary,domain_role) VALUES('free.test','r','2026-01-01','2027-01-01','网站',0,'备用域名') RETURNING id")[0]
   await call(domainEdit.onRequestPatch, context(`/api/domains/${detached.id}`, { website_id: 1 }, 'PATCH', false, String(detached.id)))
   assert.equal(store.sql('SELECT website_id FROM domains WHERE domain=?', ['free.test'])[0].website_id, 1)
   assert.deepEqual(store.sql("SELECT id,domain,website_id FROM domains ORDER BY id;"), [{ id: original, domain: 'attach.test', website_id: 1 }, { id: detached.id, domain: 'free.test', website_id: 1 }])
@@ -362,7 +364,7 @@ test('portfolio backup snapshot restores websites, domains, tasks, income and ef
   store.sql("INSERT INTO adsense_accounts (name, owner) VALUES ('main', 'self');")
   await call(sites.onRequestPost, context('/api/websites', { name: 'Backup', domain: { domain: 'backup.test', registrar: 'r', registrar_date: '2026-01-01', expiry_date: '2027-01-01', service_type: '网站' } }, 'POST'), 201)
   store.sql("UPDATE websites SET adsense_account_id=1, adsense_connected='已开通', adsense_opened_date='2026-02-01' WHERE id=1;")
-  await call(domains.onRequestPost, context('/api/domains', { domain: 'free-backup.test', registrar: 'r', registrar_date: '2026-01-01', expiry_date: '2027-01-01', service_type: '网站' }, 'POST'), 201)
+  store.sql("INSERT INTO domains(domain,registrar,registrar_date,expiry_date,service_type,is_primary,domain_role) VALUES('free-backup.test','r','2026-01-01','2027-01-01','网站',0,'备用域名')")
   await call(tasks.onRequestPost, context('/api/websites/1/tasks', { task_type: '内容', title: 'Write article' }, 'POST'), 201)
   await call(tasks.onRequestPost, context('/api/websites/1/tasks', { task_type: '内容', title: 'Write article', description: 'Second article' }, 'POST'), 201)
   await call(notes.onRequestPost, context('/api/websites/1/ai-notes', { kind: 'AI提示词', content: 'Backup note' }, 'POST'), 201)

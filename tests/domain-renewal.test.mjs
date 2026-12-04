@@ -134,7 +134,7 @@ test('renewal writes and lifecycle edits invalidate the domain catalog without l
  await bridge({type:'CATALOG',kind:'domains'});assert.equal(calls.length,5)
  assert.equal(state.toolDrafts['renewal:global'].raw,'Keep')
 })
-test('batch sync creates unassigned assets, compares expected fields atomically and returns retry-safe row receipts',async()=>{
+test('batch sync creates a primary website per new domain, preserves existing ownership and returns retry-safe receipts',async()=>{
  const store=database();store.init()
  try{
   store.sql("INSERT INTO websites(id,name) VALUES(7,'Existing'); INSERT INTO domains(id,website_id,domain,registrar,registrar_date,expiry_date,service_type) VALUES(3,7,'EXAMPLE.test.','Other','2026-01-01','2027-01-01','网站')")
@@ -146,8 +146,12 @@ test('batch sync creates unassigned assets, compares expected fields atomically 
   const response=await call();assert.equal(response.status,200);const saved=(await response.json()).data
   assert.deepEqual(saved.map(row=>row.status),['updated','created'])
   const old=store.sql('SELECT * FROM domains WHERE id=3')[0];assert.equal(old.website_id,7);assert.equal(old.is_primary,1);assert.equal(old.registrar,'Other');assert.equal(old.renewal_price,12.5);assert.ok(old.renewal_price_checked_date)
-  const added=store.sql("SELECT * FROM domains WHERE domain='new.test'")[0];assert.equal(added.website_id,null);assert.equal(added.is_primary,0);assert.equal(added.status,'离线')
+  const added=store.sql("SELECT * FROM domains WHERE domain='new.test'")[0];assert.ok(added.website_id);assert.equal(added.is_primary,1);assert.equal(added.domain_role,'主域名');assert.equal(added.status,'离线')
+  assert.equal(saved[1].record.website_id,added.website_id);assert.equal(saved[1].website_created,true)
+  assert.equal(store.sql('SELECT name FROM websites WHERE id=?',[added.website_id])[0].name,'new.test')
+  assert.equal(store.sql('SELECT domain_id FROM website_monitors WHERE website_id=?',[added.website_id])[0].domain_id,added.id)
   assert.deepEqual((await (await call()).json()).data.map(row=>row.status),['unchanged','unchanged'])
+  assert.equal(store.sql('SELECT COUNT(*) AS count FROM websites')[0].count,2)
   store.sql("UPDATE domains SET expiry_date='2030-01-01' WHERE id=3")
   const retry=(await (await call()).json()).data;assert.equal(retry[0].status,'conflict');assert.equal(retry[1].status,'unchanged')
   assert.equal(store.sql('SELECT expiry_date FROM domains WHERE id=3')[0].expiry_date,'2030-01-01')
@@ -159,6 +163,19 @@ test('batch sync creates unassigned assets, compares expected fields atomically 
   assert.equal((await call([items[1],items[1]])).status,400)
   assert.equal((await call(Array(101).fill(items[1]))).status,400)
   assert.deepEqual(store.sql('PRAGMA foreign_key_check'),[])
+ }finally{store.close()}
+})
+test('domain asset creation without a selected website creates its own website and primary relationship',async()=>{
+ const store=database();store.init()
+ try{
+  const {issueSessionToken}=await server.ssrLoadModule('/functions/utils/auth.ts'),token=await issueSessionToken('test','secret')
+  const {onRequestPost}=await server.ssrLoadModule('/functions/api/domains/index.ts')
+  const create=body=>onRequestPost({env:{DB:store.db,USER:'test',PASS:'secret'},request:new Request('https://example.test/api/domains',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)})})
+  const body={domain:'HOTSHOTPATH.test.',registrar:'Dynadot',registrar_date:'2026-11-29',expiry_date:'2027-11-29',service_type:'网站',status:'离线',domain_role:'主域名'}
+  const response=await create(body);assert.equal(response.status,201)
+  const {data}=await response.json();assert.ok(data.website_id);assert.equal(data.domain,'hotshotpath.test');assert.equal(data.is_primary,1)
+  assert.equal(store.sql('SELECT name FROM websites')[0].name,'hotshotpath.test')
+  assert.equal((await create(body)).status,409);assert.equal(store.sql('SELECT COUNT(*) count FROM websites')[0].count,1)
  }finally{store.close()}
 })
 test('renewal migration preserves assets and metadata survives full backup restore with validation',async()=>{
@@ -198,6 +215,29 @@ test('normal domain create and edit share DNS quote validation and preserve quot
   assert.equal(site.domains[0].dns_config,body.dns_config);assert.equal(site.domains[0].renewal_price,0)
   const readContext=context({});readContext.request=new Request('https://example.test/api/websites',{headers:{Authorization:'Bearer '+token}})
   const list=(await (await sites.onRequestGet(readContext)).json()).data
-  assert.equal(list[0].domains[0].renewal_currency,'USD')
+  assert.equal(list.find(website=>website.id===site.website.id).domains[0].renewal_currency,'USD')
+ }finally{store.close()}
+})
+test('website linking is guarded, atomic and idempotent while keeping DNS, prices and existing assignments',async()=>{
+ const store=database();store.init()
+ try{
+  const {domainWebsiteStatements}=await server.ssrLoadModule('/functions/domain/domain-websites.ts')
+  store.sql("INSERT INTO websites(id,name) VALUES(7,'keep.test'); INSERT INTO domains(id,website_id,domain,registrar,registrar_date,expiry_date,service_type) VALUES(3,7,'keep.test','Other','2026-01-01','2027-01-01','网站'); INSERT INTO domains(id,domain,registrar,registrar_date,expiry_date,service_type,is_primary,domain_role,dns_config,renewal_price,renewal_currency) VALUES(8,'HOTSHOTPATH.test.','Dynadot','2026-11-29','2027-11-29','网站',0,'备用域名','ns1.host.test',12,'USD'),(9,'another.test','Dynadot','2026-11-30','2027-11-30','网站',0,'备用域名',NULL,NULL,NULL)")
+  const before=store.sql('SELECT * FROM domains ORDER BY id')
+  await store.db.batch(domainWebsiteStatements(store.db,'hotshotpath.test',{},8))
+  await store.db.batch(domainWebsiteStatements(store.db,'another.test',{},9))
+  const after=store.sql('SELECT * FROM domains ORDER BY id')
+  assert.deepEqual(after[0],before[0]);assert.equal(after[1].domain,'HOTSHOTPATH.test.');assert.equal(after[1].renewal_price,12);assert.equal(after[1].dns_config,'ns1.host.test')
+  assert.ok(after[1].website_id);assert.ok(after[2].website_id);assert.notEqual(after[1].website_id,after[2].website_id)
+  assert.equal(store.sql('SELECT name FROM websites WHERE id=?',[after[1].website_id])[0].name,'hotshotpath.test')
+  await store.db.batch(domainWebsiteStatements(store.db,'hotshotpath.test',{},8))
+  await store.db.batch(domainWebsiteStatements(store.db,'keep.test',{},3))
+  assert.equal(store.sql('SELECT COUNT(*) count FROM websites')[0].count,3)
+  store.sql("INSERT INTO domains(id,domain,registrar,registrar_date,expiry_date,service_type,is_primary,domain_role) VALUES(10,'fail.test','Dynadot','2026-11-30','2027-11-30','网站',0,'备用域名')")
+  await store.db.batch(domainWebsiteStatements(store.db,'fail.test',{expiry_date:'2030-01-01'},10));assert.equal(store.sql('SELECT COUNT(*) count FROM websites')[0].count,3)
+  store.script("CREATE TRIGGER fail_link BEFORE UPDATE OF website_id ON domains WHEN NEW.id=10 BEGIN SELECT RAISE(ABORT,'link_rejected'); END;")
+  await assert.rejects(store.db.batch(domainWebsiteStatements(store.db,'fail.test',{},10)),/link_rejected/)
+  assert.equal(store.sql('SELECT COUNT(*) count FROM websites')[0].count,3);assert.equal(store.sql('SELECT website_id FROM domains WHERE id=10')[0].website_id,null)
+  assert.deepEqual(store.sql('PRAGMA foreign_key_check'),[])
  }finally{store.close()}
 })

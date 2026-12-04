@@ -20,7 +20,7 @@
       </div></div>
      </details>
     </div>
-    <p class="hint">未识别的字段不覆盖。新增为未分配域名，不新建网站；续费报价不是已支付费用，未注明期限不年化。</p>
+    <p class="hint">新域名同时创建对应网站并设为主域名，已有归属保持。未识别字段不覆盖；续费报价不是已支付费用。</p>
     <button class="primary renewal-submit" type="submit" :disabled="!checkedRows.length||checkedRows.length>100"><ActionIcon name="save" />确认提交 {{ checkedRows.length }} 项</button><p v-if="checkedRows.length>100" class="hint warning">一次最多确认 100 个域名，请分批勾选。</p>
    </template>
    <fieldset v-else-if="selected" class="form-section"><legend class="sr-only">到期日核对</legend>
@@ -50,8 +50,8 @@ import { completeRenewals,compareRenewals,normalizeRenewalDomain,renewalLabels,t
 import { expiringDomains } from './model'
 import { isValidDate,todayShanghaiDate } from '../../functions/utils/domain-validation'
 interface DomainDraft {raw:string;expiry_date:string;candidates?:RenewalCandidate[];choices?:Record<string,boolean>}
-type Receipt={domain:string;status:'created'|'updated'|'unchanged'|'conflict';record:ExtensionDomain|null;message?:string}
-const emit=defineEmits<{busy:[value:boolean]}>()
+type Receipt={domain:string;status:'created'|'updated'|'unchanged'|'conflict';record:ExtensionDomain|null;message?:string;website_created?:boolean}
+const emit=defineEmits<{busy:[value:boolean];'sites-changed':[]}>()
 const domains=ref<ExtensionDomain[]>([]),busy=ref(false),error=ref(''),notice=ref(''),loaded=ref(false),today=ref(todayShanghaiDate())
 const draft=reactive({id:'',raw:'',expiry_date:'',domains:{} as Record<string,DomainDraft>,candidates:[] as RenewalCandidate[],choices:{} as Record<string,boolean>})
 const selected=computed(()=>domains.value.find(domain=>String(domain.id)===draft.id)),comparisons=computed(()=>compareRenewals(draft.candidates,domains.value)),dueDomains=computed(()=>expiringDomains(domains.value,today.value))
@@ -125,6 +125,8 @@ const submit=async(rows:Array<{domain:string;id?:number;changes:RenewalValues;ex
  if(!draft.candidates.length&&succeeded.size===rows.length){draft.raw='';draft.expiry_date='';if(draft.id)delete draft.domains[draft.id]}
  const counts=(status:Receipt['status'])=>receipts.filter(receipt=>receipt.status===status).length
  notice.value=`新增 ${counts('created')} · 更新 ${counts('updated')} · 已一致 ${counts('unchanged')}`
+ const websitesCreated=receipts.filter(receipt=>receipt.website_created&&receipt.status!=='conflict').length
+ if(websitesCreated){notice.value+=` · 新建网站 ${websitesCreated}`;emit('sites-changed')}
  if(counts('conflict'))error.value=`${counts('conflict')} 项数据库资料已变化，未覆盖；请刷新后重新核对，待提交资料已保留`
  await flushDraft()
 }
@@ -132,7 +134,7 @@ const save=()=>run(async()=>{
  if(comparisons.value.length){
   const rows=checkedRows.value;if(!rows.length||rows.length>100)throw new Error('请勾选 1–100 个可提交域名')
   const creates=rows.filter(row=>row.kind==='create').length
-  if(!confirm(`确认新增 ${creates} 个未分配域名、更新 ${rows.length-creates} 个域名？只提交列出的差异，不修改网站归属；冲突项不会覆盖。`))return
+  if(!confirm(`确认新增 ${creates} 个域名及对应网站、更新 ${rows.length-creates} 个域名？新域名设为对应网站的主域名，已有归属保持；冲突项不会覆盖。`))return
   await submit(rows.map(row=>({domain:row.domain,id:row.id,changes:row.changes,expected:row.expected})))
  }else{
   const target=selected.value;if(!target||!isValidDate(draft.expiry_date))throw new Error('请选择已有域名并填写有效到期日')

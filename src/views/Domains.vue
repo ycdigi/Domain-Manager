@@ -24,7 +24,7 @@
     <el-dialog v-model="dialogVisible" :title="editingId ? '编辑域名' : '新增域名'" width="min(680px, 94vw)" destroy-on-close>
       <el-form label-position="top" class="page-form page-form-grid" @submit.prevent="saveDomain">
         <el-form-item label="域名" required><el-input v-model="form.domain" maxlength="255" /></el-form-item>
-        <el-form-item label="所属网站"><el-select v-model="form.website_id" clearable placeholder="保持为未分配"><el-option v-for="site in websites" :key="site.id" :label="site.name" :value="site.id" /></el-select></el-form-item>
+        <el-form-item label="所属网站"><el-select v-model="form.website_id" clearable :placeholder="editingId ? '未分配' : '自动新建对应网站'"><el-option v-for="site in websites" :key="site.id" :label="site.name" :value="site.id" /></el-select></el-form-item>
         <el-form-item label="注册商" required><el-input v-model="form.registrar" /></el-form-item>
         <el-form-item label="注册商链接"><el-input v-model="form.registrar_link" /></el-form-item>
         <el-form-item label="注册日期" required><el-date-picker v-model="form.registrar_date" type="date" value-format="YYYY-MM-DD" /></el-form-item>

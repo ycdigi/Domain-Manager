@@ -49,7 +49,7 @@
    </form>
    <Maintenance ref="activeTool" v-else-if="ui.tab==='maintenance'" :key="websiteId" :website-id="Number(websiteId)||0" @busy="childBusy=$event" @switch-website="switchWebsite" />
    <Income ref="activeTool" v-else-if="ui.tab==='income'" :website-id="Number(websiteId)||0" @scope="incomeScope=$event" @busy="childBusy=$event" />
-   <Renewal ref="activeTool" v-else-if="ui.tab==='renewal'" @busy="childBusy=$event" />
+   <Renewal ref="activeTool" v-else-if="ui.tab==='renewal'" @busy="childBusy=$event" @sites-changed="refreshCreatedSites" />
    <MarkdownTool v-else-if="ui.tab==='markdown'" ref="markdownTool" :sites="sites" @busy="childBusy=$event" />
    <section v-else><PromptLibrary ref="activeTool" :adding="promptOpen" @add="promptOpen=!promptOpen" @busy="childBusy=$event">
    <div v-if="promptOpen" id="prompt-add-form" class="prompt-collection"><form aria-label="快捷添加提示词" @submit.prevent="savePrompt">
@@ -250,6 +250,7 @@ const restoreDraft=(draft:any)=>{if(draft!=null)requireDraftVersion(draft,2);swi
 const login=()=>run(async()=>{const service=serviceOrigin(origin.value);if(!await chrome.permissions.request({origins:[service+'/*']}))throw new Error('未允许访问服务地址');await rpc({type:'LOGIN',origin:service,username:username.value,password:password.value});password.value='';const state=await rpc({type:'STATE'});ready=false;localGscRead++;gscRequests.clear();for(const id of Object.keys(gscStatuses))delete gscStatuses[Number(id)];draftOwner=state.owner;restoreDraft(state.draft);authenticated.value=true;await fetchSites(false);await loadBindings();ready=true;await readCurrent();uiWriter.update({draft:ui,owner:draftOwner})})
 const logout=()=>{if(busy.value||!confirm('退出将清除本机所有草稿和待载入内容，是否继续？'))return;return run(async()=>{await rpc({type:'LOGOUT'});markdownTool.value?.discardDraft();authenticated.value=false;bindingsOpen.value=false;settingsOpen.value=false;bindingsReady.value=false;sites.value=[];pending.value=null;Object.assign(ui,blank());password.value=''})}
 const fetchSites=async(force:boolean)=>{sites.value=(await rpc({type:'SITES',force})).sort((a:SiteOption,b:SiteOption)=>(a.domains[0]||'').localeCompare(b.domains[0]||''))}
+const refreshCreatedSites=async()=>{try{await fetchSites(false)}catch{error.value='域名已保存，网站列表刷新失败，请点击刷新网站列表'}}
 const loadSites=(force:boolean)=>run(async()=>{await fetchSites(force);if(['context','maintenance'].includes(ui.tab))await activeTool.value?.refresh?.()})
 const applyPage=(page:any)=>{
  if(!/^https?:/.test(page.url))throw new Error('当前页面不支持收集')

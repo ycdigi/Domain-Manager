@@ -71,6 +71,7 @@ test('compiled renewal batch uses native D1 guarded writes and preserves website
   const db=await renewal.getD1Database('DB'),schema=readFileSync('schema.sql','utf8'),old=schema.match(/CREATE TABLE IF NOT EXISTS domains \([\s\S]*?\n\);/)[0].replace(/^    (?:dns_config|renewal_price|renewal_currency|renewal_period_months|renewal_price_checked_date) .*\n/gm,'')
   const migration=readFileSync('scripts/migrations/schema-migration-v1.42.0.sql','utf8').split(';').filter(sql=>sql.trim()).map(sql=>db.prepare(sql))
   await db.batch([db.prepare('CREATE TABLE websites(id INTEGER PRIMARY KEY,name TEXT,lifecycle TEXT)'),db.prepare(old),...migration,db.prepare("CREATE UNIQUE INDEX uq_domains_normalized_name ON domains(lower(rtrim(domain,'.')))"),db.prepare("INSERT INTO websites VALUES(1,'Example','active')"),db.prepare("INSERT INTO domains(id,website_id,domain,registrar,registrar_date,expiry_date,service_type) VALUES(1,1,'EXAMPLE.test.','Dynadot','2026-01-01','2027-01-01','网站')")])
+  await db.batch([db.prepare('CREATE TABLE monitor_ids(id INTEGER PRIMARY KEY AUTOINCREMENT,website_id INTEGER)'),db.prepare('INSERT INTO monitor_ids VALUES(100,1)'),db.prepare('CREATE TRIGGER create_monitor AFTER INSERT ON websites BEGIN INSERT INTO monitor_ids(website_id) VALUES(NEW.id); END')])
   const url='https://example.test/api/domains/sync'
   assert.equal((await renewal.dispatchFetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,401)
   const login=await renewal.dispatchFetch('https://example.test/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test',password:'secret'})}),{data}=await login.json(),headers={Authorization:'Bearer '+data.token,'Content-Type':'application/json'}
@@ -81,8 +82,18 @@ test('compiled renewal batch uses native D1 guarded writes and preserves website
   await db.prepare("UPDATE domains SET expiry_date='2030-01-01' WHERE id=1").run()
   assert.deepEqual((await (await post()).json()).data.map(row=>row.status),['conflict','unchanged'])
   const current=await db.prepare('SELECT * FROM domains WHERE id=1').first();assert.equal(current.website_id,1);assert.equal(current.expiry_date,'2030-01-01');assert.equal(current.dns_config,'ns1.host.test')
-  const added=await db.prepare("SELECT * FROM domains WHERE domain='new.test'").first();assert.equal(added.website_id,null);assert.equal(added.is_primary,0);assert.equal(added.status,'离线')
+  const added=await db.prepare("SELECT * FROM domains WHERE domain='new.test'").first();assert.ok(added.website_id);assert.equal(added.is_primary,1);assert.equal(added.status,'离线')
+  assert.equal((await db.prepare('SELECT name FROM websites WHERE id=?').bind(added.website_id).first()).name,'new.test')
+  assert.equal((await db.prepare('SELECT COUNT(*) count FROM websites').first()).count,2)
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM domains').first()).n,2)
+  const concurrent=()=>renewal.dispatchFetch(url,{method:'POST',headers,body:JSON.stringify({items:[{domain:'concurrent.test',changes:{registrar:'Dynadot',registrar_date:'2026-02-01',expiry_date:'2027-02-01'}}]})})
+  for(const response of await Promise.all([concurrent(),concurrent()]))assert.equal(response.status,200)
+  assert.equal((await db.prepare('SELECT COUNT(*) count FROM websites').first()).count,3)
+  assert.equal((await db.prepare("SELECT COUNT(*) count FROM domains WHERE domain='concurrent.test' AND website_id IS NOT NULL AND is_primary=1").first()).count,1)
+  await db.prepare("CREATE TRIGGER fail_link BEFORE UPDATE OF website_id ON domains WHEN NEW.domain='fail.test' BEGIN SELECT RAISE(ABORT,'link_rejected'); END").run()
+  const failed=await renewal.dispatchFetch(url,{method:'POST',headers,body:JSON.stringify({items:[{domain:'fail.test',changes:{registrar:'Dynadot',registrar_date:'2026-02-01',expiry_date:'2027-02-01'}}]})})
+  assert.equal(failed.status,500);assert.equal((await db.prepare('SELECT COUNT(*) count FROM websites').first()).count,3)
+  assert.equal((await db.prepare("SELECT COUNT(*) count FROM domains WHERE domain='fail.test'").first()).count,0)
   assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[])
  }finally{await renewal.dispose()}
 })

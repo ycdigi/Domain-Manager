@@ -2,6 +2,7 @@ import { cacheDomainFavicon } from '../../domain/favicons'
 import type { Env } from '../../types'
 import { checkAuth } from '../../utils/auth'
 import { normalizeDomain, todayShanghaiDate, validateDomain } from '../../utils/domain-validation'
+import { domainWebsiteStatements } from '../../domain/domain-websites'
 
 const json = (data: unknown, status = 200, message = '成功') => Response.json({ status, message, data }, { status })
 
@@ -34,7 +35,6 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         if (!['主域名', '跳转域名', '备用域名'].includes(String(body.domain_role || '备用域名'))) return json(null, 400, '域名用途无效')
         const normalized = normalizeDomain(String(body.domain))
         if (await context.env.DB.prepare("SELECT id FROM domains WHERE lower(rtrim(domain, '.'))=?").bind(normalized).first()) return json(null, 409, '该域名已存在')
-        if (body.domain_role === '主域名' && websiteId === null) return json(null,400,'主域名必须先关联网站')
         const firstDomain = websiteId !== null && !(await context.env.DB.prepare('SELECT id FROM domains WHERE website_id=? LIMIT 1').bind(websiteId).first())
         const isPrimary = websiteId !== null && (firstDomain || body.domain_role === '主域名' || body.is_primary === true || body.is_primary === 1)
         const writes: D1PreparedStatement[] = []
@@ -43,6 +43,7 @@ export const onRequestPost: PagesFunction<Env> = async context => {
             (website_id, domain, registrar, registrar_link, registrar_date, expiry_date, service_type, status, memo, domain_role, is_primary, dns_config, renewal_price, renewal_currency, renewal_period_months, renewal_price_checked_date)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
             .bind(websiteId, normalized, body.registrar, body.registrar_link || null, body.registrar_date, body.expiry_date, body.service_type, domain.status, body.memo || null, isPrimary ? '主域名' : body.domain_role || '备用域名', isPrimary ? 1 : 0, body.dns_config ?? null, body.renewal_price ?? null, body.renewal_currency ?? null, body.renewal_period_months ?? null, body.renewal_price != null ? todayShanghaiDate() : null))
+        if (websiteId === null) writes.push(...domainWebsiteStatements(context.env.DB, normalized))
         const results = await context.env.DB.batch(writes)
         const result = results[results.length - 1].results[0]
         if (context.waitUntil) context.waitUntil(cacheDomainFavicon(context.env.DB, Number((result as {id:number})?.id)))
