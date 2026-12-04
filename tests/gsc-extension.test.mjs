@@ -70,13 +70,30 @@ test('new GSC captures require per-day data; legacy snapshots remain readable an
  assert.deepEqual(recognizeGscDays('日期\t点击\t展示\tCTR\t平均排名\n2026-11-27\t2\t100\t2%\t12\n2026-11-28\t0\t0\t—\t—'),daily)
 })
 
+test('GSC count labels compact five digits while preserving four-digit and rounding boundaries',async()=>{
+ const {gscCompactCount}=await gsc()
+ for(const [value,expected] of [[0,'0'],[1214,'1214'],[9999,'9999'],[10000,'10K'],[190123,'190.1K'],[999949,'999.9K'],[999950,'1M'],[1250000,'1.3M'],[123456789,'123.5M']])assert.equal(gscCompactCount(value),expected)
+})
+
+test('daily axes add roughly ten percent headroom with readable limits without changing data',async()=>{
+ const {gscDailyPlot}=await gsc()
+ for(const [peak,expected] of [[0,1],[1,2],[10,11],[37,41],[100,110],[3678,4100],[10000,11000]]){
+  const plot=gscDailyPlot([{date:'2026-11-28',clicks:peak,impressions:peak,ctr:null,position:null}],'clicks')
+  assert.equal(plot.max,expected)
+  assert.equal(plot.points[0].clicks,peak)
+  assert.ok(plot.points[0].y>20)
+  assert.equal(plot.points[0].y,150-peak/expected*130)
+ }
+})
+
 test('daily curve uses real date spacing and leaves missing dates disconnected',async()=>{
  const {gscDailyPlot}=await gsc()
  const day=(date,clicks)=>({date,clicks,impressions:clicks*10,ctr:null,position:null})
  const plot=gscDailyPlot([day('2026-11-28',10),day('2026-11-25',0),day('2026-11-26',5)],'clicks')
- assert.equal(plot.max,10);assert.equal(plot.points[0].x,38);assert.equal(plot.points[0].y,150)
- assert.equal(plot.points[1].x,234);assert.equal(plot.points[1].y,85);assert.equal(plot.points[2].x,626);assert.equal(plot.points[2].y,20)
- assert.equal(plot.path,'M38,150 L234,85 M626,20')
+ const middle=150-5/11*130,top=150-10/11*130
+ assert.equal(plot.max,11);assert.equal(plot.points[0].x,38);assert.equal(plot.points[0].y,150)
+ assert.equal(plot.points[1].x,234);assert.equal(plot.points[1].y,middle);assert.equal(plot.points[2].x,626);assert.equal(plot.points[2].y,top)
+ assert.equal(plot.path,`M38,150 L234,${middle} M626,${top}`)
  assert.equal(gscDailyPlot([day('2026-11-28',0)],'clicks').points[0].x,332)
 })
 
@@ -84,9 +101,9 @@ test('optional daily metrics leave unknown values and date gaps disconnected',as
  const {gscDailyPlot}=await gsc()
  const days=[{date:'2026-11-25',clicks:0,impressions:0,ctr:0,position:1},{date:'2026-11-26',clicks:0,impressions:0,ctr:null,position:null},{date:'2026-11-27',clicks:2,impressions:10,ctr:20,position:5},{date:'2026-11-29',clicks:1,impressions:10,ctr:10,position:3}]
  const plot=gscDailyPlot(days,'ctr')
- assert.equal(plot.max,20);assert.equal(plot.points[0].y,150);assert.equal(plot.points[1].y,null)
- assert.equal(plot.path,'M38,150 M332,20 M626,85');assert.ok(!plot.path.includes('NaN'))
- assert.equal(gscDailyPlot(days,'position').max,5)
+ assert.equal(plot.max,22);assert.equal(plot.points[0].y,150);assert.equal(plot.points[1].y,null)
+ assert.equal(plot.path,`M38,150 M332,${150-20/22*130} M626,${150-10/22*130}`);assert.ok(!plot.path.includes('NaN'))
+ assert.equal(gscDailyPlot(days,'position').max,5.5)
  const missing=gscDailyPlot(days.map(day=>({...day,ctr:null})),'ctr');assert.equal(missing.path,'');assert.equal(missing.max,1)
 })
 

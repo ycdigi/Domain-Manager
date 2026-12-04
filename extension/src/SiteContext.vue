@@ -52,7 +52,7 @@ import { todayShanghaiDate } from '../../functions/utils/domain-validation'
 const props=defineProps<{websiteId:number;origin:string;page:{tabId:number;url:string}}>(),emit=defineEmits<{quick:[kind:string];gsc:[];busy:[value:boolean]}>()
 const context=ref<ExtensionContext|null>(null),busy=ref(false),error=ref(''),notice=ref('')
 const actionOpen=ref(false),settingsBusy=ref(false),settings=ref<{flushDraft:()=>Promise<void>}>()
-const clock=ref(Date.now()),today=computed(()=>{clock.value;return todayShanghaiDate()}),dueDomains=computed(()=>expiringDomains(context.value?.domains||[],today.value)),workspaceUrl=computed(()=>`${props.origin}/home?site=${props.websiteId}&section=work`)
+const clock=ref(Date.now()),today=computed(()=>{clock.value;return todayShanghaiDate()}),dueDomains=computed(()=>context.value?.website.lifecycle==='stopped'?[]:expiringDomains(context.value?.domains||[],today.value)),workspaceUrl=computed(()=>`${props.origin}/home?site=${props.websiteId}&section=work`)
 const updateClock=()=>{clock.value=Date.now()}
 type ActionDraft={next_action:string;next_action_due_date:string;next_action_status:string;stage:string}
 const draft=reactive({action:null as ActionDraft|null,actionOriginal:null as ActionDraft|null,taskOriginal:null as Record<string,unknown>|null,taskDrafts:{} as Record<string,any>,task_id:'',status:'处理中',completion_summary:'',result_url:''})

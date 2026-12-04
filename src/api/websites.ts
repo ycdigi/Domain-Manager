@@ -3,11 +3,12 @@ import { cachedGet, cachedValue, updateCachedValue, invalidateData } from '../ut
 
 import { isWebsiteNew } from '../../shared/website-newness'
 import type { WebsiteStage } from '../../shared/website-classification'
+import type { DomainMetadata } from '../../shared/domain-renewal'
 export type { WebsiteStage } from '../../shared/website-classification'
 export type WebsiteTaskType = 'SEO' | '内容' | '技术' | '其他' | 'SEO复查'
 export type WebsiteTaskStatus = '待做' | '处理中' | '已完成' | '待跟进'
 
-export interface WebsiteDomain {
+export interface WebsiteDomain extends DomainMetadata {
   id: number
   website_id: number
   domain: string

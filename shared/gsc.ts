@@ -8,6 +8,7 @@ export interface GscContext {
 export const gscIntervalMs=20*86400000
 export const gscNextUpdate=(saved:string|null|undefined)=>saved?new Date(Date.parse(saved)+gscIntervalMs+1).toISOString():null
 export const gscCanUpdate=(saved:string|null|undefined,now=Date.now())=>!saved||now>Date.parse(saved)+gscIntervalMs
+export const gscCompactCount=(value:number)=>value<10_000?String(value):value>=999_950?Number((value/1_000_000).toFixed(1))+'M':Number((value/1_000).toFixed(1))+'K'
 export const gscPropertyContains=(property:string,url:string)=>{
  try { const page=new URL(url);if(property.startsWith('sc-domain:')){const host=property.slice(10).toLowerCase();return page.hostname===host||page.hostname.endsWith('.'+host)}const resource=new URL(property);return page.origin===resource.origin&&page.pathname.startsWith(resource.pathname) }catch{return false}
 }
@@ -61,7 +62,8 @@ export const recognizeGscDays=(raw:string):GscDay[]=>{
 export type GscMetric='clicks'|'impressions'|'ctr'|'position'
 export const gscDailyPlot=(days:GscDay[],metric:GscMetric)=>{
  const sorted=[...days].sort((a,b)=>a.date.localeCompare(b.date))
- const max=Math.max(1,...sorted.map(day=>day[metric]??0)),start=Date.parse(sorted[0]?.date||''),end=Date.parse(sorted[sorted.length-1]?.date||'')
+ const peak=Math.max(0,...sorted.map(day=>day[metric]??0)),step=Math.max(metric==='clicks'||metric==='impressions'?1:0,10**(Math.floor(Math.log10(peak||1))-1))
+ const max=peak?Number((Math.ceil(peak/step*11/10)*step).toPrecision(12)):1,start=Date.parse(sorted[0]?.date||''),end=Date.parse(sorted[sorted.length-1]?.date||'')
  const points=sorted.map(day=>({...day,x:end===start?332:38+(Date.parse(day.date)-start)/(end-start)*588,y:day[metric]===null?null:150-day[metric]/max*130}))
  const path=points.map((point,index)=>point.y===null?'':`${!index||points[index-1]!.y===null||Date.parse(point.date)-Date.parse(points[index-1]!.date)>86400000?'M':'L'}${point.x},${point.y}`).filter(Boolean).join(' ')
  return {max,points,path}

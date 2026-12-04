@@ -1,26 +1,66 @@
 import { isValidDate } from '../../functions/utils/domain-validation'
-export const recognizeRenewals=(text:string)=>{
- const lines=text.split(/\r?\n/),result:Array<{domain:string;expiry_date:string}>=[]
- const domains=(line:string)=>[...new Set((line.match(/\b[a-z0-9](?:[a-z0-9-]*\.)+[a-z]{2,}\b/gi)||[]).map(v=>v.toLowerCase()))]
- const dates=(line:string)=>[...line.matchAll(/(\d{4})[年/\-](\d{1,2})[月/\-](\d{1,2})日?/g)].map(m=>`${m[1]}-${m[2]!.padStart(2,'0')}-${m[3]!.padStart(2,'0')}`).filter(isValidDate)
- const expiry=/到期|失效日期|expir(?:es|ation|y)?(?:\s*date)?/i
- let current:string|null=null,columns:{domain:number;expiry:number}|null=null
- const cells=(line:string)=>line.includes('\t')?line.split('\t'):line.includes('|')?line.trim().replace(/^\||\|$/g,'').split('|'):null
- for(const line of lines){
-  if(!line.trim()){current=null;columns=null;continue}
-  const found=domains(line),parts=cells(line)
-  if(parts&&!found.length&&parts.some(v=>expiry.test(v))&&parts.some(v=>/域名|domain/i.test(v))){columns={domain:parts.findIndex(v=>/域名|domain/i.test(v)),expiry:parts.findIndex(v=>expiry.test(v))};continue}
-  if(columns&&parts){
-   const names=domains(parts[columns.domain]||''),values=dates(parts[columns.expiry]||'')
-   if(names.length===1&&values.length===1)result.push({domain:names[0]!,expiry_date:values[0]!})
-   continue
+import { isRenewalCurrency,normalizeRenewalDns,renewalColumn,renewalLabels,type RenewalCandidate,type RenewalField } from '../../shared/domain-renewal'
+const renewalDates=(value:string)=>{
+ const numeric=[...value.matchAll(/\b(\d{4})[年/\-](\d{1,2})[月/\-](\d{1,2})(?!\d)日?/g)].map(match=>`${match[1]}-${match[2]!.padStart(2,'0')}-${match[3]!.padStart(2,'0')}`)
+ const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec']
+ const english=[...value.matchAll(/\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})\b/g)].flatMap(match=>{const month=months.indexOf(match[1]!.slice(0,3).toLowerCase());return month<0?[]:[`${match[3]}-${String(month+1).padStart(2,'0')}-${match[2]!.padStart(2,'0')}`]})
+ return [...new Set([...numeric,...english])].filter(isValidDate)
+}
+const renewalPeriod=(value:string)=>{
+ const match=value.match(/(?:^|[\s/（(])(?:(\d+)\s*)?(years?|yrs?|年|months?|mos?|月)\b/i)||value.match(/(?:(\d+)\s*)?(年|月)/)
+ if(!match)return undefined
+ const count=Number(match[1]||1),months=/^(?:year|yr|年)/i.test(match[2]!)?count*12:count
+ return months>=1&&months<=120?months:undefined
+}
+export const recognizeRenewals=(text:string):RenewalCandidate[]=>{
+ const result:RenewalCandidate[]=[],domains=(value:string)=>[...new Set((value.match(/\b[a-z0-9](?:[a-z0-9-]*\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)\b(?![a-z0-9-])/gi)||[]).map(name=>name.toLowerCase()))]
+ let current:RenewalCandidate|null=null,columns:Array<ReturnType<typeof renewalColumn>>|null=null,headers:string[]=[]
+ const issues=(row:RenewalCandidate,message:string)=>{row.issues=[...row.issues||[],message]}
+ const assign=(row:RenewalCandidate,field:RenewalField,value:string|number)=>{if(row[field]!=null&&row[field]!==value)issues(row,renewalLabels[field]+'存在多个值，请核对原文');else row[field]=value}
+ const apply=(row:RenewalCandidate,key:NonNullable<ReturnType<typeof renewalColumn>>,value:string,label='')=>{
+  value=value.trim();if(!value||/^(?:[-—–]+|n\/?a)$/i.test(value))return
+  if(key==='registrar_date'||key==='expiry_date'){
+   const dates=renewalDates(value)
+   if(dates.length!==1)issues(row,(key==='registrar_date'?'注册':'到期')+'日期无效或不唯一')
+   else assign(row,key,dates[0]!)
+  }else if(key==='dns_config'||key==='registrar'){
+   assign(row,key,key==='dns_config'?normalizeRenewalDns({domain:row.domain,dns_config:value}).dns_config as string:value)
+   if(key==='dns_config'&&/(?:\.{3,}|…)/.test(value))issues(row,'DNS 设置显示截断：IP 或首条名称服务器不完整，请补齐或清空以跳过')
   }
-  if(found.length)current=found.length===1?found[0]!:null
-  if(!current||!expiry.test(line))continue
-  const labeled=line.slice(line.search(expiry)),values=dates(labeled)
-  if(values.length===1)result.push({domain:current,expiry_date:values[0]!})
+  else if(key==='renewal_price'){
+   const combined=label+' '+value,currencies=[...new Set((combined.match(/\b[A-Z]{3}\b/g)||[]).filter(isRenewalCurrency))],currency=currencies.length===1?currencies[0]:undefined,amount=value.replace(/(?:\/|per\s+)\s*(?:\d+\s*)?(?:years?|yrs?|年|months?|mos?|月).*$/i,'').match(/\d[\d,]*(?:\.\d+)?/g)
+   if(!currency){issues(row,'续费报价缺少明确币种，请填写三位代码');return}
+   if(amount?.length!==1){issues(row,'续费报价不唯一');return}
+   assign(row,'renewal_price',Number(amount[0]!.replace(/,/g,'')));assign(row,'renewal_currency',currency)
+   const period=renewalPeriod(combined);if(period)assign(row,'renewal_period_months',period)
+  }else if(key==='renewal_currency'){
+   if(isRenewalCurrency(value))assign(row,'renewal_currency',value)
+   else issues(row,'币种须为有效的三位大写货币代码')
+  }else if(key==='renewal_period_months'){
+   const period=renewalPeriod(value);if(period)assign(row,'renewal_period_months',period);else issues(row,'续费期限不明确')
+  }
  }
- return result.filter((item,index)=>result.findIndex(v=>v.domain===item.domain&&v.expiry_date===item.expiry_date)===index)
+ const flush=()=>{if(current?.expiry_date)result.push(current);current=null}
+ for(const line of text.split(/\r?\n/)){
+  if(!line.trim()){flush();columns=null;continue}
+  const parts=line.includes('\t')?line.split('\t'):line.includes('|')?line.trim().replace(/^\||\|$/g,'').split('|'):null
+  if(parts){
+   const mapped=parts.map(renewalColumn)
+   if(mapped.includes('domain')&&mapped.includes('expiry_date')){flush();columns=mapped;headers=parts;continue}
+   if(columns){
+    const names=domains(parts[columns.indexOf('domain')]||'');if(names.length!==1)continue
+    const row:RenewalCandidate={domain:names[0]!},currencyIndex=columns.indexOf('renewal_currency'),periodIndex=columns.indexOf('renewal_period_months')
+    columns.forEach((key,index)=>{if(!key||key==='domain')return;const extra=key==='renewal_price'?' '+(parts[currencyIndex]||'')+' '+(parts[periodIndex]||''):'';apply(row,key,parts[index]||'',(headers[index]||'')+extra)})
+    result.push(row);continue
+   }
+  }
+  const labeled=line.match(/^\s*([^:：\t]+)\s*[:：\t]\s*(.*)$/),key=labeled?renewalColumn(labeled[1]!):null
+  if(key&&key!=='domain'){if(current)apply(current,key,labeled![2]!);continue}
+  const found=domains(labeled&&key==='domain'?labeled[2]!:line)
+  if(found.length){flush();current=found.length===1?{domain:found[0]!}:null}
+ }
+ flush()
+ return result.filter((row,index)=>result.findIndex(other=>JSON.stringify(other)===JSON.stringify(row))===index).map(normalizeRenewalDns)
 }
 export { maintenanceAddress } from '../../shared/extension-maintenance'
 export const recognizeIncome=(text:string)=>{

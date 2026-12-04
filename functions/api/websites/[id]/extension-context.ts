@@ -10,7 +10,7 @@ export const onRequestGet:PagesFunction<Env>=async context=>{
    return site?json(site):json(null,404,'网站不存在')
   }
   const [sites,domains,tasks,gsc]=await context.env.DB.batch([
-   context.env.DB.prepare(`SELECT id,name,stage,platform,platform_other,computer_name,ownership,new_site_override,
+   context.env.DB.prepare(`SELECT id,name,stage,lifecycle,platform,platform_other,computer_name,ownership,new_site_override,
     page_count,calculator_count,article_count,content_stats_updated_date,gsc_connected,adsense_connected,adsense_account_id,adsense_opened_date,
     (SELECT name FROM adsense_accounts WHERE id=websites.adsense_account_id) adsense_account_name,
     next_action,next_action_due_date,next_action_status,github_push_url,wp_login_url,

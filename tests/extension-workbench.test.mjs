@@ -47,7 +47,7 @@ test('current site context is cached across sidebar reopen and refreshed only af
 })
 test('upgrading the workbench refetches an old context cache without discarding local edits',async()=>{
  const {createBridge}=await server.ssrLoadModule('/extension/src/bridge.ts'),t=transport()
- t.state.cache={'context:1':{origin:'https://example.test',saved_at:Date.now(),value:{name:'Old context'}}}
+ t.state.cache={'context:1':{origin:'https://example.test',format:3,saved_at:Date.now(),value:{name:'Old context'}}}
  t.state.toolDrafts={'context:1':{action:{next_action:'Keep this draft'}}}
  const bridge=createBridge(t.browser,t.fetcher)
  assert.equal((await bridge({type:'CONTEXT',id:1})).name,'Example')
@@ -75,7 +75,9 @@ test('single-site context includes only that site and exposes no secret resource
   const response=await mod.onRequestGet(ctx('1'));assert.equal(response.status,200)
   const {data}=await response.json();assert.equal(data.website.next_action,'Review title');assert.equal(data.domains[0].domain,'example.test');assert.deepEqual(data.tasks.map(row=>row.title),['Do this'])
   assert.equal(data.website.potential,undefined);assert.equal(data.accounts,undefined);assert.equal(data.gsc,null)
-  assert.equal(data.website.ownership,'自营网站');assert.equal(data.website.gsc_connected,'未知')
+  assert.equal(data.website.ownership,'自营网站');assert.equal(data.website.gsc_connected,'未知');assert.equal(data.website.lifecycle,'active')
+  store.sql("UPDATE websites SET lifecycle='stopped' WHERE id=1")
+  assert.equal((await (await mod.onRequestGet(ctx('1'))).json()).data.website.lifecycle,'stopped')
   store.sql("UPDATE websites SET platform='其他',platform_other='Custom',computer_name='Mac Mini YC',page_count=0,article_count=2,content_stats_updated_date='2026-12-01' WHERE id=1")
   const first={property:'sc-domain:example.test',preset:'3_months',period_start:'2026-08-01',period_end:'2026-11-01',search_type:'web',filters:[],sort:'clicks_desc',summary:{clicks:2,impressions:4,ctr:50,position:1},daily:[{date:'2026-11-01',clicks:2,impressions:4,ctr:50,position:1}]}
   const latest={...first,period_end:'2026-12-01',summary:{...first.summary,clicks:3}}
@@ -132,7 +134,7 @@ test('reference reads reject malformed responses and cannot refill the cache aft
 })
 test('renewal recognition binds a labeled expiry to its own domain and never uses registration dates',async()=>{
  const {recognizeRenewals}=await server.ssrLoadModule('/extension/src/recognize.ts')
- assert.deepEqual(recognizeRenewals('Domain: example.test\nRegistration: 2026-01-01\nExpires: 2028-01-01'),[{domain:'example.test',expiry_date:'2028-01-01'}])
+ assert.deepEqual(recognizeRenewals('Domain: example.test\nRegistration: 2026-01-01\nExpires: 2028-01-01'),[{domain:'example.test',registrar_date:'2026-01-01',expiry_date:'2028-01-01'}])
  assert.deepEqual(recognizeRenewals('example.test\nRegistered: 2026-01-01'),[])
  assert.deepEqual(recognizeRenewals('example.test other.test\nExpires: 2028-01-01'),[])
  assert.deepEqual(recognizeRenewals('域名\t到期日期\nexample.test\t2028-01-01\nother.test\t2029-01-01'),[{domain:'example.test',expiry_date:'2028-01-01'},{domain:'other.test',expiry_date:'2029-01-01'}])
@@ -248,7 +250,7 @@ test('unauthorized saves retain local drafts and same-workspace reauthentication
 })
 test('renewal columns choose expiry rather than registration and reject unlabelled trailing dates',async()=>{
  const {recognizeRenewals}=await server.ssrLoadModule('/extension/src/recognize.ts')
- assert.deepEqual(recognizeRenewals('Domain\tRegistration Date\tExpiration Date\nexample.test\t2026-01-01\t2028-01-01'),[{domain:'example.test',expiry_date:'2028-01-01'}])
+ assert.deepEqual(recognizeRenewals('Domain\tRegistration Date\tExpiration Date\nexample.test\t2026-01-01\t2028-01-01'),[{domain:'example.test',registrar_date:'2026-01-01',expiry_date:'2028-01-01'}])
  assert.deepEqual(recognizeRenewals('Domain\tExpiry\nexample.test\t2028-01-01\n\nother.test Registered: 2026-01-01'),[{domain:'example.test',expiry_date:'2028-01-01'}])
 })
 test('catalog excludes account secrets and income extension view preserves memos without altering the normal response',async()=>{

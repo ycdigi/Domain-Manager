@@ -3,12 +3,31 @@ import { test, after } from 'node:test'
 import { mkdtempSync, rmSync,readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync,spawn } from 'node:child_process'
+import { createServer } from 'node:http'
 import { Miniflare } from 'miniflare'
 const directory=mkdtempSync(join(tmpdir(),'domain-api-routes-'))
 execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','pages','functions','build','--outdir',directory],{stdio:'pipe'})
 const runtime=new Miniflare({modules:true,script:readFileSync(join(directory,'index.js'),'utf8'),compatibilityDate:'2024-01-01',bindings:{USER:'test',PASS:'secret'},d1Databases:{DB:'route-test'},serviceBindings:{ASSETS:()=>new Response('<!doctype html><title>SPA</title>',{headers:{'Content-Type':'text/html'}})}})
 after(async()=>{await runtime.dispose();rmSync(directory,{recursive:true,force:true})})
+test('release probe checks renewal POST routing and rejects empty 405 responses without submitting data',async()=>{
+ const calls=[],server=createServer((request,response)=>{
+  let body='';request.on('data',chunk=>body+=chunk);request.on('end',()=>{
+   calls.push({path:request.url,method:request.method,authorization:request.headers.authorization,body})
+   if(request.url==='/api/domains/sync'){response.writeHead(405);response.end();return}
+   const status=request.url==='/api/extension-route-probe-missing'?404:401
+   response.writeHead(status,{'Content-Type':'application/json'});response.end(JSON.stringify({status,message:'probe',data:null}))
+  })
+ })
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+ try{
+  const child=spawn(process.execPath,['scripts/check-extension-service.mjs','http://127.0.0.1:'+server.address().port],{stdio:['ignore','pipe','pipe']})
+  let output='';child.stdout.on('data',chunk=>output+=chunk);child.stderr.on('data',chunk=>output+=chunk)
+  const code=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve)})
+  assert.equal(code,1);assert.match(output,/FAIL POST \/api\/domains\/sync · HTTP 405/)
+  const sync=calls.find(call=>call.path==='/api/domains/sync');assert.equal(sync.method,'POST');assert.equal(sync.authorization,'Bearer invalid-release-route-probe');assert.deepEqual(JSON.parse(sync.body),{items:[]})
+ }finally{await new Promise(resolve=>server.close(resolve))}
+})
 test('compiled Pages router distinguishes known authenticated endpoints from missing API routes',async()=>{
  for(const path of ['/api/keywords','/api/websites/1/keyword-reports/1','/api/workspace-summary','/api/extension-catalog?kind=domains','/api/websites/1/extension-context','/api/websites/1/extension-context?view=gsc','/api/websites/1/top-pages','/api/domain-seo?ids=1','/api/websites/1/site-search','/api/websites/1/ahrefs-keywords','/api/websites/1/ahrefs-keywords/1','/api/articles','/api/websites/1/articles','/api/websites/1/articles/1']){
   const response=await runtime.dispatchFetch('https://example.test'+path,{headers:{Authorization:'Bearer invalid-route-probe'}})
@@ -45,6 +64,27 @@ test('compiled missing GitHub catalog executes a read-only primary-domain projec
   await db.prepare("UPDATE websites SET github_push_url='https://github.com/acme/third.git' WHERE id=3").run()
   assert.deepEqual((await (await catalog.dispatchFetch(url,{headers})).json()).data,[])
  }finally{await catalog.dispose()}
+})
+test('compiled renewal batch uses native D1 guarded writes and preserves website ownership on retries and conflicts',async()=>{
+ const renewal=new Miniflare({modules:true,script:readFileSync(join(directory,'index.js'),'utf8'),compatibilityDate:'2024-01-01',bindings:{USER:'test',PASS:'secret'},d1Databases:{DB:'renewal-sync-test'}})
+ try{
+  const db=await renewal.getD1Database('DB'),schema=readFileSync('schema.sql','utf8'),old=schema.match(/CREATE TABLE IF NOT EXISTS domains \([\s\S]*?\n\);/)[0].replace(/^    (?:dns_config|renewal_price|renewal_currency|renewal_period_months|renewal_price_checked_date) .*\n/gm,'')
+  const migration=readFileSync('scripts/migrations/schema-migration-v1.42.0.sql','utf8').split(';').filter(sql=>sql.trim()).map(sql=>db.prepare(sql))
+  await db.batch([db.prepare('CREATE TABLE websites(id INTEGER PRIMARY KEY,name TEXT,lifecycle TEXT)'),db.prepare(old),...migration,db.prepare("CREATE UNIQUE INDEX uq_domains_normalized_name ON domains(lower(rtrim(domain,'.')))"),db.prepare("INSERT INTO websites VALUES(1,'Example','active')"),db.prepare("INSERT INTO domains(id,website_id,domain,registrar,registrar_date,expiry_date,service_type) VALUES(1,1,'EXAMPLE.test.','Dynadot','2026-01-01','2027-01-01','网站')")])
+  const url='https://example.test/api/domains/sync'
+  assert.equal((await renewal.dispatchFetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,401)
+  const login=await renewal.dispatchFetch('https://example.test/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test',password:'secret'})}),{data}=await login.json(),headers={Authorization:'Bearer '+data.token,'Content-Type':'application/json'}
+  const items=[{id:1,domain:'example.test',changes:{registrar_date:'2026-01-02',expiry_date:'2028-01-01',dns_config:'ns1.host.test',renewal_price:15,renewal_currency:'USD',renewal_period_months:12},expected:{registrar_date:'2026-01-01',expiry_date:'2027-01-01',dns_config:null,renewal_price:null,renewal_currency:null,renewal_period_months:null}},{domain:'new.test',changes:{registrar:'Dynadot',registrar_date:'2026-02-01',expiry_date:'2027-02-01'}}]
+  const post=()=>renewal.dispatchFetch(url,{method:'POST',headers,body:JSON.stringify({items})})
+  const saved=await post();assert.equal(saved.status,200);assert.deepEqual((await saved.json()).data.map(row=>row.status),['updated','created'])
+  assert.deepEqual((await (await post()).json()).data.map(row=>row.status),['unchanged','unchanged'])
+  await db.prepare("UPDATE domains SET expiry_date='2030-01-01' WHERE id=1").run()
+  assert.deepEqual((await (await post()).json()).data.map(row=>row.status),['conflict','unchanged'])
+  const current=await db.prepare('SELECT * FROM domains WHERE id=1').first();assert.equal(current.website_id,1);assert.equal(current.expiry_date,'2030-01-01');assert.equal(current.dns_config,'ns1.host.test')
+  const added=await db.prepare("SELECT * FROM domains WHERE domain='new.test'").first();assert.equal(added.website_id,null);assert.equal(added.is_primary,0);assert.equal(added.status,'离线')
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM domains').first()).n,2)
+  assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[])
+ }finally{await renewal.dispose()}
 })
 test('native D1 accepts the Ahrefs batch SQL and preserves its conditional insert',async()=>{
  const db=await runtime.getD1Database('DB')

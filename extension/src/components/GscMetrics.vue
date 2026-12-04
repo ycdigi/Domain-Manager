@@ -3,12 +3,12 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { gscCompactCount } from '../../../shared/gsc'
 const props=defineProps<{summary:{clicks:number;impressions:number;ctr:number|null;position:number|null}}>()
 const root=ref<HTMLElement>(),scale=ref(1)
-const compactCount=(value:number)=>value<10_000?String(value):value>=999_950?Number((value/1_000_000).toFixed(1))+'M':Number((value/1_000).toFixed(1))+'K'
 const metrics=computed(()=>[
- {key:'clicks',label:'整站点击',value:compactCount(props.summary.clicks),exact:String(props.summary.clicks)},
- {key:'impressions',label:'整站展示',value:compactCount(props.summary.impressions),exact:String(props.summary.impressions)},
+ {key:'clicks',label:'整站点击',value:gscCompactCount(props.summary.clicks),exact:String(props.summary.clicks)},
+ {key:'impressions',label:'整站展示',value:gscCompactCount(props.summary.impressions),exact:String(props.summary.impressions)},
  {key:'ctr',label:'整站 CTR',value:props.summary.ctr==null?'—':props.summary.ctr+'%'},
  {key:'position',label:'平均排名',value:String(props.summary.position??'—')}
 ])

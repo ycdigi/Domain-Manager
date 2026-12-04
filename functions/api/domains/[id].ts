@@ -1,10 +1,10 @@
 import { cacheDomainFavicon } from '../../domain/favicons'
 import type { Env } from '../../types'
 import { checkAuth } from '../../utils/auth'
-import { normalizeDomain, validateDomain } from '../../utils/domain-validation'
+import { normalizeDomain, todayShanghaiDate, validateDomain } from '../../utils/domain-validation'
 
 const json = (data: unknown, status = 200, message = '成功') => Response.json({ status, message, data }, { status })
-const editable = ['website_id', 'domain', 'registrar', 'registrar_link', 'registrar_date', 'expiry_date', 'service_type', 'status', 'memo', 'domain_role', 'is_primary'] as const
+const editable = ['website_id', 'domain', 'registrar', 'registrar_link', 'registrar_date', 'expiry_date', 'service_type', 'status', 'memo', 'domain_role', 'is_primary', 'dns_config', 'renewal_price', 'renewal_currency', 'renewal_period_months'] as const
 
 const ensurePrimary = async (db: D1Database, websiteId: number | null) => {
     if (websiteId == null) return
@@ -38,6 +38,7 @@ export const onRequestPut: PagesFunction<Env> = async context => {
             if (Number(count?.count) <= 1) return json(null, 409, '网站至少需要一个域名；如需停止该网站，请删除整个网站')
         }
         const changes: Record<string, unknown> = Object.fromEntries(editable.filter(key => Object.prototype.hasOwnProperty.call(body, key)).map(key => [key, body[key]]))
+        if (['renewal_price', 'renewal_currency', 'renewal_period_months'].some(key => Object.prototype.hasOwnProperty.call(body, key) && body[key] !== current[key])) changes.renewal_price_checked_date = updated.renewal_price == null ? null : todayShanghaiDate()
         if (hasWebsite) changes.website_id = nextWebsiteId
         if (moving) {
             if (nextWebsiteId === null) changes.is_primary = 0

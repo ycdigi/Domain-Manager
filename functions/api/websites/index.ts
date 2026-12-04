@@ -1,7 +1,7 @@
 import { cacheDomainFavicon } from '../../domain/favicons'
 import type { Env } from '../../types'
 import { checkAuth } from '../../utils/auth'
-import { normalizeDomain, validateDomain } from '../../utils/domain-validation'
+import { normalizeDomain, todayShanghaiDate, validateDomain } from '../../utils/domain-validation'
 import { websiteFields } from '../../../shared/website-edits'
 import { prepareWebsiteEdit, WebsiteEditError } from '../../domain/website-edits'
 import { websiteIncomeRowsCte } from '../../domain/website-income'
@@ -36,7 +36,7 @@ export const onRequestGet: PagesFunction<Env> = async context => {
                  FROM website_resources wr JOIN provider_resources r ON r.id=wr.resource_id LEFT JOIN provider_accounts a ON a.id=r.account_id WHERE wr.website_id=w.id AND wr.role='托管' AND wr.is_primary=1) AS hosting_json,
                 (SELECT json_object('id',r.id,'name',r.name,'resource_url',r.resource_url,'account_id',r.account_id,'status',r.status)
                  FROM website_resources wr JOIN provider_resources r ON r.id=wr.resource_id WHERE wr.website_id=w.id AND wr.role='代码仓库' AND wr.is_primary=1 AND r.provider='github') AS repository_json,
-                (SELECT json_group_array(json_object('id', d.id, 'domain', d.domain, 'domain_role', d.domain_role, 'is_primary', d.is_primary, 'registrar', d.registrar, 'registrar_link', d.registrar_link, 'registrar_date', d.registrar_date, 'expiry_date', d.expiry_date, 'service_type', d.service_type, 'status', d.status, 'memo', d.memo, 'last_status_check_at', d.last_status_check_at, 'seo_dr', json_extract(seo.metrics_json,'$.dr'), 'seo_referring_domains', json_extract(seo.metrics_json,'$.referring_domains'), 'seo_keywords', seo.organic_keywords, 'seo_saved_at', seo.saved_at))
+                (SELECT json_group_array(json_object('id', d.id, 'domain', d.domain, 'domain_role', d.domain_role, 'is_primary', d.is_primary, 'registrar', d.registrar, 'registrar_link', d.registrar_link, 'registrar_date', d.registrar_date, 'expiry_date', d.expiry_date, 'dns_config', d.dns_config, 'renewal_price', d.renewal_price, 'renewal_currency', d.renewal_currency, 'renewal_period_months', d.renewal_period_months, 'renewal_price_checked_date', d.renewal_price_checked_date, 'service_type', d.service_type, 'status', d.status, 'memo', d.memo, 'last_status_check_at', d.last_status_check_at, 'seo_dr', json_extract(seo.metrics_json,'$.dr'), 'seo_referring_domains', json_extract(seo.metrics_json,'$.referring_domains'), 'seo_keywords', seo.organic_keywords, 'seo_saved_at', seo.saved_at))
                  FROM domains d LEFT JOIN domain_seo_snapshots seo ON seo.id=(SELECT id FROM domain_seo_snapshots WHERE domain_id=d.id AND domain=lower(rtrim(d.domain,'.')) ORDER BY saved_at DESC,id DESC LIMIT 1) WHERE d.website_id = w.id ORDER BY d.is_primary DESC, d.domain) AS domains_json,
                 (SELECT json_object('estimated_count',s.estimated_count,'domain',s.domain,'query',s.query,'captured_at',s.captured_at,'source_url',s.source_url,
                     'previous_count',(SELECT p.estimated_count FROM website_search_snapshots p WHERE p.website_id=s.website_id AND p.domain=s.domain AND p.scope=s.scope AND (p.captured_at,p.id)<(s.captured_at,s.id) ORDER BY p.captured_at DESC,p.id DESC LIMIT 1))
@@ -134,9 +134,9 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         const placeholders = siteColumns.map(() => '?').join(', ')
         const statements = [
             db.prepare(`INSERT INTO websites (${siteColumns.join(', ')}) VALUES (${placeholders}) RETURNING id`).bind(...siteValues),
-            db.prepare(`INSERT INTO domains (website_id, domain, registrar, registrar_link, registrar_date, expiry_date, service_type, status, memo, domain_role, is_primary)
-                SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM websites WHERE id = last_insert_rowid()`)
-                .bind(domainName, domain.registrar, domain.registrar_link || null, domain.registrar_date, domain.expiry_date, domain.service_type, domain.status || '在线', domain.memo || null, domain.domain_role || '主域名', 1)
+            db.prepare(`INSERT INTO domains (website_id, domain, registrar, registrar_link, registrar_date, expiry_date, service_type, status, memo, domain_role, is_primary, dns_config, renewal_price, renewal_currency, renewal_period_months, renewal_price_checked_date)
+                SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM websites WHERE id = last_insert_rowid()`)
+                .bind(domainName, domain.registrar, domain.registrar_link || null, domain.registrar_date, domain.expiry_date, domain.service_type, domain.status || '在线', domain.memo || null, domain.domain_role || '主域名', 1, domain.dns_config ?? null, domain.renewal_price ?? null, domain.renewal_currency ?? null, domain.renewal_period_months ?? null, domain.renewal_price != null ? todayShanghaiDate() : null)
         ]
         const result = await db.batch(statements)
         const firstResult = result[0] as { results?: Array<{ id: number }> }

@@ -7,6 +7,7 @@ import { readApiResponse } from '../../shared/api-response'
 import { defaultOrigin, serviceOrigin, siteOptions } from './model'
 import { gscCanUpdate, gscNextUpdate, gscIntervalMs } from '../../shared/gsc'
 import {readRenewalPage} from './renewal-reader'
+import {renewalColumnPatterns} from '../../shared/domain-renewal'
 import { readContentCounts } from './content-reader'
 import { readGscPage } from './gsc-reader'
 import { readGscResources } from './gsc-resources'
@@ -56,7 +57,8 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   const route=method+' '+path
   const articleRoute=/^(GET \/api\/websites\/\d+\/articles(?:\/\d+|\?before=\d+)?|POST \/api\/websites\/\d+\/articles)$/.test(route)
   const keywordRoute=/^(GET \/api\/websites\/\d+\/ahrefs-keywords(?:\/\d+|\?before=\d+)?|POST \/api\/websites\/\d+\/ahrefs-keywords)$/.test(route)
-  if(!articleRoute&&!keywordRoute&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources|missing-github)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
+  const renewalRoute=route==='POST /api/domains/sync'
+  if(!articleRoute&&!keywordRoute&&!renewalRoute&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources|missing-github)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
   const id=path.match(/^\/api\/websites\/(\d+)\/top-pages$/)?.[1]
   if(method==='POST'&&id&&(body as any)?.gsc){
    const local=await state(),{cooldowns}=local;let saved=storedGscReceipt(local,Number(id))
@@ -79,10 +81,11 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    if(latest.connection?.token!==connection.token)throw new Error('登录会话已切换')
    const {cache={},sites}=latest
    if(id&&result.data?.gsc_saved_at){const cooldowns={...latest.cooldowns};delete cooldowns[id];await store.set({cooldowns,...(sites?{sites:{...sites,items:sites.items.map((site:any)=>site.id===Number(id)?{...site,gsc_saved_at:result.data.gsc_saved_at}:site)}}:{})})}
-   if(method==='POST'&&['/api/websites','/api/domains'].includes(path))await store.remove('sites')
+   if(method==='POST'&&['/api/websites','/api/domains','/api/domains/sync'].includes(path))await store.remove('sites')
    const siteId=path.match(/^\/api\/websites\/(\d+)(?:\/|$)/)?.[1]
    if(method==='PATCH'&&siteId&&path===`/api/websites/${siteId}`&&websiteStages.includes((body as any)?.stage)&&sites)await store.set({sites:{...sites,items:sites.items.map((site:any)=>site.id===Number(siteId)?{...site,stage:(body as any).stage}:site)}})
    const githubChanged=path==='/api/websites'||path.startsWith('/api/domains')||method==='PATCH'&&path===`/api/websites/${siteId}`&&['github_push_url','name'].some(key=>Object.prototype.hasOwnProperty.call(body||{},key))
+   if(method==='PATCH'&&path===`/api/websites/${siteId}`&&['name','lifecycle'].some(key=>Object.prototype.hasOwnProperty.call(body||{},key)))delete cache['catalog:domains']
    const referenceKey=path.endsWith('/site-search')?`reference:site-search:${siteId}`:path.endsWith('/income')?path==='/api/adsense/income'?`reference:adsense-income:${(body as any)?.adsense_account_id}`:`reference:website-income:${siteId}`:''
    const derivedIncomeChanged=path==='/api/adsense/income'||(path==='/api/websites'||method==='PATCH'&&path===`/api/websites/${siteId}`)&&Object.prototype.hasOwnProperty.call(body||{},'adsense_account_id')
    const keep=(key:string)=>!(key===referenceKey||derivedIncomeChanged&&key.startsWith('reference:website-income:')||githubChanged&&key==='catalog:missing-github'||siteId&&(key===`context:${siteId}`||key===`gsc:${siteId}`)||path.startsWith('/api/prompts')&&key.startsWith('prompt')||path.startsWith('/api/domains')&&(key.startsWith('context:')||key==='catalog:domains')||path.endsWith('/extension-resource')&&key==='catalog:resources'||path==='/api/websites'&&key==='catalog:domains')
@@ -201,11 +204,11 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    return Math.min(300000,...message.keys.map((key:string)=>{const item=key==='sites'?local.sites:local.cache?.[key];return item?.origin===local.connection.origin?Math.max(0,item.saved_at+300000-Date.now()):300000}))
   }
   if(message.type==='CONTEXT'){
-   return cached(`context:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/websites/${message.id}/extension-context`),3)
+   return cached(`context:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/websites/${message.id}/extension-context`),4)
   }
   if(message.type==='CATALOG'){
    if(message.localOnly){const local=await state();if(!local.connection?.token)throw new Error('请先登录');const entry=local.cache?.[`catalog:${message.kind}`];return entry?.origin===local.connection.origin?entry.value:message.kind==='domains'?Object.entries(local.ahrefsReceipts||{}).map(([id,receipt]:[string,any])=>({id:Number(id),domain:receipt.domain})):[]}
-   return cached(`catalog:${message.kind}`,5*60000,Boolean(message.force),()=>api(`/api/extension-catalog?kind=${message.kind}`))
+   return cached(`catalog:${message.kind}`,5*60000,Boolean(message.force),()=>api(`/api/extension-catalog?kind=${message.kind}`),message.kind==='domains'?1:undefined)
   }
   if(message.type==='REFERENCE'){
    const path=message.kind==='site-search'?`/api/websites/${message.id}/site-search`:message.kind==='website-income'?`/api/websites/${message.id}/income?view=extension`:`/api/adsense/income?account_id=${message.id}`
@@ -270,7 +273,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
      await browser.scripting.executeScript({target:{tabId:tab.id},files:['site-search-reader.js']})
      await verifyPage(message,tab)
     }
-    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_GSC'?{args:[(message.daily===undefined?['date','day'].includes(new URL(tab.url).searchParams.get('breakdown')||''):message.daily)?'daily':'pages']}:{}),func:message.type==='CAPTURE_SITE_SEARCH'?()=>((globalThis as any).__dmSiteSearch?.()):message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:message.type==='CAPTURE_RENEWAL'?readRenewalPage:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
+    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_RENEWAL'?{args:[renewalColumnPatterns]}:{}),...(message.type==='CAPTURE_GSC'?{args:[(message.daily===undefined?['date','day'].includes(new URL(tab.url).searchParams.get('breakdown')||''):message.daily)?'daily':'pages']}:{}),func:message.type==='CAPTURE_SITE_SEARCH'?()=>((globalThis as any).__dmSiteSearch?.()):message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:message.type==='CAPTURE_RENEWAL'?readRenewalPage:()=>({title:document.title,url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
     await verifyPage(message,tab)
     if(!result[0]?.result)throw new Error('页面未返回可识别内容');if(result[0].result.error)throw new Error(result[0].result.error);return result[0].result
    }catch(error){const detail=error instanceof Error?error.message:String(error);throw new Error(/Cannot access contents|permission to access|Missing host permission/i.test(detail)?pageAccessMessage:detail)}

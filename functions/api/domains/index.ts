@@ -1,7 +1,7 @@
 import { cacheDomainFavicon } from '../../domain/favicons'
 import type { Env } from '../../types'
 import { checkAuth } from '../../utils/auth'
-import { normalizeDomain, validateDomain } from '../../utils/domain-validation'
+import { normalizeDomain, todayShanghaiDate, validateDomain } from '../../utils/domain-validation'
 
 const json = (data: unknown, status = 200, message = '成功') => Response.json({ status, message, data }, { status })
 
@@ -40,9 +40,9 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         const writes: D1PreparedStatement[] = []
         if (isPrimary) writes.push(context.env.DB.prepare("UPDATE domains SET is_primary=0,domain_role=CASE WHEN domain_role='主域名' THEN '备用域名' ELSE domain_role END WHERE website_id=?").bind(websiteId))
         writes.push(context.env.DB.prepare(`INSERT INTO domains
-            (website_id, domain, registrar, registrar_link, registrar_date, expiry_date, service_type, status, memo, domain_role, is_primary)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
-            .bind(websiteId, normalized, body.registrar, body.registrar_link || null, body.registrar_date, body.expiry_date, body.service_type, domain.status, body.memo || null, isPrimary ? '主域名' : body.domain_role || '备用域名', isPrimary ? 1 : 0))
+            (website_id, domain, registrar, registrar_link, registrar_date, expiry_date, service_type, status, memo, domain_role, is_primary, dns_config, renewal_price, renewal_currency, renewal_period_months, renewal_price_checked_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
+            .bind(websiteId, normalized, body.registrar, body.registrar_link || null, body.registrar_date, body.expiry_date, body.service_type, domain.status, body.memo || null, isPrimary ? '主域名' : body.domain_role || '备用域名', isPrimary ? 1 : 0, body.dns_config ?? null, body.renewal_price ?? null, body.renewal_currency ?? null, body.renewal_period_months ?? null, body.renewal_price != null ? todayShanghaiDate() : null))
         const results = await context.env.DB.batch(writes)
         const result = results[results.length - 1].results[0]
         if (context.waitUntil) context.waitUntil(cacheDomainFavicon(context.env.DB, Number((result as {id:number})?.id)))

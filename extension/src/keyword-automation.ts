@@ -4,7 +4,7 @@ import {keywordCaptureHash,validateKeywordCapture,type KeywordCapture} from '../
 import {matchWebsite} from './model'
 type Pending={websiteId:number;body:KeywordCapture;hash:string}
 type Collection={version:1;collectionId:string;status:'collecting'|'paused'|'submitting'|'submitted';tabId:number;websiteId:number;owner:string;origin:string;domain:string;scope:string;date:string;pages:Pending[];submitted:string[];error:string;report_id?:number}
-type Command={action:'status'|'start'|'pause'|'resume'|'submit';websiteId?:number;report?:{source_url:string;report_date:string};collectionId?:string}
+type Command={action:'status'|'start'|'pause'|'resume'|'submit';websiteId?:number;report?:{source_url:string;report_date:string};collectionId?:string;windowId?:number}
 export function createKeywordAutomation(browser:any,bridge:(request:any)=>Promise<any>){
  let queue=Promise.resolve()
  const serial=<Result>(action:()=>Promise<Result>)=>{const task=queue.then(action);queue=task.then(()=>{},()=>{});return task}
@@ -77,7 +77,7 @@ export function createKeywordAutomation(browser:any,bridge:(request:any)=>Promis
     if(collection&&summarize(collection).pending_count)throw new Error('请先确认提交已有本机采集，再开始新报告')
     const restored=await importPending();if(restored)return summarize(restored)
     const data=await local();if(!data.connection?.token||!data.draftOwner)throw new Error('请先登录')
-    const page=await bridge({type:'CURRENT_PAGE'}),snapshot=await bridge({type:'CAPTURE_AHREFS_KEYWORDS',expectedPage:page}),target=keywordReportTarget(snapshot.source_url),sites=await bridge({type:'SITES'})
+    const page=await bridge({type:'CURRENT_PAGE',windowId:request.windowId}),snapshot=await bridge({type:'CAPTURE_AHREFS_KEYWORDS',windowId:request.windowId,expectedPage:page}),target=keywordReportTarget(snapshot.source_url),sites=await bridge({type:'SITES'})
     if(!target||String(matchWebsite(sites,'https://'+target.domain))!==String(request.websiteId))throw new Error('报告域名与所属网站不一致')
     const expected=request.report?keywordReportTarget(request.report.source_url):null
     if(request.report&&(!expected||expected.domain!==target.domain||expected.scope!==target.scope||request.report.report_date!==snapshot.report_date))throw new Error('当前报告与预览不同，请重新读取后开始')
@@ -106,7 +106,7 @@ export function createKeywordAutomation(browser:any,bridge:(request:any)=>Promis
     return summarize(collection)
    }
    if(request.action==='pause'){collection.status='paused';collection.error='';await publish(collection);return summarize(collection)}
-   const page=await bridge({type:'CURRENT_PAGE'}),target=keywordReportTarget(page.url)
+   const page=await bridge({type:'CURRENT_PAGE',windowId:request.windowId}),target=keywordReportTarget(page.url)
    if(!target||target.domain!==collection.domain||target.scope!==collection.scope)throw new Error('请回到原报告继续采集，或确认提交已有数据')
    collection.tabId=page.tabId;collection.status='collecting';collection.error=''
    await browser.storage.session.set({keywordCollectionSession:collection.collectionId})

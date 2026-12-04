@@ -23,6 +23,23 @@ class Handler(BaseHTTPRequestHandler):
   elif path=='/api/websites?view=extension':data=[{'id':1,'domains':['example.test'],'stage':'增长'},{'id':2,'domains':['second.test'],'stage':'验证'}]+created
   elif path=='/api/websites' and self.command=='POST':created.append({'id':3,'domains':[body['domain']['domain']]});data={'website':{'id':3},'domains':[{'id':9,'domain':body['domain']['domain'],'website_id':3}]}
   elif path=='/api/domains' and self.command=='POST':data={'id':9,'website_id':body['website_id'],'domain':body['domain']}
+  elif path=='/api/domains/sync' and self.command=='POST':
+   data=[]
+   for item in body['items']:
+    current=next((row for row in renewal_domains if row['domain'].lower().rstrip('.')==item['domain']),None) if renewal_domains is not None else None
+    changes=item['changes']
+    if current and all(current.get(key)==value for key,value in changes.items()):status='unchanged'
+    elif current and (not item.get('id') or current['id']!=item['id'] or any(current.get(key) not in [value,changes[key]] for key,value in item.get('expected',{}).items())):status='conflict'
+    elif current:current.update(changes);status='updated'
+    else:
+     current=dict(id=max([row['id'] for row in renewal_domains] or [0])+1,domain=item['domain'],website_id=None,is_primary=0,status='离线',service_type='网站',**changes);renewal_domains.append(current);status='created'
+    data.append(dict(domain=item['domain'],status=status,record=current,message='数据库资料已变化，请刷新后核对；未覆盖' if status=='conflict' else ''))
+  elif re.fullmatch('/api/websites/[0-9]+',path) and self.command=='PATCH' and body.get('lifecycle')=='stopped':
+   website_id=int(path.split('/')[-1])
+   if renewal_domains is not None:
+    for row in renewal_domains:
+     if row.get('website_id')==website_id:row['website_lifecycle']='stopped'
+   data=dict(id=website_id,lifecycle='stopped')
   elif self.command=='POST' and path.endswith('/top-pages'):
    gsc_saved_at=datetime.now(timezone.utc).isoformat();data={**body,'gsc_saved_at':gsc_saved_at}
   elif path.endswith('/site-search') and self.command=='POST':
@@ -40,7 +57,9 @@ class Handler(BaseHTTPRequestHandler):
   elif path.startswith('/api/prompts?'):
    revision=('b' if unfavorited else 'a')*64;unchanged='revision='+revision in path;items=[dict(id=1,title='First favorite',category_name=None,category_id=None,content='favorites first raw',is_favorite=1,created_at='2026-12-01',updated_at='2026-12-01'),dict(id=21,title='Last favorite',category_name=None,category_id=None,content='favorites last raw',is_favorite=0 if unfavorited else 1,created_at='2026-12-01',updated_at='2026-12-01')];data=dict(revision=revision,unchanged=unchanged,**({} if unchanged else dict(items=items)))
   elif path.endswith('extension-context?view=gsc'):data={'gsc_saved_at':gsc_saved_at}
-  else:data={'website':{'id':2 if '/2/' in path else 1,'name':'Second' if '/2/' in path else 'Example','stage':'增长','platform':'其他','ownership':'未分类','gsc_connected':'未知','adsense_connected':'未知','next_action':None,'next_action_status':'待做','gsc_saved_at':gsc_saved_at},'domains':[],'tasks':[],'gsc':None}
+  else:
+   site_id=2 if '/2/' in path else 1;assets=[row for row in renewal_domains or [] if row.get('website_id')==site_id]
+   data={'website':{'id':site_id,'name':'Second' if '/2/' in path else 'Example','lifecycle':assets[0].get('website_lifecycle','active') if assets else 'active','stage':'增长','platform':'其他','ownership':'未分类','gsc_connected':'未知','adsense_connected':'未知','next_action':None,'next_action_status':'待做','gsc_saved_at':gsc_saved_at},'domains':assets,'tasks':[],'gsc':None}
   self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(json.dumps({'status':200,'data':data}).encode())
 http=ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=http.serve_forever,daemon=True).start();origin='http://127.0.0.1:'+str(http.server_port)
 gsc_url='https://search.google.com/search-console/performance/search-analytics?resource_id=https%3A%2F%2Fexample.test%2F&num_of_months=3&breakdown='
@@ -53,7 +72,7 @@ def ahrefs_fixture(loaded=True):
  return '<html><body><section><h3><a href="/site-explorer/overview?mode=subdomains&volume_type=monthly&target=example.test%2F">Example</a></h3><a href="/site-explorer/organic-keywords?target=example.test">Organic keywords</a>'+values+'</section></body></html>'
 
 @contextmanager
-def fixture(p,delay_init=False,saved_at=None,legacy_menu=False):
+def fixture(p,delay_init=False,saved_at=None,legacy_menu=False,permission_gesture=False):
  global unfavorited,gsc_saved_at
  gsc_saved_at=saved_at
  reads.clear();writes.clear();created.clear();unfavorited=False
@@ -77,6 +96,8 @@ def fixture(p,delay_init=False,saved_at=None,legacy_menu=False):
   panel.goto('chrome-extension://'+worker.url.split('/')[2]+'/sidepanel.html')
   if delay_init:
    expect(panel.get_by_label('服务地址',exact=True)).to_be_disabled();worker.evaluate('async()=>{await globalThis.initRead;chrome.storage.local.get=globalThis.realGet;globalThis.releaseInit()}')
+  if permission_gesture:
+   panel.evaluate("""service=>{const contains=chrome.permissions.contains.bind(chrome.permissions),request=chrome.permissions.request.bind(chrome.permissions);let gesture=false;document.addEventListener('click',()=>{gesture=true;setTimeout(()=>gesture=false,0)},true);chrome.permissions.contains=async options=>{if(options.origins?.includes(service+'/*')){await new Promise(resolve=>setTimeout(resolve,30));return false}return contains(options)};chrome.permissions.request=options=>{if(!gesture)return Promise.reject(new Error('permission request lost user gesture'));return request(options)}}""",origin)
   panel.get_by_label('服务地址',exact=True).fill(origin);panel.get_by_label('用户名',exact=True).fill('fixture');panel.get_by_label('密码',exact=True).fill('secret');panel.get_by_role('button',name='登录并连接',exact=True).click();expect_tool(panel,'MD');navigate(panel,'网站');panel.get_by_label('目标网站',exact=True).select_option('1')
   try:
    yield context,worker,panel,page
@@ -366,7 +387,7 @@ def gsc_prepare_daily_granularity(p):
 
 def empty_actions(p):
  with fixture(p) as (context,worker,panel,page):
-  nav(panel,'续费');expect(panel.get_by_role('button',name='识别到期日',exact=True)).to_be_disabled();panel.get_by_label('已有域名',exact=True).select_option('7');expect(panel.get_by_role('button',name='更新到期日',exact=True)).to_have_count(0)
+  nav(panel,'续费');expect(panel.get_by_role('button',name='识别资料',exact=True)).to_be_disabled();panel.get_by_label('已有域名',exact=True).select_option('7');expect(panel.get_by_role('button',name='确认更新到期日',exact=True)).to_have_count(0)
   nav(panel,'收入');panel.get_by_text('从月度报表识别',exact=True).click();expect(panel.get_by_role('button',name='识别月度数据',exact=True)).to_be_disabled();expect(panel.get_by_role('button',name='读取已有值并预览',exact=True)).to_be_disabled()
   nav(panel,'维护');expect(panel.get_by_role('button',name='检查并预览',exact=True)).to_be_disabled()
   nav(panel,'提示词');panel.get_by_role('button',name='添加提示词',exact=True).click();expect(panel.get_by_role('button',name='识别',exact=True)).to_be_disabled();assert not writes
@@ -697,18 +718,20 @@ def renewal_queue(p):
    queue=renew.get_by_role('region',name='90 天内到期',exact=True);expect(queue.get_by_role('listitem')).to_have_count(3);assert queue.get_by_role('listitem').first.inner_text().startswith('second.test');expect(queue.get_by_text('far.test',exact=True)).to_have_count(0)
    queue.get_by_role('button',name='选择 example.test',exact=True).click();renew.get_by_label('续费页面内容').fill('Keep first');renew.get_by_label('新的到期日').fill('2029-01-01');queue.get_by_role('button',name='选择 second.test',exact=True).click();renew.get_by_label('续费页面内容').fill('Keep second');queue.get_by_role('button',name='选择 example.test',exact=True).click();expect(renew.get_by_label('续费页面内容')).to_have_value('Keep first');expect(renew.get_by_label('新的到期日')).to_have_value('2029-01-01');assert not writes
    for width in [320,360,430,640]:
-    panel.set_viewport_size(dict(width=width,height=900));assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth');row=queue.get_by_role('listitem').first;assert row.get_by_role('button').bounding_box()['y']<row.bounding_box()['y']+row.bounding_box()['height']
-   panel.set_viewport_size(dict(width=430,height=900));panel.screenshot(path='/tmp/domain-panel-renewal.png');renew.get_by_role('button',name='更新到期日',exact=True).click();expect(queue.get_by_role('listitem')).to_have_count(2);expect(queue.get_by_text('example.test',exact=True)).to_have_count(0);assert writes==[('/api/domains/7',dict(expiry_date='2029-01-01'))]
+    panel.set_viewport_size(dict(width=width,height=900));assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth');row=queue.get_by_role('listitem').first
+    for button in row.get_by_role('button').all():assert button.bounding_box()['y']<row.bounding_box()['y']+row.bounding_box()['height']
+   panel.set_viewport_size(dict(width=430,height=900));panel.screenshot(path='/tmp/domain-panel-renewal.png');panel.once('dialog',lambda dialog:dialog.accept());renew.get_by_role('button',name='确认更新到期日',exact=True).click();expect(queue.get_by_role('listitem')).to_have_count(2);expect(queue.get_by_text('example.test',exact=True)).to_have_count(0);assert writes==[('/api/domains/sync',dict(items=[dict(domain='example.test',id=7,changes=dict(expiry_date='2029-01-01'),expected=dict(expiry_date=str(today+timedelta(days=20))))]))]
    renewal_domains=[];renew.get_by_role('button',name='刷新域名资料',exact=True).click();expect(queue.get_by_text('暂无 90 天内到期的域名',exact=True)).to_be_visible()
  finally:renewal_domains=None
 
 
 def dynadot_renewal(p):
  with fixture(p) as (context,worker,panel,page):
-  context.route('https://www.dynadot.com/**',lambda route:route.fulfill(content_type='text/html',body='<table style="display:none"><tr><th>Domain</th><th>Expiration</th></tr><tr><td>hidden.test</td><td>2030/01/01</td></tr></table><table><tr><th>Domains (1)</th><th>Expiration</th><th>Registered</th><th>DNS Settings</th></tr><tr><td>example.test</td><td>2027/02/26</td><td>2026/02/26</td><td>ns.cloudflare.com</td></tr></table>'))
+  context.route('https://www.dynadot.com/**',lambda route:route.fulfill(content_type='text/html',body='<table style="display:none"><tr><th>Domain</th><th>Expiration</th></tr><tr><td>hidden.test</td><td>2030/01/01</td></tr></table><table><tr><th>Domains (1)</th><th>Expiration</th><th>Registered</th><th>DNS Settings</th><th>Renewal Price</th><th>Auth Code</th></tr><tr><td>example.test</td><td>2027/02/26</td><td>2026/02/26</td><td>ns.cloudflare.com</td><td>USD 12.50 / year</td><td>DO-NOT-COLLECT</td></tr></table>'))
   worker.evaluate("async()=>{const {toolDrafts={}}=await chrome.storage.local.get('toolDrafts');toolDrafts['bindings:global']={version:2,rules:[]};await chrome.storage.local.set({toolDrafts})}");panel.reload();page.goto('https://www.dynadot.com/account/domain/name.html');page.bring_to_front();expect_tool(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料',exact=True);expect(renew.get_by_label('续费页面内容')).to_have_value('');assert not writes
   button=renew.get_by_role('button',name='读取当前页面',exact=True);expect(button).to_be_enabled();button.evaluate('el=>el.click()');expect(renew.get_by_label('新的到期日')).to_have_value('2027-02-26');expect(renew.get_by_label('已有域名')).to_have_value('7');assert 'hidden.test' not in renew.get_by_label('续费页面内容').input_value();assert not writes
-  page.evaluate("document.body.innerHTML='<div role=grid><div role=row><span role=columnheader>Registered</span><span role=columnheader>Domain</span><span role=columnheader>Expiration</span></div><div role=row><span role=gridcell>2025/01/01</span><span role=gridcell>example.test</span><span role=gridcell>2027/02/26</span></div></div>'");expect(button).to_be_enabled();button.evaluate('el=>el.click()');expect(renew.get_by_label('新的到期日')).to_have_value('2027-02-26');assert not writes
+  expect(renew.get_by_label('注册日期',exact=True)).to_have_value('2026-02-26');expect(renew.get_by_label('DNS 设置',exact=True)).to_have_value('ns.cloudflare.com');expect(renew.get_by_label('续费报价',exact=True)).to_have_value('12.5');expect(renew.get_by_label('币种',exact=True)).to_have_value('USD');expect(renew.get_by_label('续费月数',exact=True)).to_have_count(0);assert 'DO-NOT-COLLECT' not in renew.get_by_label('续费页面内容').input_value()
+  page.evaluate("document.body.innerHTML='<div role=grid><div role=row><span role=columnheader>Registered</span><span role=columnheader>Domain</span><span role=columnheader>Expiration</span></div><div role=row><span role=gridcell>2025/01/01</span><span role=gridcell>example.test</span><span role=gridcell>2027/02/26</span></div></div>'");expect(button).to_be_enabled();button.evaluate('el=>el.click()');expect(renew.get_by_label('新的到期日')).to_have_value('2027-02-26');expect(renew.get_by_label('注册日期',exact=True)).to_have_value('2025-01-01');assert not writes
   navigate(panel,'MD',preserve_page=True);page.evaluate("document.body.append('Changed content')");expect_tool(panel,'MD');page.goto('https://www.dynadot.com/account/domain/name.html?page=2');page.bring_to_front();expect_tool(panel,'续费');expect(renew.get_by_label('新的到期日')).to_have_value('2027-02-26')
   worker.evaluate("async()=>{const {toolDrafts={}}=await chrome.storage.local.get('toolDrafts');toolDrafts['bindings:global']={version:2,rules:[{pattern:'dynadot.com',tool:'renewal',enabled:false}]};await chrome.storage.local.set({toolDrafts})}");panel.reload();expect_tool(panel,'MD');assert not writes
 
@@ -736,6 +759,133 @@ def binding_limit(p):
  with fixture(p) as (context,worker,panel,page):
   worker.evaluate("async()=>{const {toolDrafts={}}=await chrome.storage.local.get('toolDrafts');toolDrafts['bindings:global']={version:2,rules:Array.from({length:32},(_,index)=>({pattern:'host'+index+'.test',tool:'markdown',enabled:false}))};await chrome.storage.local.set({toolDrafts})}");panel.reload();expect(panel.get_by_role('button',name='更多操作',exact=True)).to_be_enabled();panel.get_by_role('button',name='更多操作',exact=True).click();panel.get_by_role('menuitem',name='网址绑定',exact=True).click();dialog=panel.get_by_role('dialog',name='网址绑定',exact=True);expect(dialog.locator('.binding-row')).to_have_count(32);dialog.get_by_role('button',name='保存绑定',exact=True).click();expect(dialog).not_to_be_visible();assert not writes
 
+def renewal_sync(p):
+ global renewal_domains
+ today=datetime.now(timezone(timedelta(hours=8))).date()
+ renewal_domains=[dict(id=7,domain='example.test',website_id=1,website_name='Example',website_lifecycle='active',registrar='Dynadot',registrar_date='2026-01-01',expiry_date=str(today+timedelta(days=20)),is_primary=1),dict(id=8,domain='alias.test',website_id=1,website_name='Example',website_lifecycle='active',registrar='Dynadot',registrar_date='2026-01-01',expiry_date=str(today-timedelta(days=1)),is_primary=0)]
+ try:
+  with fixture(p) as (context,worker,panel,page):
+   nav(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料',exact=True)
+   raw='Domain\tRegistered\tExpiration\tDNS\tRenewal Price\tRegistrar\nexample.test\t2026/01/02\t2029/01/01\tns1.host.test ns2.host.test\tUSD 12.50 / year\tDynadot\nnew.test\t2026/02/03\t2028/02/03\tDynadot DNS\tCNY 88 / 2 年\tDynadot'
+   renew.get_by_label('续费页面内容',exact=True).fill(raw);renew.get_by_role('button',name='识别资料',exact=True).click()
+   rows=renew.locator('.renewal-row');expect(rows).to_have_count(2);expect(rows.nth(0)).to_contain_text('更新');expect(rows.nth(1)).to_contain_text('新增')
+   expect(rows.nth(0)).to_contain_text('2026-01-01 → 2026-01-02');expect(rows.nth(0)).to_contain_text('ns1.host.test');assert not writes
+   renew.get_by_label('已有域名',exact=True).select_option('8');expect(rows).to_have_count(0);renew.get_by_label('已有域名',exact=True).select_option('');expect(rows).to_have_count(2);expect(renew.get_by_label('续费页面内容',exact=True)).to_have_value(raw)
+   for width in [320,360,430,640]:
+    panel.set_viewport_size(dict(width=width,height=900));assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+   rows.nth(0).get_by_role('checkbox').check();rows.nth(1).get_by_role('checkbox').check()
+   panel.set_viewport_size(dict(width=430,height=900));panel.screenshot(path='/tmp/domain-renewal-review.png',full_page=True)
+   panel.once('dialog',lambda dialog:dialog.dismiss());renew.get_by_role('button',name='确认提交 2 项',exact=True).click();assert not writes
+   panel.once('dialog',lambda dialog:dialog.accept());renew.get_by_role('button',name='确认提交 2 项',exact=True).click();expect(renew.get_by_role('status')).to_contain_text('新增 1 · 更新 1')
+   assert len(writes)==1 and writes[0][0]=='/api/domains/sync';assert len(writes[0][1]['items'])==2
+   assert writes[0][1]['items'][0]['expected']['registrar_date']=='2026-01-01';assert renewal_domains[-1]['website_id'] is None
+   expect(rows).to_have_count(0);expect(renew.get_by_label('续费页面内容',exact=True)).to_have_value('')
+   panel.reload();nav(panel,'续费');expect(renew.locator('.renewal-row')).to_have_count(0)
+   queue=renew.get_by_role('region',name='90 天内到期',exact=True);expect(queue.get_by_role('listitem')).to_have_count(1)
+   stop=queue.get_by_role('button',name='停止 alias.test 所属网站',exact=True)
+   panel.once('dialog',lambda dialog:dialog.dismiss())
+   with panel.expect_event('dialog'):stop.click()
+   expect(stop).to_be_enabled();assert len(writes)==1
+   dialogs=[]
+   def accept_stop(dialog):dialogs.append(dialog.message);dialog.accept()
+   panel.once('dialog',accept_stop);queue.get_by_role('button',name='停止 alias.test 所属网站',exact=True).click();expect(queue.get_by_role('listitem')).to_have_count(0);expect(queue.get_by_text('暂无 90 天内到期的域名',exact=True)).to_be_visible();assert '整个网站' in dialogs[0] and '自动续费' in dialogs[0]
+   assert writes[-1]==('/api/websites/1',dict(lifecycle='stopped'));assert renewal_domains[0]['website_lifecycle']=='stopped'
+   panel.reload();nav(panel,'续费');expect(renew.get_by_role('region',name='90 天内到期',exact=True).get_by_role('listitem')).to_have_count(0)
+   panel.screenshot(path='/tmp/domain-renewal-stop.png',full_page=True)
+ finally:renewal_domains=None
+
+def renewal_conflict(p):
+ global renewal_domains
+ renewal_domains=[dict(id=7,domain='example.test',website_id=1,website_name='Example',website_lifecycle='active',registrar='Dynadot',registrar_date='2026-01-01',expiry_date='2027-01-01',is_primary=1)]
+ try:
+  with fixture(p) as (context,worker,panel,page):
+   nav(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料',exact=True)
+   renew.get_by_label('续费页面内容',exact=True).fill('Domain\tExpiration\nexample.test\t2028/01/01\nmissing.test\t2028/02/02');renew.get_by_role('button',name='识别资料',exact=True).click()
+   changed=renew.locator('.renewal-row[data-domain="example.test"]');missing=renew.locator('.renewal-row[data-domain="missing.test"]');expect(missing).to_contain_text('缺少注册日期');expect(missing.get_by_role('checkbox')).to_be_disabled()
+   changed.get_by_role('checkbox').check();renewal_domains[0]['expiry_date']='2030-01-01';panel.once('dialog',lambda dialog:dialog.accept());renew.get_by_role('button',name='确认提交 1 项',exact=True).click()
+   expect(renew.get_by_role('alert')).to_contain_text('未覆盖');expect(renew.locator('.renewal-row')).to_have_count(2);assert renewal_domains[0]['expiry_date']=='2030-01-01'
+   renew.get_by_role('button',name='刷新域名资料',exact=True).click();expect(changed).to_contain_text('2030-01-01 → 2028-01-01')
+   changed.get_by_role('checkbox').uncheck();missing.get_by_label('注册商',exact=True).fill('Dynadot');missing.get_by_label('注册日期',exact=True).fill('2026-02-02');expect(missing.get_by_role('checkbox')).to_be_enabled();missing.get_by_role('checkbox').check()
+   panel.reload();nav(panel,'续费');expect(renew.locator('.renewal-row')).to_have_count(2);expect(renew.locator('.renewal-row[data-domain="missing.test"]').get_by_role('checkbox')).to_be_checked()
+   panel.once('dialog',lambda dialog:dialog.accept());renew.get_by_role('button',name='确认提交 1 项',exact=True).click();expect(renew.get_by_role('status')).to_contain_text('新增 1');expect(renew.locator('.renewal-row')).to_have_count(1);assert len(renewal_domains)==2
+ finally:renewal_domains=None
+
+def dynadot_completion(p):
+ global renewal_domains
+ today=datetime.now(timezone(timedelta(hours=8))).date()
+ renewal_domains=[dict(id=7,domain='example.test',website_id=1,website_name='Example',website_lifecycle='stopped',registrar='Dynadot',registrar_date='2026-01-01',expiry_date=str(today-timedelta(days=1)),is_primary=1),dict(id=9,domain='unassigned.test',website_id=None,registrar='Other',registrar_date='2026-01-01',expiry_date=str(today+timedelta(days=90)),is_primary=0)]
+ html='<button><span class="translate-curr-text">EN - CAD ($)</span></button><table><tr><th><input type="checkbox"></th><th>Domains (134)</th><th></th><th>Expiration<span>\uf106</span><i>\uf059</i></th><th>Registered</th><th>DNS Settings</th><th>Folder</th><th>Renewal Cost<i>\uf059</i></th><th>Actions</th></tr><tr><td><input type="checkbox"></td><td><a href="/account/domain/name/edit.html?domain_id=1">new.test</a></td><td>  </td><td>2027/11/29</td><td>2026/11/29</td><td><a>NS: hasslo.ns.cloudflare.com noor.ns.cloudflare.com</a></td><td style="display:none">private folder</td><td><span>$11.62</span> - <a>Renew</a></td><td>private action</td></tr><tr><td></td><td>other.test</td><td> </td><td>2028/01/01</td><td>2026/01/01</td><td>Dynadot DNS</td><td>folder</td><td>$15 - Renew</td><td></td></tr></table>'
+ try:
+  with fixture(p) as (context,worker,panel,page):
+   context.route('https://www.dynadot.com/**',lambda route:route.fulfill(content_type='text/html; charset=utf-8',body=html))
+   page.goto('https://www.dynadot.com/account/domain/name/list.html');page.bring_to_front();expect_tool(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料',exact=True)
+   queue=renew.get_by_role('region',name='90 天内到期',exact=True);expect(queue.get_by_role('listitem')).to_have_count(1);expect(queue).to_contain_text('unassigned.test');expect(queue.get_by_role('button',name=re.compile('停止'))).to_have_count(0)
+   renew.get_by_label('续费页面内容',exact=True).fill('Domain\tExpiration\nnew.test\t2027/11/29');page.bring_to_front();renew.get_by_role('button',name='识别资料',exact=True).evaluate('element=>element.click()');row=renew.locator('.renewal-row');expect(row).to_have_count(1)
+   expect(renew.locator('fieldset').first).to_be_enabled()
+   expect(row.get_by_label('注册商',exact=True)).to_have_value('Dynadot');expect(row.get_by_label('注册日期',exact=True)).to_have_value('2026-11-29');expect(row.get_by_label('DNS 设置',exact=True)).to_have_value('hasslo.ns.cloudflare.com');expect(row.get_by_label('续费报价',exact=True)).to_have_value('11.62');expect(row.get_by_label('币种',exact=True)).to_have_value('CAD');expect(row.get_by_label('续费月数',exact=True)).to_have_count(0);expect(row.get_by_role('checkbox')).to_be_enabled();assert not writes
+   row.get_by_label('注册日期',exact=True).fill('2026-10-01');row.get_by_label('DNS 设置',exact=True).fill('manual DNS');renew.get_by_role('button',name='识别资料',exact=True).click();expect(row.get_by_label('注册日期',exact=True)).to_have_value('2026-10-01');expect(row.get_by_label('DNS 设置',exact=True)).to_have_value('manual DNS')
+   panel.reload();expect_tool(panel,'续费');expect(row.get_by_label('注册商',exact=True)).to_have_value('Dynadot');expect(row.get_by_label('注册日期',exact=True)).to_have_value('2026-10-01')
+   renew.get_by_role('button',name='读取当前页面',exact=True).evaluate('element=>element.click()');expect(renew.locator('.renewal-row')).to_have_count(2);raw=renew.get_by_label('续费页面内容',exact=True).input_value();assert 'Registrar' in raw and 'Dynadot' in raw and 'Currency' in raw and 'CAD' in raw;assert 'private folder' not in raw and 'private action' not in raw
+   page.evaluate("document.querySelector('table tr:nth-child(2) td:nth-child(6) a').textContent='NS: hasslo.ns.cloudflare.com noor.ns....'")
+   renew.get_by_role('button',name='读取当前页面',exact=True).evaluate('element=>element.click()');new=renew.locator('.renewal-row[data-domain="new.test"]');expect(new.get_by_label('DNS 设置',exact=True)).to_have_value('hasslo.ns.cloudflare.com');expect(new.get_by_role('checkbox')).to_be_enabled();expect(new).not_to_contain_text('DNS 设置显示截断')
+   page.evaluate("document.querySelector('table tr:nth-child(2) td:nth-child(6) a').textContent='Dynadot DNS: 167.88.177.211 www.beleu...'")
+   renew.get_by_role('button',name='读取当前页面',exact=True).evaluate('element=>element.click()');expect(new.get_by_label('DNS 设置',exact=True)).to_have_value('167.88.177.211');expect(new.get_by_role('checkbox')).to_be_enabled()
+   worker.evaluate("async()=>{const {toolDrafts}=await chrome.storage.local.get('toolDrafts');const row=toolDrafts['renewal:global'].candidates.find(row=>row.domain==='new.test');row.dns_config='NS: helios.dns-parking.com aster.dns-...';row.issues=['DNS 设置显示截断，请补齐完整值或清空以跳过，不会自动写入残缺内容'];await chrome.storage.local.set({toolDrafts})}")
+   panel.reload();expect_tool(panel,'续费');expect(new.get_by_label('DNS 设置',exact=True)).to_have_value('helios.dns-parking.com');expect(new.get_by_role('checkbox')).to_be_enabled();expect(new).not_to_contain_text('DNS 设置显示截断')
+   page.evaluate("document.querySelector('table tr:nth-child(2) td:nth-child(6) a').textContent='NS: hasslo.ns.... noor.ns.cloudflare.com'")
+   renew.get_by_role('button',name='读取当前页面',exact=True).evaluate('element=>element.click()');expect(new).to_contain_text('DNS 设置显示截断');expect(new.get_by_role('checkbox')).to_be_disabled()
+   new.get_by_label('DNS 设置',exact=True).fill('NS: hasslo.ns.cloudflare.com noor.ns.cloudflare.com');expect(new.get_by_role('checkbox')).to_be_enabled()
+   page.evaluate("document.querySelector('table tr:nth-child(2) td:nth-child(6) a').title='NS: hasslo.ns.cloudflare.com noor.ns.cloudflare.com'")
+   renew.get_by_role('button',name='读取当前页面',exact=True).evaluate('element=>element.click()');expect(new.get_by_label('DNS 设置',exact=True)).to_have_value('hasslo.ns.cloudflare.com');expect(new.get_by_role('checkbox')).to_be_enabled()
+   for width in [320,430,640]:panel.set_viewport_size(dict(width=width,height=900));assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+   assert not writes;new.get_by_role('checkbox').check();panel.once('dialog',lambda dialog:dialog.accept());renew.get_by_role('button',name='确认提交 1 项',exact=True).click();expect(renew.get_by_role('status')).to_contain_text('新增 1')
+   assert len(writes)==1 and writes[0][0]=='/api/domains/sync';assert writes[0][1]['items'][0]['changes']['dns_config']=='hasslo.ns.cloudflare.com'
+ finally:renewal_domains=None
+
+def login_permission_gesture(p):
+ with fixture(p,permission_gesture=True) as (context,worker,panel,page):
+  expect(panel.get_by_role('navigation',name='收集入口')).to_be_visible();assert not writes
+
+def stopped_site_reminders(p):
+ global renewal_domains
+ today=datetime.now(timezone(timedelta(hours=8))).date()
+ renewal_domains=[dict(id=7,domain='example.test',website_id=1,website_lifecycle='stopped',expiry_date=str(today+timedelta(days=10)))]
+ try:
+  with fixture(p) as (context,worker,panel,page):
+   reminder=panel.get_by_role('region',name='域名到期提醒',exact=True);expect(reminder).to_have_count(0)
+   renewal_domains[0]['website_lifecycle']='active';panel.get_by_role('button',name='刷新网站列表',exact=True).click();expect(reminder).to_be_visible()
+   renewal_domains[0]['website_lifecycle']='stopped';panel.get_by_role('button',name='刷新网站列表',exact=True).click();expect(reminder).to_have_count(0);assert not writes
+ finally:renewal_domains=None
+
+cases['stopped-site-reminders']=stopped_site_reminders
+def renewal_compact_quote(p):
+ global renewal_domains
+ renewal_domains=[dict(id=7,domain='example.test',website_id=1,website_lifecycle='active',registrar='Dynadot',registrar_date='2026-01-01',expiry_date='2027-01-01',renewal_price=10,renewal_currency='USD',renewal_period_months=24)]
+ try:
+  with fixture(p) as (context,worker,panel,page):
+   nav(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料',exact=True)
+   renew.get_by_label('续费页面内容',exact=True).fill('Domain\tRegistered\tExpiration\tDNS\tRenewal Price\tRegistrar\nexample.test\t2026/01/01\t2028/01/01\tns1.host.test\tUSD 12.50 / year\tDynadot');renew.get_by_role('button',name='识别资料',exact=True).click()
+   row=renew.locator('.renewal-row');expect(row).not_to_contain_text('续费月数');expect(row.get_by_label('续费月数',exact=True)).to_have_count(0)
+   quote=row.get_by_role('group',name='续费报价及币种',exact=True);expect(quote).to_be_visible();expect(quote.get_by_label('续费报价',exact=True)).to_have_value('12.5');expect(quote.get_by_label('币种',exact=True)).to_have_value('USD')
+   for width in [320,360,430,640]:
+    panel.set_viewport_size(dict(width=width,height=900));expiry=row.get_by_label('新的到期日',exact=True).bounding_box();amount=quote.bounding_box();assert amount['x']>=expiry['x']+expiry['width'] and abs(expiry['y']-amount['y'])<=1
+    for control in [quote.get_by_label('续费报价',exact=True),quote.get_by_label('币种',exact=True)]:
+     control.focus();expect(quote).to_have_css('border-top-color','rgb(32, 107, 234)');expect(control).to_have_css('border-top-width','0px');expect(control).to_have_css('box-shadow','none')
+    assert panel.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    if width==430:panel.screenshot(path='/tmp/domain-renewal-compact-quote.png',full_page=True)
+   labels=row.locator('.renewal-diff dt').all_text_contents();assert '币种' not in labels and '续费月数' not in labels;expect(row.locator('.renewal-diff')).to_contain_text('12.5 USD / 年')
+   quote.get_by_label('续费报价',exact=True).fill('0');quote.get_by_label('币种',exact=True).fill('');expect(row.get_by_role('checkbox')).to_be_disabled();assert not writes
+   quote.get_by_label('币种',exact=True).fill('cad');expect(quote.get_by_label('币种',exact=True)).to_have_value('CAD');expect(row.get_by_role('checkbox')).to_be_enabled()
+   panel.reload();nav(panel,'续费');expect(quote.get_by_label('续费报价',exact=True)).to_have_value('0');expect(quote.get_by_label('币种',exact=True)).to_have_value('CAD')
+   row.get_by_role('checkbox').check();panel.once('dialog',lambda dialog:dialog.accept());renew.get_by_role('button',name='确认提交 1 项',exact=True).click();expect(renew.get_by_role('status')).to_contain_text('更新 1')
+   assert len(writes)==1;changes=writes[0][1]['items'][0]['changes'];assert changes['renewal_price']==0 and changes['renewal_currency']=='CAD' and changes['renewal_period_months']==12
+ finally:renewal_domains=None
+
+cases['renewal-compact-quote']=renewal_compact_quote
+cases['login-permission-gesture']=login_permission_gesture
+cases['dynadot-completion']=dynadot_completion
+cases['renewal-sync']=renewal_sync
+cases['renewal-conflict']=renewal_conflict
 cases['binding-limit']=binding_limit
 cases['startup-page-switch']=startup_page_switch
 cases['renewal-queue']=renewal_queue

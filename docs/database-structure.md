@@ -1,6 +1,6 @@
 # 当前数据库结构
 
-结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.41，36 张业务表、68 个索引（含 SQLite 自动索引）、8 个触发器。此处描述本地源码，不声明线上版本。
+结构来源：[schema.sql](../schema.sql) 与 `scripts/migrations/` 中的增量迁移。当前为 v1.42，36 张业务表、68 个索引（含 SQLite 自动索引）、8 个触发器。此处描述本地源码，不声明线上版本。
 
 网站账号与真实资源分开；网站收入与 AdSense 账号收入分开；公开页面数量、GSC、Ahrefs 与 Site 数量不互相推算。普通备份排除凭据、favicon、Runner 和租约，完整恢复须另外保存 SQL。
 
@@ -239,6 +239,11 @@ erDiagram
 | registrar_link | TEXT | 否 | — | — |
 | registrar_date | TEXT | 是 | — | — |
 | expiry_date | TEXT | 是 | — | — |
+| dns_config | TEXT | 否 | — | — |
+| renewal_price | REAL | 否 | — | — |
+| renewal_currency | TEXT | 否 | — | — |
+| renewal_period_months | INTEGER | 否 | — | — |
+| renewal_price_checked_date | TEXT | 否 | — | — |
 | service_type | TEXT | 是 | — | — |
 | domain_role | TEXT | 是 | '主域名' | — |
 | is_primary | INTEGER | 是 | 1 | — |
@@ -685,3 +690,11 @@ v1.15 原迁移创建的 website_ai_notes／website_ai_note_versions 缺少当�
 `GET /api/keywords` 按网站可选筛选、日期／编号游标读取摘要，不读取 JSON；`GET /api/websites/:id/keyword-reports/:report_id` 每次五十词，支持国家、关键词、复合主键游标及 comparison_id；仅同站同域同范围的更早报告可对照，以关键词主键联查本页，未在对照采集不推断流失。原单页 POST 保持兼容并增加 report_id／keyword_count／page_count 回执。
 
 使用 `npm run db:migrate:v1.41.0`：先按列存在性处理新增关联列，再执行 `scripts/migrations/schema-migration-v1.41.0.sql` 的其余幂等结构，按未关联旧来源分批调用相同投影。发布后以 `node scripts/migrate-keyword-reports.mjs --remote --backfill-only` 追平旧应用写入。勿直接重复执行包含 ADD COLUMN 的原 SQL。JSON 备份包含原始快照与报告／明细，校验三者一致，按来源原子重建汇总与编号；旧格式无汇总时照样重建。应用回滚保留新结构和全部历史，不默认 DROP 或全库覆盖恢复。
+
+## v1.42 域名资料与续费报价
+
+迁移 `scripts/migrations/schema-migration-v1.42.0.sql` 仅新增五个可空字段，不回填注册日期、DNS 或价格，不改网站归属。DNS 保存最多 2000 字的注册商资料；插件 0.4.36 自动识别只取首个完整 IP／第一条完整 NS 作为摘要，手工值、数据库及备份中的已有资料不批量重写，不做 DNS 查询或写入。报价金额 0–1000000、最多两位小数，与有效币种成对出现；期限为可空的 1–120 整月，仍是内部兼容与预算字段，插件不提供续费月数／年数输入，明确年期随报价显示，未知期限不猜一年。核对日期由保存报价的服务端生成。普通域名新增／更新、网站附带域名、批量确认及完整备份恢复共用校验；无报价时不计预算，未知期限不折年，各币种独立。只保存最新报价，不宣称保存实际费用或报价历史。
+
+`POST /api/domains/sync` 沿用登录鉴权，接受 1–100 个不同的标准化域名。新资产不关联网站、非主域名、备用用途及离线默认值；离线默认值表示尚未核验，不执行 HTTP 检查。已有域名只更新白名单内的明确差异，SQL 在写入时核对原值（报价同时核对金额、币种、期限）。唯一索引去重，重试同值返回一致；一轮 D1 batch 内 SQL 异常整批回滚，资料冲突按项返回未覆盖，其余成功项返回回执，不把部分成功伪装成全量成功。
+
+发布前须对目标库实际列做授权预检，先在本地副本按 v1.41→v1.42 演练；ADD COLUMN 不可直接重跑。核对五列全部不存在后执行完整迁移，如有部分列则先调查中断状态，不盲目重跑。迁移成功后才发布配套 Pages 与当前扩展，部署校验已增加五列检查。2026-12-04 沿既有完整升级授权，已完成生产完整备份、真实副本演练和五列增量；36 个应用表结构／外键验证通过，145 个网站及145 个域名保持，新增资料列全 NULL，不回填猜测值。Pages 发布与最终接口探测以 [执行记录](audit/execution.md) 为准。回退应用时保留新增列及数据，不默认 DROP；完整恢复前保护升级后新增资产、报价和网站经营状态，使用授权 SQL 备份／Time Travel。

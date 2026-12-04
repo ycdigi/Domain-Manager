@@ -43,7 +43,7 @@ with sync_playwright() as p:
  page.evaluate("()=>{window.copiedUrls=[];navigator.clipboard.writeText=async value=>window.copiedUrls.push(value)}")
  copy=panel.get_by_role('button',name='复制 URL：https://example.test/a',exact=True);copy.click();assert page.evaluate('window.copiedUrls')==['https://example.test/a'];expect(copy).to_be_focused();expect(copy).to_be_enabled();expect(page.get_by_text('URL 已复制',exact=True)).to_be_visible()
  # The same expanded row renders actual daily values, and switching metrics changes the curve.
- snapshots.append(dict(recorded_date='2026-12-03',pages=[dict(url='https://example.test/a',clicks=10,impressions=100)],gsc=dict(property='https://example.test/',period_start='2026-08-29',period_end='2026-11-28',preset='3_months',search_type='web',filters=[],sort='clicks_desc',summary=dict(clicks=30,impressions=600,ctr=5,position=12),daily=[dict(date='2026-11-26',clicks=10,impressions=100,ctr=10,position=8),dict(date='2026-11-27',clicks=0,impressions=200,ctr=0,position=12),dict(date='2026-11-28',clicks=20,impressions=300,ctr=6.67,position=16)])))
+ snapshots.append(dict(recorded_date='2026-12-03',pages=[dict(url='https://example.test/a',clicks=10,impressions=100)],gsc=dict(property='https://example.test/',period_start='2026-08-29',period_end='2026-11-28',preset='3_months',search_type='web',filters=[],sort='clicks_desc',summary=dict(clicks=10000,impressions=1250000,ctr=0.8,position=12),daily=[dict(date='2026-11-26',clicks=10,impressions=10000,ctr=0.1,position=8),dict(date='2026-11-27',clicks=0,impressions=20000,ctr=0,position=12),dict(date='2026-11-28',clicks=20,impressions=30000,ctr=0.07,position=16)])))
  page.evaluate("()=>{for(const key of Object.keys(localStorage))if(key.startsWith('domain-manager.read-cache.v1:')&&key.endsWith(encodeURIComponent('/api/websites/1/top-pages')))localStorage.removeItem(key)}")
  page.reload();page.get_by_role('button',name='展开网页表现：Example').click()
  chart=panel.get_by_role('region',name='整站每日趋势',exact=True);expect(chart).to_be_visible()
@@ -51,12 +51,15 @@ with sync_playwright() as p:
  expect(panel.get_by_text('查看每日数值',exact=True)).to_have_count(0);expect(panel.locator('table')).to_have_count(1)
  expect(chart.locator('.gsc-chart-line')).to_have_count(2)
  clicks=chart.get_by_role('button',name='总点击次数',exact=True);impressions=chart.get_by_role('button',name='总展示次数',exact=True)
- expect(clicks).to_have_attribute('aria-pressed','true');expect(impressions).to_have_attribute('aria-pressed','true');expect(clicks).to_contain_text('30');expect(impressions).to_contain_text('600')
+ expect(clicks).to_have_attribute('aria-pressed','true');expect(impressions).to_have_attribute('aria-pressed','true');expect(clicks.locator('strong')).to_have_text('10K');expect(impressions.locator('strong')).to_have_text('1.3M');expect(impressions.locator('strong')).to_have_attribute('title','1,250,000')
  clicks.click();expect(chart.locator('.gsc-chart-line')).to_have_count(1);expect(impressions).to_have_attribute('aria-pressed','true')
  chart.get_by_role('button',name='平均点击率',exact=True).click();chart.get_by_role('button',name='平均排名',exact=True).click();expect(chart.locator('.gsc-chart-line')).to_have_count(3)
- graph=chart.get_by_role('img',name='整站每日搜索表现趋势，使用左右方向键查看每日数值',exact=True);graph.focus();page.keyboard.press('End');expect(chart.get_by_role('status')).to_contain_text('2026-11-28');expect(chart.get_by_role('status')).to_contain_text('6.67%');page.keyboard.press('ArrowLeft');expect(chart.get_by_role('status')).to_contain_text('2026-11-27')
+ expect(chart.locator('.gsc-axes')).to_have_count(0)
+ graph=chart.get_by_role('img',name='整站每日搜索表现趋势，使用左右方向键查看每日数值',exact=True);graph.focus();page.keyboard.press('End');expect(chart.get_by_role('status')).to_contain_text('2026-11-28');expect(chart.get_by_role('status')).to_contain_text('0.07%');expect(chart.get_by_role('status')).to_contain_text('30,000');page.keyboard.press('ArrowLeft');expect(chart.get_by_role('status')).to_contain_text('2026-11-27')
  page.keyboard.press('Escape');expect(chart.get_by_role('status')).to_have_count(0)
  clicks.click();chart.get_by_role('button',name='平均点击率',exact=True).click();chart.get_by_role('button',name='平均排名',exact=True).click()
+ clicks.click();impressions.click();expect(chart.locator('.gsc-chart-line')).to_have_count(0);expect(chart.get_by_text('选择指标查看趋势',exact=True)).to_be_visible()
+ clicks.click();expect(chart.locator('.gsc-axes>span')).to_have_count(1);impressions.click();expect(chart.locator('.gsc-chart-line')).to_have_count(2)
  # Copy denial is actionable and does not lose the expanded table.
  page.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw new Error('denied')};document.execCommand=()=>false}")
  panel.get_by_role('button',name='复制 URL：https://example.test/a',exact=True).click();expect(page.get_by_text('复制失败，请手动选择 URL 复制',exact=True)).to_be_visible();expect(panel).to_be_visible()
@@ -66,6 +69,10 @@ with sync_playwright() as p:
  for width in [390,768,1600]:
   page.set_viewport_size({'width':width,'height':1000});page.wait_for_function("Math.abs(document.querySelector('.top-pages').getBoundingClientRect().width-document.querySelector('.portfolio-table-wrap').clientWidth)<=1")
   assert panel.locator('.gsc-performance').bounding_box()['width']<=panel.bounding_box()['width']
+  svg_box=graph.bounding_box()
+  for axis in chart.locator('.gsc-axes>span').all():
+   box=axis.bounding_box();assert box['x']+box['width']<=svg_box['x']-3 if axis.get_attribute('data-side')=='left' else box['x']>=svg_box['x']+svg_box['width']+3,(width,box,svg_box)
+  assert chart.locator('.gsc-chart-dates').bounding_box()['width']==svg_box['width']
   copy=panel.get_by_role('button',name='复制 URL：https://example.test/a',exact=True);box=copy.bounding_box();link=copy.locator('xpath=..').get_by_role('link').bounding_box();assert box['x']>=link['x']+link['width']-1
   assert box['width']>=24 and box['height']>=24
   assert panel.locator('.gsc-metrics').evaluate('el=>el.scrollWidth<=el.clientWidth')

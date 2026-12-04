@@ -29,6 +29,20 @@ test('collects pages locally and completes only after explicit confirmation',asy
  const submitted=await next.command({action:'submit',collectionId:collected.collectionId});assert.equal(submitted.status,'submitted');assert.equal(submitted.pending_count,0);assert.equal(env.writes.length,2)
  await next.command({action:'submit',collectionId:collected.collectionId});await next.changed({url:env.tab.url,kind:'ahrefs',report:'keywords',ready:true},sender);assert.equal(env.writes.length,2)
 })
+test('start and resume read the active report in the requesting sidebar window',async()=>{
+ const env=await setup(),other={tabId:2,windowId:2,url:'https://elsewhere.test/'},calls=[]
+ const bridge=async request=>{
+  calls.push(request)
+  if(request.type==='CURRENT_PAGE'&&request.windowId!==1)return other
+  if(request.type==='CAPTURE_AHREFS_KEYWORDS'&&(request.windowId!==1||request.expectedPage.tabId!==1))throw new Error('wrong window')
+  return env.bridge(request)
+ }
+ const automation=env.createKeywordAutomation(env.browser,bridge),started=await automation.command({action:'start',websiteId:1,windowId:1})
+ await automation.command({action:'pause',collectionId:started.collectionId})
+ await automation.command({action:'resume',collectionId:started.collectionId,windowId:1})
+ assert.equal((await automation.command({action:'status'})).status,'collecting')
+ assert.ok(calls.filter(request=>request.type==='CURRENT_PAGE').every(request=>request.windowId===1));assert.equal(env.writes.length,0)
+})
 test('pause and resume collect locally; sender, scope and stale collection identifiers remain isolated',async()=>{
  const env=await setup();const started=await env.automation.command({action:'start',websiteId:1})
  await env.automation.command({action:'pause',collectionId:started.collectionId});env.page.value.rows[0].position=4

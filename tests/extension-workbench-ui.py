@@ -42,6 +42,10 @@ class Handler(BaseHTTPRequestHandler):
      status=500 if fail else 409 if prompts[0]['content'] not in [body['expected_content'],body['content']] else 200
      if status==200:prompts[0]['content']=body['content']
    data=prompts[0]
+  elif path=='domains/sync':
+   requests.append((self.command,path,body));data=[]
+   for item in body['items']:
+    domain.update(item['changes']);data.append(dict(domain=item['domain'],status='updated',record=domain))
   elif path=='domains/1':requests.append((self.command,path,body));domain.update(body);data=domain
   elif path=='websites/1/tasks':requests.append((self.command,path,body));data=dict(id=14,**body)
   elif path=='websites/1/extension-resource':requests.append((self.command,path,body));data=dict(id=1,**body)
@@ -177,7 +181,7 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  fail=True;settings.get_by_role('button',name=re.compile('保存全部修改')).click();expect(settings.get_by_role('alert')).to_contain_text('保存失败');expect(settings.get_by_label('网站归属',exact=True)).to_have_value('企业客户网站');fail=False
  settings.get_by_role('button',name=re.compile('保存全部修改')).click();expect(settings.get_by_role('button',name=re.compile('撤销.*的修改'))).to_have_count(0)
  assert requests[-1]==('PATCH','websites/1',dict(name='Edited Example',platform='WordPress',platform_other=None,ownership='企业客户网站',new_site_override=1)) and len(requests)==before+2
- chart_data=dict(data=dict(property='sc-domain:example.test',period_start='2026-09-29',period_end='2026-11-29',preset='3_months',search_type='web',filters=[],sort='clicks_desc',summary=dict(clicks=2,impressions=234,ctr=0.9,position=26.2),daily=[dict(date='2026-11-27',clicks=1,impressions=100,ctr=1,position=25),dict(date='2026-11-28',clicks=0,impressions=0,ctr=0,position=None),dict(date='2026-11-29',clicks=1,impressions=134,ctr=0.75,position=27.1)]),saved_at='2026-12-01T17:38:00Z')
+ chart_data=dict(data=dict(property='sc-domain:example.test',period_start='2026-09-29',period_end='2026-11-29',preset='3_months',search_type='web',filters=[],sort='clicks_desc',summary=dict(clicks=1214,impressions=190123,ctr=0.64,position=11.8),daily=[dict(date='2026-11-27',clicks=37,impressions=3678,ctr=1,position=25),dict(date='2026-11-28',clicks=0,impressions=0,ctr=0,position=None),dict(date='2026-11-29',clicks=1,impressions=134,ctr=0.75,position=27.1)]),saved_at='2026-12-01T17:38:00Z')
  site['gsc_saved_at']='2026-12-01T17:38:00Z';panel.get_by_role('button',name='刷新网站列表',exact=True).click()
  for width in [320,360,430,640]:
   panel.set_viewport_size({'width':width,'height':1000});metrics=card.locator('.gsc-metric');expect(metrics).to_have_count(4)
@@ -190,8 +194,22 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
   for metric in metrics.all():
    label=metric.locator('.gsc-metric-label');assert label.evaluate('el=>el.scrollWidth<=el.clientWidth'),(width,label.inner_text())
    assert float(label.evaluate('el=>parseFloat(getComputedStyle(el).fontSize)'))>=14
+   assert metric.locator('strong').evaluate('el=>el.scrollWidth<=el.clientWidth'),(width,metric.inner_text())
+  expect(metrics.nth(1).locator('strong')).to_have_text('190.1K');expect(metrics.nth(1).locator('strong')).to_have_attribute('title','190,123')
+  expect(module.locator('.gsc-axes [data-side="left"]>span').first).to_have_text('41');expect(module.locator('.gsc-axes [data-side="right"]>span').first).to_have_text('4,100')
+  for curve in module.locator('.gsc-chart-line').all():
+   values=[float(value) for value in re.findall(r'[,](\d+(?:\.\d+)?)',curve.get_attribute('d'))];assert min(values)>20
+  svg_box=module.locator('svg[role="img"]').bounding_box()
+  for axis in module.locator('.gsc-axes>span').all():
+   for tick in axis.locator('span').all():
+    box=tick.bounding_box()
+    assert box['x']+box['width']<=svg_box['x']-3 if axis.get_attribute('data-side')=='left' else box['x']>=svg_box['x']+svg_box['width']+3,(width,tick.inner_text(),box,svg_box)
+  dates=module.locator('.gsc-chart-dates');assert abs(dates.bounding_box()['x']-svg_box['x'])<1 and abs(dates.bounding_box()['width']-svg_box['width'])<1
   for metric in metrics.all()[:-1]:expect(metric).to_have_css('border-right-width','1px')
-  plot=module.locator('svg[role="img"]');plot.focus();panel.keyboard.press('End');expect(module.locator('.gsc-day-detail')).to_be_visible();panel.keyboard.press('Escape');expect(module.locator('.gsc-day-detail')).to_have_count(0)
+  plot=module.locator('svg[role="img"]');plot.focus();panel.keyboard.press('Home');expect(module.locator('.gsc-day-detail')).to_contain_text('3,678');panel.keyboard.press('End');expect(module.locator('.gsc-day-detail')).to_be_visible();panel.keyboard.press('Escape');expect(module.locator('.gsc-day-detail')).to_have_count(0)
+  for fraction,date in [(0.01,'2026-11-27'),(0.5,'2026-11-28'),(0.99,'2026-11-29')]:
+   plot.hover(position=dict(x=svg_box['width']*fraction,y=60));expect(module.locator('.gsc-day-detail')).to_contain_text(date)
+  panel.get_by_label('目标网站',exact=True).hover();expect(module.locator('.gsc-day-detail')).to_have_count(0)
   assert module.bounding_box()['y']<=receipt.bounding_box()['y'] and receipt.bounding_box()['y']+receipt.bounding_box()['height']<=module.bounding_box()['y']+module.bounding_box()['height']
  panel.set_viewport_size({'width':430,'height':1000});panel.get_by_label('目标网站',exact=True).focus();panel.locator('main').evaluate('el=>el.scrollTop=0');panel.screenshot(path='/tmp/domain-unslop-workbench.png')
  panel.set_viewport_size({'width':640,'height':1000});panel.evaluate('async()=>{const tab=await chrome.tabs.getCurrent();await chrome.tabs.setZoom(tab.id,2)}');panel.wait_for_function('()=>innerWidth<=320')
@@ -216,8 +234,8 @@ with tempfile.TemporaryDirectory(prefix='domain-workbench-test-') as tmp,sync_pl
  suggestion=panel.get_by_role('button',name=re.compile('使用当前网站$'));expect(suggestion).to_be_enabled();suggestion.evaluate('el=>el.click()');expect(panel.get_by_label('目标网站',exact=True)).to_have_value('2')
  expect_tool(panel,'维护')
  panel.get_by_label('目标网站',exact=True).select_option('1');source_page.close()
- # Renewal requires recognition before a precise one-field update.
- navigate(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料');renew.get_by_label('续费页面内容').fill('Domain: example.test');renew.get_by_role('button',name='识别到期日',exact=True).click();expect(renew.get_by_role('alert')).to_be_visible();expect(renew.get_by_label('续费页面内容')).to_have_value('Domain: example.test');renew.get_by_label('续费页面内容').fill('Domain: example.test\nRegistration: 2026-01-01\nExpires: 2028-01-01');renew.get_by_role('button',name='识别到期日',exact=True).click();expect(renew.get_by_label('新的到期日')).to_have_value('2028-01-01');expect(renew.get_by_role('alert')).to_have_count(0);renew.get_by_role('button',name='更新到期日').click();expect(renew.get_by_role('status')).to_contain_text('已更新');assert requests[-1]==('PATCH','domains/1',dict(expiry_date='2028-01-01'))
+ # Recognition submits only selected, changed fields with their displayed old values.
+ navigate(panel,'续费');renew=panel.get_by_role('region',name='域名续费资料');renew.get_by_label('续费页面内容').fill('Domain: example.test');renew.get_by_role('button',name='识别资料',exact=True).click();expect(renew.get_by_role('alert')).to_be_visible();expect(renew.get_by_label('续费页面内容')).to_have_value('Domain: example.test');renew.get_by_label('续费页面内容').fill('Domain: example.test\nRegistration: 2026-01-01\nExpires: 2028-01-01');renew.get_by_role('button',name='识别资料',exact=True).click();expect(renew.get_by_label('新的到期日')).to_have_value('2028-01-01');expect(renew.get_by_role('alert')).to_have_count(0);renew.locator('.renewal-row').get_by_role('checkbox').check();panel.once('dialog',lambda dialog:dialog.accept());renew.get_by_role('button',name='确认提交 1 项',exact=True).click();expect(renew.get_by_role('status')).to_contain_text('更新 1');assert requests[-1]==('POST','domains/sync',dict(items=[dict(domain='example.test',id=1,changes=dict(expiry_date='2028-01-01'),expected=dict(expiry_date='2026-12-10'))]))
  # Switching domains retains each unfinished expiry edit and raw source.
  renew.get_by_label('新的到期日').fill('2029-01-01');renew.get_by_label('续费页面内容').fill('Domain A draft');renew.get_by_label('已有域名').select_option('2');expect(renew.get_by_label('新的到期日')).to_have_value('');renew.get_by_label('新的到期日').fill('2030-01-01');renew.get_by_label('已有域名').select_option('1');expect(renew.get_by_label('新的到期日')).to_have_value('2029-01-01');expect(renew.get_by_label('续费页面内容')).to_have_value('Domain A draft');panel.reload();expect_tool(panel,'MD');navigate(panel,'续费');expect(renew.get_by_label('新的到期日')).to_have_value('2029-01-01')
  navigate(panel,'提示词');library=panel.get_by_role('region',name='搜索已有提示词');entries=library.locator('.prompt-list tbody tr').filter(has=panel.locator('.prompt-title'));expect(entries).to_have_count(len(prompts))
