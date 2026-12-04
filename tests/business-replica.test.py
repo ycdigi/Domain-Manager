@@ -49,6 +49,17 @@ class ReplicaTests(unittest.TestCase):
    r=Replica(Path(tmp)/'replica.sqlite3',remote,lambda:1000);r.sync();r.sync()
    with self.assertRaisesRegex(ValueError,'relation'):r.sync()
    self.assertFalse(r.status()['available'])
+ def test_manual_retry_clears_cooldown_for_following_pages(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   def remote(path):
+    if '?' not in path:return {'protocol':3,'tables':{'websites':{'version':1,'columns':['id','name','stage','lifecycle']}}}
+    return {'table':'websites','version':1,'rows':[],'next':None}
+   r=Replica(Path(tmp)/'replica.sqlite3',remote,lambda:1000);r.fail(TimeoutError('original timeout'))
+   with self.assertRaises(Exception):r.sync()
+   r.fail(ValueError('同步暂未成功，请稍后或手动同步'))
+   self.assertEqual(r.status()['error'],'original timeout')
+   self.assertFalse(r.sync(force=True)['complete'])
+   self.assertTrue(r.sync()['complete'])
  def test_failed_sync_keeps_complete_replica(self):
   with tempfile.TemporaryDirectory() as tmp:
    def remote(path):raise TimeoutError('offline')

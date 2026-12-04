@@ -25,6 +25,7 @@ class Replica:
  def dirty(self):
   with self.connect() as db:self.put(db,'dirty',True);self.put(db,'checkedDay',None);self.put(db,'pending',None);db.execute('DELETE FROM _replica_stage')
  def fail(self,error):
+  if str(error)=='同步暂未成功，请稍后或手动同步':return
   with self.connect() as db:self.put(db,'error',str(error));self.put(db,'retryAt',self.clock()+300)
  def validate(self,m):
   if m.get('protocol')!=3 or not isinstance(m.get('tables'),dict) or not m['tables']:raise ValueError('Unsupported replica protocol')
@@ -40,6 +41,7 @@ class Replica:
  def sync(self,force=False):
   # At most one bounded remote page per call; progress survives Chrome/host restart.
   with self.connect() as db:
+   if force:self.put(db,'retryAt',0);db.commit()
    pending=self.get(db,'pending');active=self.get(db,'manifest',{'tables':{}})
    if not force and self.get(db,'retryAt',0)>self.clock():raise ValueError('同步暂未成功，请稍后或手动同步')
    if not pending and not force and not self.get(db,'dirty') and self.get(db,'checkedDay')==today(self.clock):return {**self.status(),'complete':True}
