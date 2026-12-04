@@ -16,7 +16,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
             const headers = new Headers({
                 'Access-Control-Allow-Origin': '*',
                 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-                'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+                'Access-Control-Allow-Headers': 'Content-Type, Authorization, Idempotency-Key'
             })
             applySecurityHeaders(headers, true)
             return new Response(null, {
@@ -56,7 +56,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
             response = new Response(response.body, { status: response.status, statusText: response.statusText, headers: response.headers })
             response.headers.set('Access-Control-Allow-Origin', '*')
             response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
-            response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+            response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, Idempotency-Key')
             applySecurityHeaders(response.headers, true)
             return response
         }

@@ -1,3 +1,5 @@
+import { resolveJob, type JobReceipt } from '../../shared/background-job'
+import { sharedResponse, invalidateSharedCache } from './localCache'
 import { readApiResponse } from '../../shared/api-response'
 import { useAuth } from './auth'
 import router from '../router'
@@ -46,7 +48,11 @@ const request = async <T = unknown>(url: string, options: RequestOptions = {}): 
     const requestBody = body && !(body instanceof FormData) && typeof body === 'object' ? JSON.stringify(body) : body
     let response: Response
     try {
-        response = await fetch(url, { ...init, headers, body: requestBody as BodyInit | null | undefined })
+        const requestInit = { ...init, headers, body: requestBody as BodyInit | null | undefined }
+        const bypassWrite=auth&&requestBody instanceof FormData&&init.method!=='GET'
+        if(bypassWrite)await invalidateSharedCache(authData?.token||'')
+        try { response = (auth && responseType==='json' && (requestBody==null || typeof requestBody==='string') ? await sharedResponse(url,requestInit,authData?.token||'') : null) || await fetch(url,requestInit) }
+        finally { if(bypassWrite)await invalidateSharedCache(authData?.token||'') }
     } catch (error) {
         throw new ApiError(error instanceof Error ? error.message : '请求发送失败', 0)
     }
@@ -65,6 +71,7 @@ const request = async <T = unknown>(url: string, options: RequestOptions = {}): 
     if (!response.ok || !result || result.status >= 400) {
         throw new ApiError(result?.message || `请求失败（${response.status}）`, response.status, result?.data)
     }
+    if(response.status===202&&result.data&&typeof (result.data as unknown as JobReceipt).job_id==='string')return resolveJob<T>(result.data as unknown as JobReceipt,path=>request(path,{method:'GET',cache:'reload'}))
     return result.data
 }
 

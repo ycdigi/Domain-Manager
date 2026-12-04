@@ -20,8 +20,10 @@ const queries = [
   'PRAGMA table_info(website_keyword_reports)', 'PRAGMA table_info(website_keyword_entries)',
   'SELECT COUNT(*) pending FROM website_keyword_snapshots WHERE report_id IS NULL',
   'SELECT COUNT(*) invalid FROM website_keyword_reports report WHERE keyword_count<>(SELECT COUNT(*) FROM website_keyword_entries WHERE report_id=report.id) OR page_count<>(SELECT COUNT(*) FROM (SELECT page_offset,page_limit FROM website_keyword_snapshots WHERE report_id=report.id GROUP BY page_offset,page_limit))',
-  'PRAGMA table_info(domains)', 'PRAGMA table_info(website_tasks)', 'PRAGMA index_list(website_tasks)'
+  'PRAGMA table_info(domains)', 'PRAGMA table_info(website_tasks)', 'PRAGMA index_list(website_tasks)',
+  "SELECT name FROM sqlite_schema WHERE type='trigger' AND (name LIKE 'guard_%' OR name LIKE 'deduplicate_gsc_days_%' OR name='clear_inactive_collections')"
 ]
+queries.push("SELECT name FROM sqlite_schema WHERE name IN ('jobs','job_attempts','job_locks','ops_incidents','archive_objects','service_state','idx_jobs_live_resource','idx_jobs_dispatch','idx_keyword_reports_retention')",'PRAGMA table_info(website_gsc_query_reports)')
 const result = spawnSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'd1', 'execute', database, '--remote', '--config', 'wrangler.monitor.jsonc', '--env', environment, '--command', queries.join(';'), '--json', '--yes'], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 })
 if (result.status !== 0) { process.stderr.write(result.stderr || result.stdout); process.exit(result.status || 1) }
 const rows = JSON.parse(result.stdout)
@@ -64,4 +66,8 @@ assert.equal(rows[30].results[0].invalid,0,'Keyword aggregate counts differ')
 for(const name of ['dns_config','renewal_price','renewal_currency','renewal_period_months','renewal_price_checked_date'])assert(rows[31].results.some(row=>row.name===name),'Domain renewal column missing: '+name+'; apply v1.42 before deployment')
 assert(rows[32].results.some(row=>row.name==='article_request_id'),'Article task identity missing; apply v1.43 before deployment')
 assert(rows[33].results.some(row=>row.name==='idx_website_article_task'&&row.unique===1),'Article task deduplication index missing; apply v1.43 before deployment')
-console.log(JSON.stringify({ environment, database, required_tables: requiredTables.length, schema: 'ok', foreign_keys: 'ok', counts: rows[6].results[0] }, null, 2))
+for(const name of ['clear_inactive_collections','deduplicate_gsc_days_insert','deduplicate_gsc_days_update',...['website_keyword_snapshots','website_keyword_reports','website_keyword_entries','website_top_page_snapshots','website_search_snapshots','domain_seo_snapshots'].flatMap(table=>['insert','update'].map(op=>'guard_'+table+'_'+op))])assert(rows[34].results.some(row=>row.name===name),'Collection guard missing: '+name+'; apply v1.44 before deployment')
+for(const name of ['jobs','job_attempts','job_locks','ops_incidents','archive_objects','service_state','idx_jobs_live_resource','idx_jobs_dispatch','idx_keyword_reports_retention'])assert(rows[35].results.some(row=>row.name===name),'Operational schema missing: '+name+'; apply v1.47')
+for(const name of ['seo_evidence_json','target_url'])assert(rows[32].results.some(row=>row.name===name),'Query task evidence missing: '+name+'; apply v1.46')
+for(const name of ['scope','period_start','period_end'])assert(rows[36].results.some(row=>row.name===name),'GSC Query schema missing: '+name+'; apply v1.45')
+console.log(JSON.stringify({ schema_version:'1.47.0', environment, database, required_tables: requiredTables.length, schema: 'ok', foreign_keys: 'ok', counts: rows[6].results[0] }, null, 2))

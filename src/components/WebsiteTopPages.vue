@@ -1,6 +1,6 @@
 <template>
   <section class="top-pages" :aria-label="`${website.name} Top 10 链接`">
-    <GscPerformanceChart v-if="latestGsc" :gsc="latestGsc"><UiIconButton icon="plus" label="添加记录" text @click="open" /></GscPerformanceChart>
+    <GscPerformanceChart v-if="latestGsc" :gsc="latestGsc" :daily="rollingGscDays(snapshots)"><UiIconButton icon="plus" label="添加记录" text @click="open" /></GscPerformanceChart>
     <div v-else class="top-pages-actions"><UiIconButton icon="plus" label="添加记录" text @click="open" /></div>
     <p v-if="error" role="alert">{{ error }} <UiIconButton icon="refresh" label="重试" text @click="load" /></p>
     <div class="top-pages-list" tabindex="0" role="region" aria-label="累计 URL 列表"><table class="top-pages-table"><caption class="sr-only">Top 10 累计记录，下降表示退出本次 Top 10</caption><thead><tr><th scope="col">URL</th><th scope="col">展示</th><th scope="col">点击</th><th scope="col">变化</th><th scope="col">日期</th><th scope="col">操作</th></tr></thead><tbody><tr v-for="row in rows" :key="row.url" :class="{'is-dropped':row.change==='下降'}"><td><div class="top-pages-url"><a :href="row.url" target="_blank" rel="noopener noreferrer" :title="row.url">{{ row.url }}</a><UiIconButton :icon="copiedUrl===row.url?'check':'copy'" label="复制 URL" :aria-label="`复制 URL：${row.url}`" text @click="copyUrl(row.url)" /></div></td><td>{{ row.impressions?.toLocaleString() ?? '—' }}</td><td>{{ row.clicks?.toLocaleString() ?? '—' }}</td><td><span class="top-pages-change" :class="{'is-new':row.change==='新增','is-down':row.change==='下降'}">{{ row.change }}</span></td><td>{{ row.changed_date }}</td><td><el-button text size="small" :aria-label="`优化 ${row.url}`" title="打开网站任务与记录" @click="emit('optimize')">优化</el-button></td></tr><tr v-if="!rows.length"><td colspan="6" class="top-pages-empty">{{ loading ? '正在加载…' : '暂无记录，点击“添加记录”粘贴 Top 10 链接。' }}</td></tr></tbody></table></div>
@@ -22,7 +22,7 @@ import { cachedGet, setCachedValue } from '../utils/workspaceCache'
 import { api } from '../utils/request'
 import { localDate } from '../utils/workspaceCache'
 import { confirmDiscard, useUnsavedChanges } from '../composables/useUnsavedChanges'
-import { recognizeTopPages, validateTopPageSnapshot, topPageTimeline, type TopPage, type TopPageSnapshot } from '../../shared/top-pages'
+import { rollingGscDays, recognizeTopPages, validateTopPageSnapshot, topPageTimeline, type TopPage, type TopPageSnapshot } from '../../shared/top-pages'
 const props=defineProps<{website:Website}>()
 const emit=defineEmits<{optimize:[]}>()
 const snapshots=ref<TopPageSnapshot[]>([]),loading=ref(false),error=ref('')

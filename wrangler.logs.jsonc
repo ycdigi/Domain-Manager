@@ -1,0 +1,63 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "domain-manager-logs-preview",
+  "main": "workers/logs.ts",
+  "compatibility_date": "2024-01-01",
+  "workers_dev": false,
+  "vars": {
+    "OPERATIONS_ENABLED": "false"
+  },
+  "triggers": {
+    "crons": []
+  },
+  "env": {
+    "preview": {
+      "name": "domain-manager-logs-preview",
+      "vars": {
+        "OPERATIONS_ENABLED": "true",
+        "ALERT_EMAIL_ENABLED": "false"
+      },
+      "triggers": {
+        "crons": []
+      },
+      "r2_buckets": [
+        {
+          "binding": "ARCHIVE",
+          "bucket_name": "domain-manager-archive-preview"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "domains-db-preview",
+          "database_id": "b00f4ca0-eb41-48d2-9a30-275ae134dd64"
+        }
+      ]
+    },
+    "production": {
+      "name": "domain-manager-logs",
+      "vars": {
+        "OPERATIONS_ENABLED": "true",
+        "ALERT_EMAIL_ENABLED": "false"
+      },
+      "triggers": {
+        "crons": [
+          "0 19 * * *"
+        ]
+      },
+      "r2_buckets": [
+        {
+          "binding": "ARCHIVE",
+          "bucket_name": "domain-manager-archive"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "domains-db",
+          "database_id": "92f8fb6b-9bde-4c9c-a3df-446834e00d8e"
+        }
+      ]
+    }
+  }
+}

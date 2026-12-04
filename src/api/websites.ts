@@ -82,6 +82,8 @@ export interface WebsiteTask {
   id: number
   website_id: number
   article_request_id?: string | null
+  seo_evidence_json?: string | null
+  target_url?: string | null
   task_type: WebsiteTaskType
   title: string
   description?: string | null

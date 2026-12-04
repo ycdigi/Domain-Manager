@@ -4,7 +4,7 @@ export type PageIdentity = { tabId: number; url: string; windowId?: number; titl
 type Context = { windowId?: number; expectedPage?: PageIdentity }
 type Refresh = { force?: boolean }
 export type BridgeRequest = Context & (
- | { type: 'STATE' | 'LOGOUT' | 'CURRENT_PAGE' | 'WATCH_COLLECTOR' | 'CAPTURE_AHREFS' | 'CAPTURE_AHREFS_KEYWORDS' | 'CAPTURE_PAGE' | 'CAPTURE_TEXT' | 'CAPTURE_RENEWAL' | 'CAPTURE_COUNTS' | 'CAPTURE_SITE_SEARCH' }
+ | { type: 'STATE' | 'LOGOUT' | 'CURRENT_PAGE' | 'WATCH_COLLECTOR' | 'CAPTURE_AHREFS' | 'CAPTURE_AHREFS_KEYWORDS' | 'CAPTURE_PAGE' | 'CAPTURE_TEXT' | 'CAPTURE_RENEWAL' | 'CAPTURE_COUNTS' | 'CAPTURE_GSC_QUERIES' | 'CAPTURE_SITE_SEARCH' }
  | { type: 'LOGIN'; origin: string; username: string; password: string }
  | ({ type: 'SITES' } & Refresh)
  | ({ type: 'GSC_RESOURCES' } & Refresh)
@@ -26,7 +26,7 @@ export type BridgeRequest = Context & (
  | { type: 'API'; path: string; method?: string; body?: unknown }
 )
 const object = (value: unknown): value is Record<string, any> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
-const types = new Set(['STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_AHREFS_KEYWORDS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_RENEWAL','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','REFERENCE','PROMPT_LIBRARY','TOOL_DRAFT','PANEL_SETTINGS','KEYWORD_AUTOMATION','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
+const types = new Set(['STATE','LOGOUT','CURRENT_PAGE','WATCH_COLLECTOR','CAPTURE_AHREFS','CAPTURE_AHREFS_KEYWORDS','CAPTURE_PAGE','CAPTURE_TEXT','CAPTURE_RENEWAL','CAPTURE_COUNTS','CAPTURE_SITE_SEARCH','CAPTURE_GSC_QUERIES','LOGIN','SITES','GSC_RESOURCES','SWITCH_GSC_RESOURCE','PREPARE_GSC','CAPTURE_GSC','GSC_STATUS','CONTEXT','CACHE_DEADLINE','CATALOG','REFERENCE','PROMPT_LIBRARY','TOOL_DRAFT','PANEL_SETTINGS','KEYWORD_AUTOMATION','DRAFT','PENDING_CAPTURE','CONSUME_CAPTURE','AHREFS_PREVIEW','AHREFS_SAVE','API'])
 
 // Validate the envelope before touching external boundaries. Domain schemas remain with their consumers.
 export function readBridgeRequest(value: unknown): BridgeRequest {

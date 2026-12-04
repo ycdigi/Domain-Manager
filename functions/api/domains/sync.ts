@@ -30,7 +30,8 @@ export const onRequestPost:PagesFunction<Env>=async context=>{
    const index:{write:number;website?:number;linked?:number}={write:writes.length};indices.push(index)
    const existing=byDomain.get(item.domain)
    if(item.id&&(!existing||existing.id!==item.id)){writes.push(db.prepare('SELECT * FROM domains WHERE 0'));continue}
-   const validation=validateDomain({domain:item.domain,registrar:'',registrar_date:'',expiry_date:'',service_type:'网站',status:'离线',...(item.id?existing:{}),...item.changes} as DomainInput)
+   const owner=item.id&&existing?.website_id?await db.prepare('SELECT ownership FROM websites WHERE id=?').bind(existing.website_id).first<{ownership:string}>():null
+   const validation=validateDomain({domain:item.domain,registrar:'',registrar_date:'',expiry_date:'',service_type:'网站',status:'离线',...(item.id?existing:{}),...item.changes} as DomainInput,owner?.ownership==='企业客户网站')
    if(validation)return json(null,400,item.domain+'：'+validation)
    const entries=Object.entries(item.changes),quoteChanged=entries.some(([key])=>key.startsWith('renewal_'))
    if(item.id){

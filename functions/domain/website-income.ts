@@ -31,3 +31,12 @@ WITH uniquely_linked_accounts AS (
       )
 )
 `
+
+// Account uniqueness is always evaluated across the entire portfolio, even for one page.
+export const scopedWebsiteIncomeRowsCte = (ids:readonly number[]) => {
+ const list=JSON.stringify(ids)
+ const relation=`SELECT value FROM json_each('${list}')`
+ return websiteIncomeRowsCte.replace('FROM website_income\n',`FROM website_income WHERE website_id IN (${relation})\n`)
+  .replace('WHERE NOT EXISTS (',`WHERE w.id IN (${relation}) AND NOT EXISTS (`)
+  .replace('WHERE i.amount_cny IS NOT NULL',`WHERE w.id IN (${relation}) AND i.amount_cny IS NOT NULL`)
+}

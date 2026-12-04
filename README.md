@@ -35,7 +35,7 @@ node --test tests/*.test.mjs
 
 Pages 项目为 domain-manager，构建 npm run build，产物 dist。D1 绑定名称 DB。登录需要 USER、PASS，AI 手动回写使用 API_TOKEN，凭据加密使用 CREDENTIAL_ENCRYPTION_KEY。这些值仅配置在服务端环境中。
 
-监控配置为 wrangler.monitor.jsonc，生产环境显式使用 --env production。新库使用 schema.sql；已有库不得重跑初始 schema，须按实际缺失版本逐项预检、备份并在本地副本演练，再执行相应增量迁移。仓库现行结构包含 v1.38，不能仅执行 v1.25／v1.26 后就部署当前应用。迁移与回滚协议见 [分批计划](docs/audit/batches.md)，当前结构见 [数据库说明](docs/database-structure.md)。本地审查不代表生产已升级。
+监控配置为 wrangler.monitor.jsonc，生产环境显式使用 --env production。新库使用 schema.sql；已有库不得重跑初始 schema，须按实际缺失版本逐项预检、备份并在本地副本演练，再执行相应增量迁移。仓库现行结构包含 v1.47，不能仅执行 v1.25／v1.26 后就部署当前应用。迁移与回滚协议见 [分批计划](docs/audit/batches.md)，当前结构见 [数据库说明](docs/database-structure.md)。本地审查不代表生产已升级。
 
 ## 数据入口
 
@@ -56,3 +56,11 @@ GET /api/backups 导出 format_version=1 的网站管理数据；POST /api/backu
 已有 v1.30.0 数据库先备份并在副本演练，再运行 `npm run db:migrate:v1.31.0`，随后发布配套 Pages。迁移只新增两张表及索引，可重复运行。部署前不要将新版应用连接到尚未迁移的生产库。
 
 验证：`npm run test:prompts`、`node --test tests/*.test.mjs`、`npm run build`、`npm run lint:cleanup`、`npx tsc --noEmit -p functions/tsconfig.json`。本地 Pages + 隔离 D1 启动后，使用 `PROMPTS_TEST_URL=http://127.0.0.1:8797 python3 tests/prompts-local-ui.py` 验收；仅允许本地地址，测试登录为 preview / preview-local-only，勿连接生产数据。
+
+## 后台服务（v1.47，本地实现）
+
+任务队列、站内系统事件、邮件适配器、独立看门狗、压缩归档和低峰维护见 [ADR 0022](docs/adr/0022-background-operations.md)。网站监控页可展开“系统运行状态”，查看任务、故障和手动重试，并后台生成压缩备份。`npm run check:service` 给出本地 schema 版本和对象统计，`npm run test:operations` 验证任务、浏览器轮询与原生 D1／Queue／R2。
+
+配置入口为 wrangler.jobs.jsonc、wrangler.watchdog.jsonc、wrangler.logs.jsonc；旧 wrangler.monitor.jsonc 默认不启用新服务。生产开关、私有 R2、Queue、Secret、停旧 Cron、日志生命周期和回滚步骤见 [分批计划](docs/audit/batches.md)。本地构建不创建云资源、不变更套餐、不发真实邮件、不执行迁移或发布。
+
+应用包与现行 schema 均为 1.47.0，插件独立版本 0.4.42。四批逐条状态见分批计划中的交叉验收表；历史 v1.45 冻结、大型分片导出和真实 Preview／生产尚未完成，不因本地回归通过而标为已上线。

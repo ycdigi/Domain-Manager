@@ -1,3 +1,4 @@
+import {validateQueryReport,queryReportScope} from '../../shared/gsc-query'
 import {validateSiteSearch,siteSearchTarget} from '../../shared/site-search'
 import { validAhrefsMetrics, validSeoTimestamp } from '../../shared/ahrefs'
 import { validateTopPageSnapshot } from '../../shared/top-pages'
@@ -102,10 +103,17 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
         if (!key || seen.has(key)) errors.push({ domain: String(item.domain || '未知'), error: '域名缺失或重复' })
         seen.add(key)
         if (item.website_id != null && !websites.some(site => Number(site.id) === Number(item.website_id))) errors.push({ domain: key || '未知', error: '关联的网站不在备份中' })
-        const validation = validateDomain({ ...item, status: item.status || '在线' } as never)
+        const validation = validateDomain({ ...item, status: item.status || '在线' } as never, websites.some(site=>Number(site.id)===Number(item.website_id)&&site.ownership==='企业客户网站'))
         if (validation) errors.push({ domain: key || '未知', error: validation })
         if (item.domain_role !== undefined && (item.domain_role === '主域名') !== (item.is_primary === 1)) errors.push({ domain: key, error: '域名用途与主域名标记不一致' })
     }
+    for(const report of input.website_gsc_query_reports||[]){
+        const rows=(input.website_gsc_query_entries||[]).filter((row:Row)=>row.report_id===report.id)
+        const body={...report,rows:rows.slice(0,1000)}
+        const invalidRows=Array.from({length:Math.ceil(rows.length/1000)},(_,index)=>validateQueryReport({...report,rows:rows.slice(index*1000,(index+1)*1000)})).some(Boolean)
+        if(!websites.some(site=>site.id===report.website_id)||invalidRows||validateQueryReport(body)||new Set(rows.map((row:Row)=>row.query)).size!==rows.length||queryReportScope(body)!==report.scope)errors.push({domain:'website_gsc_query_reports',error:'Query 报告口径或明细无效'})
+    }
+    for(const row of input.website_gsc_query_entries||[])if(!(input.website_gsc_query_reports||[]).some((report:Row)=>report.id===row.report_id))errors.push({domain:'website_gsc_query_entries',error:'Query 报告不存在'})
     errors.push(...validateMonitoring(input, websites, domains))
     errors.push(...validateManagementBackup(input, new Set(websites.map(site => site.id))))
     for (const table of ['website_top_page_snapshots', 'website_income', 'website_effort', 'website_tasks', 'website_operations', 'website_ai_notes', 'website_resources', 'website_accounts']) {
@@ -371,7 +379,7 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
             const existing: { id: number; website_id: number } | null = articleTask || await db.prepare('SELECT id, website_id FROM website_tasks WHERE id=?').bind(row.id).first<{ id: number; website_id: number }>()
             const taskColumns = ['website_id', 'task_type', 'title', 'description', 'status', 'completion_summary', 'result_url', 'due_at', 'completed_at', 'review_of_task_id', 'review_delay_days', 'review_window_days', 'review_conclusion', 'review_basis', 'baseline_missing']
             const taskValues = [websiteId, row.task_type, row.title, row.description || null, row.status, row.completion_summary || null, row.result_url || null, row.due_at || null, row.completed_at || null, parent, row.review_delay_days || 28, row.review_window_days || 28, row.review_conclusion || null, row.review_basis || null, row.baseline_missing || 0]
-            taskColumns.push('article_request_id');taskValues.push(row.article_request_id ?? null)
+            taskColumns.push('article_request_id','seo_evidence_json','target_url');taskValues.push(row.article_request_id ?? null,row.seo_evidence_json??null,row.target_url??null)
             for (const key of ['created_at', 'updated_at']) if (row[key] !== undefined) { taskColumns.push(key); taskValues.push(row[key]) }
             let restoredId: number
             if (existing?.website_id === websiteId) {
@@ -420,6 +428,12 @@ export const restoreBackup = async (db: D1Database, raw: unknown, options: { bat
         write(db.prepare(`INSERT INTO website_keyword_snapshots(${columns.join(',')}) VALUES(${columns.map(()=>'?').join(',')}) ON CONFLICT(website_id,content_hash) DO NOTHING`).bind(...columns.map(key=>key==='id'?id:key==='website_id'?websiteId:row[key])))
         const body={source_url:row.source_url,report_date:row.report_date,captured_at:row.captured_at,rows:JSON.parse(row.rows_json)}
         for(const statement of keywordProjection(db,websiteId,body,row.content_hash))write(statement)
+    }
+    for(const report of input.website_gsc_query_reports||[]){
+        const websiteId=siteMap.get(Number(report.website_id));if(!websiteId)continue
+        const columns=backupColumns.website_gsc_query_reports.filter(key=>key!=='id')
+        write(db.prepare(`INSERT INTO website_gsc_query_reports(${columns.join(',')}) VALUES(${columns.map(()=>'?').join(',')}) ON CONFLICT(website_id,scope) DO UPDATE SET captured_at=MAX(captured_at,excluded.captured_at)`).bind(...columns.map(key=>key==='website_id'?websiteId:report[key])))
+        for(const row of input.website_gsc_query_entries||[])if(row.report_id===report.id)write(db.prepare(`INSERT INTO website_gsc_query_entries(report_id,query,clicks,impressions,position,captured_at) SELECT id,?,?,?,?,? FROM website_gsc_query_reports WHERE website_id=? AND scope=? ON CONFLICT(report_id,query) DO UPDATE SET clicks=excluded.clicks,impressions=excluded.impressions,position=excluded.position,captured_at=excluded.captured_at WHERE excluded.captured_at>website_gsc_query_entries.captured_at`).bind(row.query,row.clicks,row.impressions,row.position,row.captured_at,websiteId,report.scope))
     }
     for (const oldNote of input.website_ai_notes || []) {
         const websiteId = siteMap.get(Number(oldNote.website_id)); if (!websiteId) continue

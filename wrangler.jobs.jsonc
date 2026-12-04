@@ -1,0 +1,105 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "domain-manager-jobs-preview",
+  "main": "workers/monitor.ts",
+  "compatibility_date": "2024-01-01",
+  "workers_dev": false,
+  "vars": {
+    "OPERATIONS_ENABLED": "false",
+    "MONITOR_ENABLED": "false",
+    "ALERT_EMAIL_ENABLED": "false"
+  },
+  "triggers": {
+    "crons": []
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "env": {
+    "preview": {
+      "name": "domain-manager-jobs-preview",
+      "vars": {
+        "OPERATIONS_ENABLED": "true",
+        "MONITOR_ENABLED": "false",
+        "ALERT_EMAIL_ENABLED": "false"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "domains-db-preview",
+          "database_id": "b00f4ca0-eb41-48d2-9a30-275ae134dd64"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "ARCHIVE",
+          "bucket_name": "domain-manager-archive-preview"
+        }
+      ],
+      "queues": {
+        "producers": [
+          {
+            "binding": "JOBS",
+            "queue": "domain-manager-jobs-preview"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "domain-manager-jobs-preview",
+            "max_batch_size": 1,
+            "max_batch_timeout": 1,
+            "max_retries": 3,
+            "max_concurrency": 1
+          }
+        ]
+      },
+      "triggers": {
+        "crons": []
+      }
+    },
+    "production": {
+      "name": "domain-manager-jobs",
+      "vars": {
+        "OPERATIONS_ENABLED": "true",
+        "MONITOR_ENABLED": "true",
+        "ALERT_EMAIL_ENABLED": "false"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "domains-db",
+          "database_id": "92f8fb6b-9bde-4c9c-a3df-446834e00d8e"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "ARCHIVE",
+          "bucket_name": "domain-manager-archive"
+        }
+      ],
+      "queues": {
+        "producers": [
+          {
+            "binding": "JOBS",
+            "queue": "domain-manager-jobs"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "domain-manager-jobs",
+            "max_batch_size": 1,
+            "max_batch_timeout": 1,
+            "max_retries": 3,
+            "max_concurrency": 1
+          }
+        ]
+      },
+      "triggers": {
+        "crons": [
+          "* * * * *"
+        ]
+      }
+    }
+  }
+}

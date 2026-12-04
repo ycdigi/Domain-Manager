@@ -4,18 +4,19 @@
   "main": "workers/monitor.ts",
   "compatibility_date": "2024-01-01",
   "workers_dev": false,
-  "vars": { "MONITOR_ENABLED": "false" },
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "vars": { "MONITOR_ENABLED": "false", "OPERATIONS_ENABLED": "false" },
   "triggers": { "crons": [] },
   "env": {
     "production": {
       "name": "domain-manager-monitor",
-      "vars": { "MONITOR_ENABLED": "true" },
+      "vars": { "MONITOR_ENABLED": "true", "OPERATIONS_ENABLED": "false" },
       "d1_databases": [{ "binding": "DB", "database_name": "domains-db", "database_id": "92f8fb6b-9bde-4c9c-a3df-446834e00d8e" }],
       "triggers": { "crons": ["* * * * *"] }
     },
     "preview": {
       "name": "domain-manager-monitor-preview",
-      "vars": { "MONITOR_ENABLED": "false" },
+      "vars": { "MONITOR_ENABLED": "false", "OPERATIONS_ENABLED": "false" },
       "d1_databases": [{ "binding": "DB", "database_name": "domains-db-preview", "database_id": "b00f4ca0-eb41-48d2-9a30-275ae134dd64" }],
       "triggers": { "crons": [] }
     }

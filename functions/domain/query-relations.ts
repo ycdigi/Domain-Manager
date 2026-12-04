@@ -1,0 +1,9 @@
+import {keywordIdentity} from '../../shared/keyword-reports'
+// Relationships are observations within an explicit GSC scope, never a join of site totals.
+export async function queryRelations(db:D1Database,websiteId:number,report:Record<string,any>,query:string){
+ const pages=(await db.prepare(`SELECT r.page,e.clicks,e.impressions,e.position,r.id AS report_id FROM website_gsc_query_reports r JOIN website_gsc_query_entries e ON e.report_id=r.id
+ WHERE r.website_id=? AND r.property=? AND r.period_start=? AND r.period_end=? AND r.search_type=? AND r.country=? AND r.device=? AND r.page_filter='exact' AND r.page IS NOT NULL AND e.query=? ORDER BY e.impressions DESC,r.page LIMIT 101`).bind(websiteId,report.property,report.period_start,report.period_end,report.search_type,report.country,report.device,query).all()).results
+ const ahrefs=(await db.prepare(`SELECT e.country,e.position,e.url,r.report_date,r.scope FROM website_keyword_entries e JOIN website_keyword_reports r ON r.id=e.report_id WHERE r.website_id=? AND e.keyword_key=? AND NOT EXISTS(SELECT 1 FROM website_keyword_reports n WHERE n.website_id=r.website_id AND n.domain=r.domain AND n.scope=r.scope AND (n.report_date,n.id)>(r.report_date,r.id)) ORDER BY r.report_date DESC,e.country,e.url LIMIT 101`).bind(websiteId,keywordIdentity(query)).all()).results
+ const targets=(await db.prepare(`SELECT id,title,target_url,status FROM website_tasks WHERE website_id=? AND task_type='SEO' AND seo_evidence_json IS NOT NULL AND json_valid(seo_evidence_json) AND json_extract(seo_evidence_json,'$.row.query')=? ORDER BY id DESC LIMIT 100`).bind(websiteId,query).all()).results
+ return {query,pages:pages.slice(0,100),pages_truncated:pages.length>100,ahrefs:ahrefs.slice(0,100),ahrefs_truncated:ahrefs.length>100,targets,scope:{period_start:report.period_start,period_end:report.period_end,country:report.country,device:report.device},coverage:'partial'}
+}

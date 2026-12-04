@@ -1,3 +1,4 @@
+import { queueFavicon } from '../../domain/jobs'
 import { cacheDomainFavicon } from '../../domain/favicons'
 import type { Env } from '../../types'
 import { checkAuth } from '../../utils/auth'
@@ -30,7 +31,8 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         const websiteId = body.website_id == null ? null : Number(body.website_id)
         if (websiteId !== null && (!Number.isInteger(websiteId) || !await context.env.DB.prepare('SELECT id FROM websites WHERE id=?').bind(websiteId).first())) return json(null, 404, '网站不存在')
         const domain = { ...body, status: body.status || '在线' }
-        const validation = validateDomain(domain as never)
+        const owner=websiteId===null?null:await context.env.DB.prepare('SELECT ownership FROM websites WHERE id=?').bind(websiteId).first<{ownership:string}>()
+        const validation = validateDomain(domain as never, owner?.ownership==='企业客户网站')
         if (validation) return json(null, 400, validation)
         if (!['主域名', '跳转域名', '备用域名'].includes(String(body.domain_role || '备用域名'))) return json(null, 400, '域名用途无效')
         const normalized = normalizeDomain(String(body.domain))
@@ -42,11 +44,11 @@ export const onRequestPost: PagesFunction<Env> = async context => {
         writes.push(context.env.DB.prepare(`INSERT INTO domains
             (website_id, domain, registrar, registrar_link, registrar_date, expiry_date, service_type, status, memo, domain_role, is_primary, dns_config, renewal_price, renewal_currency, renewal_period_months, renewal_price_checked_date)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
-            .bind(websiteId, normalized, body.registrar, body.registrar_link || null, body.registrar_date, body.expiry_date, body.service_type, domain.status, body.memo || null, isPrimary ? '主域名' : body.domain_role || '备用域名', isPrimary ? 1 : 0, body.dns_config ?? null, body.renewal_price ?? null, body.renewal_currency ?? null, body.renewal_period_months ?? null, body.renewal_price != null ? todayShanghaiDate() : null))
+            .bind(websiteId, normalized, body.registrar, body.registrar_link || null, body.registrar_date || '', body.expiry_date || '', body.service_type, domain.status, body.memo || null, isPrimary ? '主域名' : body.domain_role || '备用域名', isPrimary ? 1 : 0, body.dns_config ?? null, body.renewal_price ?? null, body.renewal_currency ?? null, body.renewal_period_months ?? null, body.renewal_price != null ? todayShanghaiDate() : null))
         if (websiteId === null) writes.push(...domainWebsiteStatements(context.env.DB, normalized))
         const results = await context.env.DB.batch(writes)
         const result = results[results.length - 1].results[0]
-        if (context.waitUntil) context.waitUntil(cacheDomainFavicon(context.env.DB, Number((result as {id:number})?.id)))
+        if (context.waitUntil) context.waitUntil(context.env.OPERATIONS_ENABLED==='true'?queueFavicon(context.env.DB,Number((result as {id:number})?.id)):cacheDomainFavicon(context.env.DB,Number((result as {id:number})?.id)))
         return json(result, 201, '域名已关联')
     } catch (error) { return json(null, 500, error instanceof Error ? error.message : '添加域名失败') }
 }

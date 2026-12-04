@@ -1,8 +1,22 @@
+import { createNativeCache } from './native-cache'
 import { createBridge } from './bridge'
 import {createPanelSettings} from './panel-settings'
 import {readBridgeRequest} from './protocol'
 import {createKeywordAutomation} from './keyword-automation'
 declare const chrome:any
+const nativeCache=createNativeCache(chrome)
+chrome.runtime.onMessage.addListener((message:any,sender:any,reply:any)=>{
+ if(message?.type!=='LOCAL_CACHE'||sender.id!==chrome.runtime.id||sender.frameId!==0||!sender.url)return false
+ const run=async()=>{
+  const origin=new URL(sender.url).origin
+  if(!/^https?:$/.test(new URL(origin).protocol)||!await chrome.permissions.contains({origins:[origin+'/*']}))throw new Error('工作区地址未授权')
+  const available=await nativeCache.status()
+  if(message.request?.type==='status')return {available}
+  if(!available)throw new Error('本机共享缓存未连接')
+  return nativeCache.send({...message.request,origin})
+ }
+ void run().then(result=>reply({result})).catch(error=>reply({error:error.message}));return true
+})
 const handle=createBridge(chrome)
 const keywordAutomation=createKeywordAutomation(chrome,handle)
 const panelSettings=createPanelSettings(chrome)

@@ -47,7 +47,7 @@ test('API stage ordering and batch assignment include stable and declining sites
  assert.deepEqual(batchSnapshot(store.sql('SELECT stage FROM websites')).stage_counts,{'下降':2,'维护':1,'增长':1,'平稳':1,'验证':1,'待评估':1})
 })
 test('v1.30 changes the stage constraint while preserving every existing row, relationship, trigger and sequence',()=>{
- const old=fs.readFileSync(new URL('../schema.sql',import.meta.url),'utf8').replace("'增长', '平稳', '下降', '维护'","'增长', '维护'")
+ const old=fs.readFileSync(new URL('../schema.sql',import.meta.url),'utf8').split('-- Collection retention:')[0].replace("'增长', '平稳', '下降', '维护'","'增长', '维护'")
  store.init(old)
  store.sql("INSERT INTO websites(id,name,stage,new_site_override,github_push_url,wp_login_url) VALUES(7,'Keep','增长',1,'https://github.com/org/repo.git','https://keep.test/safelogin'); INSERT INTO domains(id,website_id,domain,registrar,registrar_date,expiry_date,service_type) VALUES(9,7,'keep.test','r','2026-01-01','2027-01-01','网站'); INSERT INTO website_income(website_id,income_month,source,currency,amount) VALUES(7,'2026-11','AdSense','USD',10); INSERT INTO website_batches(id,name) VALUES(1,'Keep batch'); INSERT INTO website_batch_members(batch_id,website_id) VALUES(1,7); INSERT INTO websites(id,name) VALUES(100,'Sequence'); DELETE FROM websites WHERE id=100")
  const tables=store.sql("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map(r=>r.name)
@@ -67,4 +67,14 @@ test('v1.30 changes the stage constraint while preserving every existing row, re
 })
 test('new-site calendar-month cutoff clamps month-end and respects explicit classification overrides',()=>{
  for(const [override,registered,today,want] of [[null,'2026-02-28','2026-05-31',true],[null,'2026-02-27','2026-05-31',false],[null,'2024-02-29','2024-05-31',true],[null,'2026-02-31','2026-05-31',false],[null,'2026-06-01','2026-05-31',false],[1,'2020-01-01','2026-05-31',true],[0,'2026-05-01','2026-05-31',false]])assert.equal(isWebsiteNew(override,registered,today),want,registered)
+})
+test('enterprise websites allow unknown domain dates and preserve them through backup',async()=>{
+ const domain={domain:'client.test',registrar:'client',service_type:'网站'}
+ await call(sites.onRequestPost,'/api/websites',{name:'Client',ownership:'企业客户网站',domain},'POST',201)
+ assert.deepEqual(store.sql('SELECT registrar_date,expiry_date FROM domains'),[{registrar_date:'',expiry_date:''}])
+ const domainsApi=await server.ssrLoadModule('/functions/api/domains/[id].ts')
+ await call(domainsApi.onRequestPut,'/api/domains/1',{memo:'keep unknown dates'},'PUT')
+ const backup=await exportBackup(store.db);store.init();assert.equal((await restoreBackup(store.db,backup)).status,200)
+ await call(sites.onRequestPost,'/api/websites',{name:'Own',ownership:'自营网站',domain:{...domain,domain:'own.test'}},'POST',400)
+ await call(sites.onRequestPost,'/api/websites',{name:'Bad',ownership:'企业客户网站',domain:{...domain,domain:'bad.test',registrar_date:'2026-02-30'}},'POST',400)
 })

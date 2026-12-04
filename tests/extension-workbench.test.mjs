@@ -88,7 +88,7 @@ test('single-site context includes only that site and exposes no secret resource
   assert.equal(data.website.ownership,'自营网站');assert.equal(data.website.gsc_connected,'未知');assert.equal(data.website.lifecycle,'active')
   store.sql("UPDATE websites SET lifecycle='stopped' WHERE id=1")
   assert.equal((await (await mod.onRequestGet(ctx('1'))).json()).data.website.lifecycle,'stopped')
-  store.sql("UPDATE websites SET platform='其他',platform_other='Custom',computer_name='Mac Mini YC',page_count=0,article_count=2,content_stats_updated_date='2026-12-01' WHERE id=1")
+  store.sql("UPDATE websites SET lifecycle='active',platform='其他',platform_other='Custom',computer_name='Mac Mini YC',page_count=0,article_count=2,content_stats_updated_date='2026-12-01' WHERE id=1")
   const first={property:'sc-domain:example.test',preset:'3_months',period_start:'2026-08-01',period_end:'2026-11-01',search_type:'web',filters:[],sort:'clicks_desc',summary:{clicks:2,impressions:4,ctr:50,position:1},daily:[{date:'2026-11-01',clicks:2,impressions:4,ctr:50,position:1}]}
   const latest={...first,period_end:'2026-12-01',summary:{...first.summary,clicks:3}}
   for(const [date,gsc,saved] of [['2026-11-01',first,'2026-11-01T00:00:00.000Z'],['2026-12-01',latest,'2026-12-01T00:00:00.000Z']])store.sql('INSERT INTO website_top_page_snapshots(website_id,recorded_date,pages_json,gsc_json,gsc_saved_at) VALUES(1,?,?,?,?)',[date,'[]',JSON.stringify(gsc),saved])

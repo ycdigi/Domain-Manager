@@ -1,6 +1,28 @@
 # 软件拓扑与逻辑树
 
-起始基线：`8ede47f`；现状图描述插件 0.4.21 与配套网站源码。2026-12-03 后续完整升级已核验生产 D1 v1.38、Pages 与监控 Worker，实际版本与数据边界见 execution.md；目标图表示持续保持的职责边界。
+当前工作树包含插件 0.4.42、v1.44–v1.46 既有改动和新增 v1.47 后台运行控制面；历史生产结果见 execution.md。下方旧拓扑保留业务边界，新增服务拓扑以本节及 ADR 0022 为准，不代表已部署。
+
+```mermaid
+flowchart LR
+  Web[Vue 网站] --> API[Pages Functions：鉴权／快速事务／任务提交]
+  Ext[Chrome 插件] --> API
+  Web <--> Local[本机共享缓存：路径锁／写入栅栏]
+  Ext <--> Local
+  API --> D1[(D1：业务＋任务控制面)]
+  Cron[Cron 每分钟] --> Scheduler[调度 Worker]
+  Scheduler --> D1
+  Scheduler --> Queue[Queue：仅 job_id]
+  Queue --> Consumer[有界消费者]
+  Consumer --> D1
+  Consumer --> Sites[站点 HTTP／favicon]
+  Consumer --> R2[私有 R2：校验后的 gzip 归档]
+  Watch[独立 watchdog] --> D1
+  Watch --> Mail[邮件适配器]
+  Consumer --> Mail
+  Logs[Tail 白名单结构化日志] --> R2
+```
+
+启用前仍由原监控 Worker 工作；正式切换必须停用旧 Cron，防止维护路径双跑。Pages 运行变量和 R2 绑定需在原 Pages 项目配置，不从 Worker 的绑定推断。
 
 ## 现状拓扑
 
@@ -175,3 +197,11 @@ flowchart TB
 | C10 schema 一致性 | schema、40 份迁移、structure-migration 回归 | 新库、适用升级链与完整生产副本比较结构与行为 | v1.38 补齐 v1.15 AI 表遗漏；真实副本原行／序号与正反迁移通过，生产变更表摘要一致 |
 
 目录目标：五份指南、六份审计入口、`scripts/migrations/` 的 40 份 SQL（39 份原历史文件不改，新增 v1.38）、一个插件构建目录。历史源码与资料只有 `remove/<原相对路径>` 一个落点，已有私有备份原位保护。回滚通过 Git、移动台账、配套反向 SQL 及必要数据恢复，不新建构建副本。
+
+## 2026-12-04 四批交叉验收边界
+
+现行应用包／schema 为 1.47.0，插件独立版本 0.4.42。历史 v1.45 完整源码没有独立 Git 冻结证据；当前哈希台账不冒充旧版本。
+
+Web 总表使用 `view=summary` 游标接口，单站域名分区按需读取 `/api/websites/:id`，五分钟缓存策略保持。批量 domain_check 通过统一 jobs 入口提交，单任务最多五个目标；自动监控与归档选择先排除在途工作，失败来源不阻塞其他来源。API JSON 错误补统一代码和追踪 ID，未知 500 不透出数据库文本。
+
+服务化拓扑是本地代码与配置，未证明已部署。后台备份仍为 20 MiB 上限内存导出；Element Plus 仍有约 930 kB 大块；每分钟 Cron＋D1 是当前调度方式，未实现自适应并发或专用时间轮。全量逐项结论及上线门槛见 [分批计划](batches.md)，实际本轮检查见 [执行记录](execution.md)。

@@ -29,7 +29,7 @@
         <el-tab-pane label="域名" name="domains" lazy><div v-loading="sectionLoading.domains"><section class="portfolio-detail-section">
         <div class="portfolio-detail-heading"><h2>域名</h2><span>{{ domains.length }} 个</span></div>
         <div v-for="domain in domains" :key="domain.id" class="portfolio-detail-row">
-          <div><strong>{{ domain.domain }}</strong><small>{{ domain.domain_role }} · {{ domain.registrar }} · 到期 {{ domain.expiry_date }} · {{ domain.status }}<template v-if="domain.last_status_check_at"> · 检查 {{ domain.last_status_check_at.slice(0, 10) }}</template></small></div>
+          <div><strong>{{ domain.domain }}</strong><small>{{ domain.domain_role }} · {{ domain.registrar }} · 到期 {{ domain.expiry_date || '未知' }} · {{ domain.status }}<template v-if="domain.last_status_check_at"> · 检查 {{ domain.last_status_check_at.slice(0, 10) }}</template></small></div>
           <el-button v-if="!domain.is_primary" text @click="setPrimary(domain)">设为主域名</el-button>
           <UiIconButton icon="search" label="检查" text :loading="checkingDomainId === domain.id" :aria-label="`检查域名 ${domain.domain}`" @click="checkDomain(domain)" />
           <UiIconButton icon="delete" label="删除" text type="danger" :disabled="domains.length <= 1" :aria-label="`删除域名 ${domain.domain}`" @click="removeDomain(domain.id)" />
@@ -63,7 +63,7 @@
         </form>
         <div v-if="tasks.length" class="portfolio-task-list">
           <article v-for="task in tasks" :key="task.id" class="portfolio-task-row">
-            <div class="portfolio-task-main"><div class="portfolio-task-title"><strong>{{ task.title }}</strong><span>{{ task.task_type }}</span></div><p v-if="task.description">{{ task.description }}</p><p v-if="task.completion_summary">{{ task.completion_summary }}</p><a v-if="task.result_url" :href="task.result_url" target="_blank" rel="noopener noreferrer">查看结果</a><small v-if="task.due_at">{{ task.task_type === 'SEO复查' ? '复查日期' : '截止日期' }} {{ task.due_at }}<template v-if="task.review_conclusion"> · {{ task.review_conclusion }}</template></small><p v-if="task.review_basis">判断依据：{{ task.review_basis }}</p><small v-if="task.baseline_missing">缺少修改前点击基线</small><small v-for="snapshot in task.snapshots || []" :key="snapshot.period_kind">{{ snapshot.period_kind === 'before' ? '修改前' : '复查' }}：{{ snapshot.period_start }} 至 {{ snapshot.period_end }} · {{ snapshot.clicks }} 次点击</small></div>
+            <div class="portfolio-task-main"><div class="portfolio-task-title"><strong>{{ task.title }}</strong><span>{{ task.task_type }}</span></div><p v-if="task.target_url">目标页面：<a :href="task.target_url" target="_blank" rel="noopener noreferrer">{{ task.target_url }}</a></p><QueryTaskReview v-if="task.task_type==='SEO复查'&&task.seo_evidence_json" :website-id="task.website_id" :task-id="task.id" :evidence="task.seo_evidence_json" @saved="loadAll();notifyChanged()" /><details v-if="task.seo_evidence_json"><summary>优化前 Query 证据</summary><pre>{{ task.seo_evidence_json }}</pre></details><p v-if="task.description">{{ task.description }}</p><p v-if="task.completion_summary">{{ task.completion_summary }}</p><a v-if="task.result_url" :href="task.result_url" target="_blank" rel="noopener noreferrer">查看结果</a><small v-if="task.due_at">{{ task.task_type === 'SEO复查' ? '复查日期' : '截止日期' }} {{ task.due_at }}<template v-if="task.review_conclusion"> · {{ task.review_conclusion }}</template></small><p v-if="task.review_basis">判断依据：{{ task.review_basis }}</p><small v-if="task.baseline_missing">缺少修改前点击基线</small><small v-for="snapshot in task.snapshots || []" :key="snapshot.period_kind">{{ snapshot.period_kind === 'before' ? '修改前' : '复查' }}：{{ snapshot.period_start }} 至 {{ snapshot.period_end }} · {{ snapshot.clicks }} 次点击</small></div>
             <div class="portfolio-task-controls"><el-select v-if="task.task_type !== 'SEO复查'" :model-value="task.status" :aria-label="`${task.title} 状态`" @change="value => updateTask(task, { status: value })"><el-option label="待做" value="待做" /><el-option label="处理中" value="处理中" /><el-option label="已完成" value="已完成" /></el-select>
               <el-tag v-else :type="task.status === '待跟进' ? 'warning' : 'info'">{{ task.status }}</el-tag>
               <UiIconButton icon="edit" label="编辑" text :aria-label="`编辑任务 ${task.title}`" @click="editTask(task)" />
@@ -133,6 +133,7 @@
 </template>
 
 <script setup lang="ts">
+import QueryTaskReview from './QueryTaskReview.vue'
 import UiIconButton from './UiIconButton.vue'
 import { websiteStages } from '../../shared/website-classification'
 import { websiteEditPatch } from '../../shared/website-edits'
@@ -148,7 +149,7 @@ import WebsiteWorkHistory from './WebsiteWorkHistory.vue'
 import WebsiteMonitorPanel from './WebsiteMonitorPanel.vue'
 
 import { api } from '../utils/request'
-import { invalidateData } from '../utils/workspaceCache'
+import { cachedGet, invalidateData } from '../utils/workspaceCache'
 import { getWriteQueue } from '../utils/writeQueue'
 import { createWebsiteSession } from '../composables/websiteSession'
 import { useUnsavedChanges, confirmDiscard } from '../composables/useUnsavedChanges'
@@ -261,7 +262,7 @@ const loadSection = async (section: WebsiteSection, force = false) => {
   if (!id || !props.visible) return
   const reads: Array<{read: () => Promise<unknown>; assign: (value: any) => void}> = []
   const read = <T,>(url: string, assign: (value: T) => void) => reads.push({ read: () => api.get<T>(url), assign })
-  if (section === 'domains') read<WebsiteDomain[]>(`/api/domains?website_id=${id}`, value => { domains.value = queue.applyPendingDomains(value) })
+  if (section === 'domains') reads.push({read:()=>cachedGet<Website>(`/api/websites/${id}`,force),assign:(site:Website)=>{domains.value=queue.applyPendingDomains(site.domains)}})
   if (section === 'work') {
     read<WebsiteTask[]>(`/api/websites/${id}/tasks`, value => { tasks.value = value })
     read<OperationRow[]>(`/api/websites/${id}/operations`, value => { operations.value = value })
@@ -290,6 +291,7 @@ const saveProfile = async () => {
     }
     const patch = websiteEditPatch(editFields(profile), editFields(original))
     if (!Object.keys(patch).length) return
+    if((patch.lifecycle==='stopped'||patch.stage==='暂停')&&!window.confirm('将立即清除该站关键词、页面和 GSC 等采集明细，保留人工经营记录。继续？'))return
     const id = props.website.id, submitted = JSON.parse(JSON.stringify(profile)) as typeof profile
     await session.save('profile', () => api.patch(`/api/websites/${id}`, patch), () => {
       if (Object.prototype.hasOwnProperty.call(patch, 'adsense_account_id')) invalidateData('/api/adsense/accounts')

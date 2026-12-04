@@ -1,3 +1,4 @@
+import { collectionCutoff } from '../../../domain/collection-retention'
 import type { Env } from '../../../types'
 import { checkAuth, checkApiToken } from '../../../utils/auth'
 import { todayShanghaiDate } from '../../../utils/domain-validation'
@@ -22,6 +23,7 @@ export const onRequestPost:PagesFunction<Env> = async context => {
   const text=await context.request.text();if(text.length>100000)return json(null,413,'内容过长')
   const body=JSON.parse(text) as TopPageSnapshot
   const error=validateTopPageSnapshot(body);if(error)return json(null,400,error)
+  if(body.recorded_date<collectionCutoff())return json(null,400,'仅保留最近 180 天的采集记录')
   const pages=body.pages.map(page=>({url:new URL(page.url).href,clicks:page.clicks,impressions:page.impressions}))
   const domains=await context.env.DB.prepare('SELECT domain FROM domains WHERE website_id=?').bind(id).all<{domain:string}>()
   const belongs=(url:string)=>(domains.results||[]).some(row=>{const host=row.domain.toLowerCase().replace(/^www\./,'');return new URL(url).hostname===host||new URL(url).hostname.endsWith('.'+host)})
@@ -30,6 +32,7 @@ export const onRequestPost:PagesFunction<Env> = async context => {
    const dailyError=validateGsc(body.gsc,true);if(dailyError)return json(null,400,dailyError)
    const resource=body.gsc.property.startsWith('sc-domain:')?'https://'+body.gsc.property.slice(10)+'/':body.gsc.property
    if(!belongs(resource)||pages.some(page=>!gscPropertyContains(body.gsc!.property,page.url)))return json(null,400,'GSC 资源与网站或网页不匹配')
+   body.gsc.daily=body.gsc.daily?.filter(day=>day.date>=collectionCutoff()&&day.date<=todayShanghaiDate())
    const savedAt=new Date().toISOString(),date=todayShanghaiDate(),cutoff=new Date(Date.now()-gscIntervalMs).toISOString()
    const writes=await context.env.DB.batch([context.env.DB.prepare(`INSERT INTO website_top_page_snapshots(website_id,recorded_date,pages_json,gsc_json,gsc_saved_at)
     SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM website_top_page_snapshots WHERE website_id=? AND gsc_saved_at>=?)

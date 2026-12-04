@@ -9,5 +9,10 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["workers/monitor.ts", "functions/domain/monitor.ts", "shared/site-monitor.ts"]
+  "include": [
+    "workers/**/*.ts",
+    "functions/domain/**/*.ts",
+    "functions/utils/**/*.ts",
+    "shared/**/*.ts"
+  ]
 }

@@ -1,3 +1,4 @@
+import { queueFavicon } from '../../domain/jobs'
 import { cacheDomainFavicon } from '../../domain/favicons'
 import type { Env } from '../../types'
 import { checkAuth } from '../../utils/auth'
@@ -22,7 +23,8 @@ export const onRequestPut: PagesFunction<Env> = async context => {
         const current = await context.env.DB.prepare('SELECT * FROM domains WHERE id=?').bind(id).first<Record<string, unknown>>()
         if (!current) return json(null, 404, '域名不存在')
         const updated = { ...current, ...body }
-        const validation = validateDomain(updated as never)
+        const owner=updated.website_id==null?null:await context.env.DB.prepare('SELECT ownership FROM websites WHERE id=?').bind(updated.website_id).first<{ownership:string}>()
+        const validation = validateDomain(updated as never, owner?.ownership==='企业客户网站')
         if (validation) return json(null, 400, validation)
         if (body.domain_role !== undefined && !['主域名', '跳转域名', '备用域名'].includes(String(body.domain_role))) return json(null, 400, '域名用途无效')
         const duplicate = await context.env.DB.prepare("SELECT id FROM domains WHERE lower(rtrim(domain, '.'))=? AND id<>?").bind(normalizeDomain(String(updated.domain)), id).first()
@@ -68,7 +70,7 @@ export const onRequestPut: PagesFunction<Env> = async context => {
         const result = results[results.length - 1].results[0]
         if (moving) await ensurePrimary(db, oldWebsiteId)
         await ensurePrimary(db, nextWebsiteId)
-        if (context.waitUntil) context.waitUntil(cacheDomainFavicon(context.env.DB, id))
+        if (context.waitUntil) context.waitUntil(context.env.OPERATIONS_ENABLED==='true'?queueFavicon(context.env.DB,id):cacheDomainFavicon(context.env.DB,id))
         return json(result, 200, '域名已更新')
     } catch (error) { if (error instanceof Error && error.message.includes('website_requires_domain')) return json(null, 409, '网站至少需要一个域名'); return json(null, 500, error instanceof Error ? error.message : '域名更新失败') }
 }

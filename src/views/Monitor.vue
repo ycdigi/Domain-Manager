@@ -2,6 +2,7 @@
   <div class="workspace-page monitor-page">
     <WorkspaceHeading title="网站监控" :subtitle="monitorSubtitle"><div class="monitor-filters"><el-input v-model="search" placeholder="搜索网站或域名" clearable /><el-select v-model="status" aria-label="监控状态" placeholder="全部状态"><el-option label="全部状态" value="" /><el-option v-for="(label, key) in monitorLabels" :key="key" :label="label" :value="key" /></el-select><UiIconButton icon="refresh" label="刷新" :loading="loading" @click="load(true)" /></div></WorkspaceHeading>
     <div v-if="error" class="page-error" role="alert">{{ error }}<UiIconButton icon="refresh" label="重试" @click="load(true)" /></div>
+    <OperationsStatus />
     <template v-if="overview">
       <el-alert v-if="staleRunner" title="超过 10 分钟未完成巡检" type="warning" :closable="false" />
       <el-alert v-if="overview.runner?.last_error" :title="overview.runner.last_error" type="error" :closable="false" />
@@ -17,6 +18,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import OperationsStatus from '../components/OperationsStatus.vue'
 import { nextCachedRefresh } from '../utils/workspaceCache'
 import { useVisibleRefresh } from '../composables/useVisibleRefresh'
 import UiIconButton from '../components/UiIconButton.vue'

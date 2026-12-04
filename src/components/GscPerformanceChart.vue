@@ -3,7 +3,7 @@
   <div class="gsc-metrics" role="group" aria-label="曲线指标">
    <button v-for="entry in metrics" :key="entry.key" type="button" class="gsc-metric" :class="entry.key" :aria-label="entry.label" :aria-pressed="selected.includes(entry.key)" @click="toggle(entry.key)"><span class="gsc-metric-label"><span class="gsc-metric-check" aria-hidden="true">{{ selected.includes(entry.key)?'✓':'' }}</span>{{ compact?entry.compact:entry.label }}</span><strong :title="format(gsc.summary[entry.key],entry.key)">{{ label(gsc.summary[entry.key],entry.key) }}</strong></button>
   </div>
-  <div class="gsc-period"><span>近 3 个月 · {{ gsc.period_start }} 至 {{ gsc.period_end }}</span><slot /></div>
+  <div class="gsc-period"><span>汇总：近 3 个月 · {{ gsc.period_start }} 至 {{ gsc.period_end }}<template v-if="daily">；曲线：最近 180 天内已采集数据</template></span><slot /></div>
   <div v-if="days.length" class="gsc-plot" @pointerleave="activeIndex=null">
    <div v-if="series.length<=2" class="gsc-axes" aria-hidden="true"><span v-for="(line,index) in series" :key="line.key" :class="line.key" :data-side="index?'right':'left'"><span>{{ axisLabel(line.plot.max,line.key) }}</span><span>{{ axisLabel(line.plot.max/2,line.key) }}</span><span>0</span></span></div>
    <svg viewBox="38 0 588 180" preserveAspectRatio="none" role="img" tabindex="0" aria-label="整站每日搜索表现趋势，使用左右方向键查看每日数值" :aria-describedby="activeDay?detailId:undefined" @pointermove="pointAt" @focus="activeIndex=activeIndex??0" @blur="activeIndex=null" @keydown="navigate">
@@ -20,12 +20,12 @@
 </template>
 <script setup lang="ts">
 import { computed,ref,useId } from 'vue'
-import { gscCompactCount,gscDailyPlot,type GscContext,type GscMetric } from '../../shared/gsc'
-const props=defineProps<{gsc:GscContext;compact?:boolean}>(),detailId=useId()
+import { gscCompactCount,gscDailyPlot,type GscContext,type GscDay,type GscMetric } from '../../shared/gsc'
+const props=defineProps<{gsc:GscContext;daily?:GscDay[];compact?:boolean}>(),detailId=useId()
 const metrics=[{key:'clicks',label:'总点击次数',compact:'总点击',short:'点击'},{key:'impressions',label:'总展示次数',compact:'总展示',short:'展示'},{key:'ctr',label:'平均点击率',compact:'点击率',short:'CTR'},{key:'position',label:'平均排名',compact:'排名',short:'排名'}] as const
 const selected=ref<GscMetric[]>(['clicks','impressions']),activeIndex=ref<number|null>(null)
-const days=computed(()=>gscDailyPlot(props.gsc.daily||[],'clicks').points)
-const series=computed(()=>metrics.filter(entry=>selected.value.includes(entry.key)).map(entry=>({...entry,plot:gscDailyPlot(props.gsc.daily||[],entry.key)})))
+const days=computed(()=>gscDailyPlot(props.daily??props.gsc.daily??[],'clicks').points)
+const series=computed(()=>metrics.filter(entry=>selected.value.includes(entry.key)).map(entry=>({...entry,plot:gscDailyPlot(props.daily??props.gsc.daily??[],entry.key)})))
 const activeDay=computed(()=>activeIndex.value===null?null:days.value[activeIndex.value])
 const format=(value:number|null,key:GscMetric)=>value===null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:key==='clicks'||key==='impressions'?0:2})+(key==='ctr'?'%':'')
 const label=(value:number|null,key:GscMetric)=>value!==null&&(key==='clicks'||key==='impressions')?gscCompactCount(value):format(value,key)

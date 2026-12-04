@@ -68,27 +68,26 @@ const filtered=computed(()=>{
  return (snapshot.value?.items||[]).filter(item=>(!favorite.value||item.is_favorite)&&(!term||[item.title,item.category_name||'',item.content].some(value=>value.toLocaleLowerCase().includes(term)))).sort((first,second)=>(sort.value==='category'?(first.category_name||'未分类').localeCompare(second.category_name||'未分类','zh-CN'):0)||first.title.localeCompare(second.title,'zh-CN')||first.id-second.id)
 })
 const readAt=computed(()=>snapshot.value?snapshot.value.checked_at?'上次核对 '+new Date(snapshot.value.checked_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'本地内容已更新，待核对云端版本':'同步完整标题、分类和正文')
-let alive=true,timer:ReturnType<typeof setTimeout>|undefined
-const schedule=()=>{clearTimeout(timer);if(alive&&document.visibilityState!=='hidden')timer=setTimeout(()=>{void refresh()},300000)}
+let alive=true
 const refresh=async(force=false)=>{
  if(busy.value)return
  busy.value=true;emit('busy',true);error.value=''
  try{const value=await rpc({type:'PROMPT_LIBRARY',force});if(alive){snapshot.value=value;syncFailed.value=false}}
  catch(cause){if(alive){syncFailed.value=true;error.value='提示词同步失败，'+(snapshot.value?'保留本地副本：':'请重试：')+(cause as Error).message}}
- finally{busy.value=false;emit('busy',false);schedule()}
+ finally{busy.value=false;emit('busy',false)}
 }
 const copy=async(item:Prompt)=>{try{await navigator.clipboard.writeText(bodyText(item));notice.value='正文已复制'}catch(cause){selectedId.value=item.id;error.value='复制失败，可从原文手动复制：'+(cause as Error).message}}
 const toggle=async(item:Prompt)=>{
  if(busy.value)return
  busy.value=true;emit('busy',true);error.value=''
- try{await rpc({type:'API',path:'/api/prompts/'+item.id,method:'PATCH',body:{is_favorite:!item.is_favorite}});if(snapshot.value)snapshot.value=await rpc({type:'PROMPT_LIBRARY',localOnly:true});notice.value='收藏状态已更新'}
+ try{await rpc({type:'API',path:'/api/prompts/'+item.id,method:'PATCH',body:{is_favorite:!item.is_favorite}});if(snapshot.value)snapshot.value=await rpc({type:'PROMPT_LIBRARY'});notice.value='收藏状态已更新'}
  catch(cause){error.value=(cause as Error).message}
  finally{busy.value=false;emit('busy',false)}
 }
 declare const chrome:any
 const changed=(changes:Record<string,unknown>,area:string)=>{if(area==='local'&&(changes.promptLibrary||changes.draftOwner||changes.connection))void rpc({type:'PROMPT_LIBRARY',localOnly:true}).then(value=>{if(alive)snapshot.value=value}).catch(()=>{if(alive)snapshot.value=null})}
-const visibility=()=>{if(document.visibilityState==='hidden')clearTimeout(timer);else void refresh()}
-onMounted(()=>{document.addEventListener('visibilitychange',visibility);chrome.storage.onChanged.addListener(changed);void(async()=>{try{await loadDraft();if(!alive)return;snapshot.value=await rpc({type:'PROMPT_LIBRARY',localOnly:true});if(alive)await refresh(true)}catch(cause){if(alive)error.value=(cause as Error).message}})()})
-onBeforeUnmount(()=>{alive=false;clearTimeout(timer);document.removeEventListener('visibilitychange',visibility);chrome.storage.onChanged.removeListener(changed)})
+const visibility=()=>{if(document.visibilityState!=='hidden')void refresh()}
+onMounted(()=>{document.addEventListener('visibilitychange',visibility);chrome.storage.onChanged.addListener(changed);void(async()=>{try{await loadDraft();if(!alive)return;snapshot.value=await rpc({type:'PROMPT_LIBRARY',localOnly:true});if(alive)await refresh()}catch(cause){if(alive)error.value=(cause as Error).message}})()})
+onBeforeUnmount(()=>{alive=false;document.removeEventListener('visibilitychange',visibility);chrome.storage.onChanged.removeListener(changed)})
 defineExpose({flushDraft,refresh})
 </script>

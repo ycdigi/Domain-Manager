@@ -19,7 +19,7 @@
     <IconButton icon="refresh" label="刷新网站列表" @click="loadSites(true)" :disabled="busy" />
    </section>
    <SiteContext ref="activeTool" v-if="ui.tab==='context'" :key="websiteId" :website-id="Number(websiteId)||0" :origin="origin" :page="currentPage" @quick="openQuickSafely" @gsc="changeTab('gsc')" @busy="childBusy=$event" />
-   <section v-else-if="ui.tab==='gsc'" aria-label="GSC 采集">
+   <section v-else-if="ui.tab==='gsc'" aria-label="GSC 采集"><GscQueryCollector v-if="websiteId" :key="websiteId" :website-id="Number(websiteId)" @busy="childBusy=$event" />
     <div class="section-heading gsc-tools"><div class="inline"><IconButton icon="read" label="读取当前 GSC 页面" description="智能读取网页 Top 10 或整站每日数据" @click="captureGsc" :disabled="busy||!eligible" /><span class="hint">GSC · 近 3 个月</span><HelpTip label="GSC 采集规则">Web · 无筛选 · 点击降序。网页 Top 10 与整站日数据可按任意顺序读取（每日表每页 100 行）。保存间隔超过 20 天。</HelpTip></div><div v-if="websiteId" class="inline"><select id="website-stage" v-model="stageValue" class="site-stage" aria-label="阶段" title="网站阶段" :disabled="busy"><option v-if="!selectedSite?.stage" value="" disabled>阶段</option><option v-for="stage in websiteStages" :key="stage">{{ stage }}</option></select><IconButton v-if="stageChanged" icon="save" label="保存阶段" @click="saveStage" :disabled="busy" /></div></div>
     <p v-if="gscLoading" class="hint" role="status">正在检查本站更新时间…</p><ErrorNotice v-model="gscStatusError"><IconButton icon="refresh" label="重试检查" @click="loadGscStatus(true)" :disabled="busy" /></ErrorNotice><p v-if="nextUpdate" class="gsc-availability">{{ eligible?'可更新':'下次可更新：'+formatTime(nextUpdate) }}</p>
     <section v-if="collector?.kind==='gsc'" class="gsc-candidates" aria-label="待更新 GSC 网站"><div class="field-heading"><h3>待更新 <span v-if="gscResourcesLoaded" class="field-meta">{{ gscCandidates.length }}</span></h3><IconButton icon="refresh" label="刷新当前账号 GSC 网站" :disabled="busy" @click="loadGscResources(true)" /></div><p v-if="gscResourcesLoading" class="hint" role="status">正在读取当前账号网站…</p><p v-else-if="gscResourcesError" class="hint" role="status">{{ gscResourcesError }}</p><p v-else-if="gscResourcesLoaded&&!gscCandidates.length" class="hint">当前账号暂无其他待更新网站</p><ul v-if="gscCandidates.length"><li v-for="candidate in gscCandidates" :key="candidate.id"><span>{{ candidate.domain }}<small v-if="!candidate.known" class="field-meta">待核对</small></span><button type="button" :aria-label="'切换到 '+candidate.domain" :disabled="busy" @click="switchGscResource(candidate.property)"><ActionIcon name="current" />切换</button></li></ul></section>
@@ -65,6 +65,7 @@
 </template>
 <script setup lang="ts">
 import { gscShortDate, gscUrlPath, pendingGscSites } from './gsc-view'
+import GscQueryCollector from './components/GscQueryCollector.vue'
 import { useVisibleRefresh } from '../../src/composables/useVisibleRefresh'
 import GscMetrics from './components/GscMetrics.vue'
 import SiteSearchCollector from './SiteSearchCollector.vue'
@@ -193,7 +194,7 @@ const tabUpdated=(_id:number,change:any,tab:any)=>{if(tab.windowId===sidebarWind
 const selectedSite=computed(()=>sites.value.find(site=>site.id===Number(websiteId.value)))
 const stageValue=computed({get:()=>ui.stageDrafts[websiteId.value]??selectedSite.value?.stage??'',set:value=>{ui.stageDrafts[websiteId.value]=value}})
 const stageChanged=computed(()=>websiteStages.some(stage=>stage===stageValue.value)&&stageValue.value!==selectedSite.value?.stage)
-const saveStage=()=>run(async()=>{if(!stageChanged.value)return;const id=websiteId.value,stage=stageValue.value;await rpc({type:'API',path:`/api/websites/${id}`,method:'PATCH',body:{stage}});const site=sites.value.find(site=>site.id===Number(id));if(site)site.stage=stage as typeof websiteStages[number];if(ui.stageDrafts[id]===stage)delete ui.stageDrafts[id];notice.value='阶段已保存'})
+const saveStage=()=>run(async()=>{if(!stageChanged.value)return;if(stageValue.value==='暂停'&&!confirm('暂停将立即清除该站采集明细，保留人工经营记录。继续？'))return;const id=websiteId.value,stage=stageValue.value;await rpc({type:'API',path:`/api/websites/${id}`,method:'PATCH',body:{stage}});const site=sites.value.find(site=>site.id===Number(id));if(site)site.stage=stage as typeof websiteStages[number];if(ui.stageDrafts[id]===stage)delete ui.stageDrafts[id];notice.value='阶段已保存'})
 type GscStatus={saved_at:string|null;known:boolean;loading:boolean;error:string}
 const gscStatuses=reactive<Record<number,GscStatus>>({}),gscClock=ref(Date.now())
 const gscTargetId=computed(()=>currentSiteId.value?(ui.manualPage===pageIdentity.value?Number(websiteId.value):currentSiteId.value):0)

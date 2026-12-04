@@ -6,7 +6,7 @@ const history=(db:D1Database,id:number)=>db.prepare(`SELECT id,domain,query,scop
 export const onRequestGet:PagesFunction<Env>=async context=>{
  const auth=await checkAuth(context);if(auth)return auth
  const id=Number(context.params.id);if(!Number.isSafeInteger(id)||id<1)return json(null,400,'网站编号无效')
- try{return json((await history(context.env.DB,id)).results||[])}catch(error){return json(null,500,(error as Error).message)}
+ try{return json((await history(context.env.DB,id)).results||[])}catch(error){if(String(error).includes('collection_disabled'))return json(null,409,'网站已暂停或停止经营，不能保存采集明细');return json(null,500,(error as Error).message)}
 }
 export const onRequestPost:PagesFunction<Env>=async context=>{
  const auth=await checkAuth(context);if(auth)return auth
@@ -28,5 +28,5 @@ export const onRequestPost:PagesFunction<Env>=async context=>{
    .bind(id,body.domain,body.query,target.scope,body.estimated_count,body.source_url,captured,saved,id,body.domain,target.scope,body.estimated_count,captured,id,new Date(Date.parse(saved)-siteSearchIntervalMs).toISOString(),id,(domain as {id:number}).id,body.domain,body.domain,body.domain).first()
   const rows=(await history(db,id)).results||[],next=siteSearchNextUpdate(rows[0]?.latest_saved_at),interval=!siteSearchCanUpdate(rows[0]?.latest_saved_at,Date.parse(saved))
   return json({saved:Boolean(inserted),reason:inserted?'saved':interval?'interval':'unchanged',next_update_at:next,history:rows},200,inserted?'查询记录已保存':interval?'Site 更新间隔须超过 20 天':'数量未变或采集较旧，已跳过')
- }catch(error){return json(null,error instanceof SyntaxError?400:500,(error as Error).message)}
+ }catch(error){if(String(error).includes('collection_disabled'))return json(null,409,'网站已暂停或停止经营，不能保存采集明细');return json(null,error instanceof SyntaxError?400:500,(error as Error).message)}
 }

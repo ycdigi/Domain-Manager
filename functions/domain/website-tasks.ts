@@ -30,8 +30,8 @@ export const insertSnapshot = (db: D1Database, taskId: number, kind: 'before' | 
 // These statements read the task inside the transaction, after its transition.
 // Both adapters commit completion, snapshot transfer and follow-up together.
 export const seoReviewWrites = (db: D1Database, taskId: number) => [
-    db.prepare(`INSERT OR IGNORE INTO website_tasks (website_id, task_type, title, description, status, due_at, review_of_task_id, review_window_days, baseline_missing)
-        SELECT website_id, 'SEO复查', '复查：' || title, '复查 SEO 修改效果：' || title, '待跟进', date(completed_at, '+' || review_delay_days || ' days'), id, review_window_days, 1
+    db.prepare(`INSERT OR IGNORE INTO website_tasks (website_id, task_type, title, description, status, due_at, review_of_task_id, review_window_days, baseline_missing,seo_evidence_json,target_url)
+        SELECT website_id, 'SEO复查', '复查：' || title, '复查 SEO 修改效果：' || title, '待跟进', date(completed_at, '+' || review_delay_days || ' days'), id, review_window_days, 1,seo_evidence_json,target_url
         FROM website_tasks WHERE id=? AND task_type='SEO' AND completed_at IS NOT NULL`).bind(taskId),
     db.prepare(`INSERT INTO website_click_snapshots (task_id, period_kind, period_start, period_end, clicks)
         SELECT r.id, 'before', s.period_start, s.period_end, s.clicks FROM website_tasks r

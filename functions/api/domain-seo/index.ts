@@ -42,5 +42,5 @@ export const onRequestPost:PagesFunction<Env>=async context=>{
    const stale=decision.eligible&&row&&row.captured_at>=item.captured_at&&row.organic_keywords!==item.metrics.organic_keywords
    return {domain_id:item.domain_id,domain:item.domain,reason:saved.has(item.domain_id)?'saved':!row?'domain_changed':stale?'stale':decision.reason,latest:row,next_update_at:decision.next_update_at}
   }))
- }catch{return json(null,500,'保存 Ahrefs 指标失败，请确认已应用 v1.34 迁移')}
+ }catch(error){if(String(error).includes('collection_disabled'))return json(null,409,'部分网站已暂停或停止经营，不能保存采集明细');return json(null,500,'保存 Ahrefs 指标失败，请确认已应用 v1.34 迁移')}
 }

@@ -25,16 +25,16 @@ export interface DomainInput extends DomainMetadata {
     status?: string
 }
 
-export const validateDomain = (data: DomainInput) => {
+export const validateDomain = (data: DomainInput, optionalDates = false) => {
     if (typeof data.domain !== 'string' || !/^(?=.{3,255}$)[a-zA-Z0-9][-a-zA-Z0-9]{0,62}(\.[a-zA-Z0-9][-a-zA-Z0-9]{0,62})+$/.test(normalizeDomain(data.domain))) return '域名格式无效'
-    for (const field of ['registrar', 'registrar_date', 'expiry_date', 'service_type', 'status'] as const) {
+    for (const field of ['registrar', 'service_type', 'status'] as const) {
         if (typeof data[field] !== 'string' || !data[field].trim()) return `${field} 是必填字段`
     }
     if (data.registrar_link) {
         try { if (!['http:', 'https:'].includes(new URL(data.registrar_link).protocol)) return '域名商链接必须使用 HTTP 或 HTTPS' }
         catch { return '域名商链接格式无效' }
     }
-    if (!isValidDate(data.registrar_date) || !isValidDate(data.expiry_date)) return '注册日期和到期日期必须是有效的 YYYY-MM-DD 日期'
+    if (['registrar_date','expiry_date'].some(field => { const value=data[field as 'registrar_date'|'expiry_date']; return !(optionalDates&&(value==null||value===''))&&!isValidDate(value) })) return '注册日期和到期日期必须是有效的 YYYY-MM-DD 日期'
     if (data.status !== '在线' && data.status !== '离线') return '网站状态无效'
     if (data.renewal_price_checked_date != null && !isValidDate(data.renewal_price_checked_date)) return '报价核对日期无效'
     return validateDomainMetadata(data)

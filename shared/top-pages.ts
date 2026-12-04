@@ -1,4 +1,4 @@
-import { validateGsc, type GscContext } from './gsc'
+import { validateGsc, type GscContext, type GscDay } from './gsc'
 import { isValidDate } from '../functions/utils/domain-validation'
 export interface TopPage { url:string; impressions:number|null; clicks:number|null }
 export interface TopPageSnapshot { recorded_date:string; pages:TopPage[]; gsc?:GscContext|null; gsc_saved_at?:string|null }
@@ -49,4 +49,13 @@ export const topPageTimeline = (snapshots:TopPageSnapshot[]):TopPageRow[] => {
   previous=current;previousScope=scope
  }
  return [...rows.values()].sort((a,b)=>(a.change==='历史'?2:a.change==='下降'?1:0)-(b.change==='历史'?2:b.change==='下降'?1:0) || (b.clicks??-1)-(a.clicks??-1) || a.url.localeCompare(b.url))
+}
+
+// Report summaries retain their original three-month scope. The chart has a separate rolling window.
+export const rollingGscDays = (snapshots:TopPageSnapshot[], today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())):GscDay[] => {
+ const ordered=[...snapshots].sort((a,b)=>(a.gsc_saved_at||a.recorded_date).localeCompare(b.gsc_saved_at||b.recorded_date))
+ const property=[...ordered].reverse().find(row=>row.gsc)?.gsc?.property
+ const cutoff=new Date(Date.parse(today+'T00:00:00Z')-179*86400000).toISOString().slice(0,10),days=new Map<string,GscDay>()
+ for(const row of ordered)if(row.gsc?.property===property)for(const day of row.gsc?.daily||[])if(day.date>=cutoff&&day.date<=today)days.set(day.date,day)
+ return [...days.values()].sort((a,b)=>a.date.localeCompare(b.date))
 }

@@ -1,3 +1,4 @@
+import { enqueueJob, digest, jobReceipt } from '../../../../domain/jobs'
 import type { Env } from '../../../../types'
 import { checkAuth } from '../../../../utils/auth'
 import { cacheDomainFavicon } from '../../../../domain/favicons'
@@ -28,6 +29,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const id = Number(context.params.id)
   if (!(await context.env.DB.prepare('SELECT id FROM domains WHERE id=?').bind(id).first()))
     return Response.json({ status: 404, message: '域名不存在', data: null }, { status: 404 })
+  if(context.env.OPERATIONS_ENABLED==='true')return jobReceipt(await enqueueJob(context.env.DB,{type:'favicon_refresh',owner:context.env.USER,payload:{domain_id:id,force:true},dedupeKey:'request:'+await digest(context.env.USER+'|'+(context.request.headers.get('Idempotency-Key')||crypto.randomUUID())),resourceKey:'favicon:'+id,priority:2,traceId:(context.data as {traceId?:string})?.traceId}))
   await cacheDomainFavicon(context.env.DB, id, true)
   const row = await context.env.DB.prepare('SELECT status,last_error FROM domain_favicons WHERE domain_id=?')
     .bind(id)

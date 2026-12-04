@@ -150,7 +150,7 @@ const stopWebsite=(domain:ExtensionDomain)=>run(async()=>{
  if(current.website_lifecycle==='stopped'){notice.value='该网站已停止经营';return}
  if(!dueDomains.value.some(item=>item.id===current.id))throw new Error('到期日已变化，该域名不在 90 天内到期范围')
  const count=domains.value.filter(item=>item.website_id===current.website_id).length
- if(!confirm(`将“${current.website_name||current.domain}”整个网站标记为停止经营？影响该站 ${count} 个关联域名的经营归属状态，不更改 DNS、不取消注册商自动续费、不删除数据。可在网站详情恢复。`))return
+ if(!confirm(`将“${current.website_name||current.domain}”整个网站标记为停止经营？影响该站 ${count} 个关联域名的经营归属状态，立即清除关键词、页面、GSC 等采集明细，保留人工经营记录。不更改 DNS 或注册商自动续费；恢复经营不会恢复已清除明细。`))return
  await rpc({type:'API',path:`/api/websites/${current.website_id}`,method:'PATCH',body:{lifecycle:'stopped'}})
  for(const item of domains.value)if(item.website_id===current.website_id)item.website_lifecycle='stopped'
  notice.value='网站已停止经营；注册商自动续费未改变'

@@ -1,7 +1,7 @@
 import type { Env } from '../types'
 import { emptyWorkStats, isWorkKind, type WorkKind } from '../../shared/website-management'
 export const managementJson = (data: unknown, status = 200, message = '成功') => Response.json({ status, message, data }, { status })
-export const managementError = (error: unknown) => managementJson(null, error instanceof SyntaxError ? 400 : 500, error instanceof SyntaxError ? 'JSON 格式无效' : error instanceof Error ? error.message : '操作失败')
+export const managementError = (error: unknown) => String(error).includes('collection_disabled') ? managementJson(null,409,'网站已暂停或停止经营，不能保存采集明细') : managementJson(null, error instanceof SyntaxError ? 400 : 500, error instanceof SyntaxError ? 'JSON 格式无效' : error instanceof Error ? error.message : '操作失败')
 export const positiveId = (value: unknown) => Number.isSafeInteger(Number(value)) && Number(value) > 0
 export const requestIdentity = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{8,100}$/.test(value)
 export const workStats = async (db: Env['DB'], id: number) => {

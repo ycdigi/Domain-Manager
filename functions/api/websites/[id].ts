@@ -1,8 +1,17 @@
 import type { Env } from '../../types'
+import { readWebsites } from '../../domain/website-read'
 import { checkAuth } from '../../utils/auth'
 import { updateWebsite, WebsiteEditError } from '../../domain/website-edits'
 
 const json = (data: unknown, status = 200, message = '成功') => Response.json({ status, message, data }, { status })
+export const onRequestGet: PagesFunction<Env> = async context => {
+    const authError=await checkAuth(context);if(authError)return authError
+    const id=Number(context.params.id)
+    if(!Number.isSafeInteger(id)||id<1)return json(null,400,'网站 ID 无效')
+    const rows=await readWebsites(context.env.DB,new URLSearchParams(),id)
+    return Array.isArray(rows)&&rows.length?json(rows[0]):json(null,404,'网站不存在')
+}
+
 export const onRequestPatch: PagesFunction<Env> = async context => {
     const authError = await checkAuth(context); if (authError) return authError
     try {

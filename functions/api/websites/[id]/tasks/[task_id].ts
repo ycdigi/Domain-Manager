@@ -1,3 +1,4 @@
+import {reviewQueryTask} from '../../../../domain/query-task-review'
 import type { Env } from '../../../../types'
 import { checkAuth } from '../../../../utils/auth'
 import { editWebsiteTask } from '../../../../domain/website-task-transitions'
@@ -6,7 +7,9 @@ const json = (data: unknown, status = 200, message = '成功') => Response.json(
 export const onRequestPut: PagesFunction<Env> = async context => {
     const auth = await checkAuth(context); if (auth) return auth
     try {
-        const result = await editWebsiteTask(context.env.DB, Number(context.params.id), Number(context.params.task_id), await context.request.json())
+        const body=await context.request.json() as Record<string,unknown>
+        if(body.query_review!==undefined){const result=await reviewQueryTask(context.env.DB,Number(context.params.id),Number(context.params.task_id),body);return json(result.data,result.status,result.message)}
+        const result = await editWebsiteTask(context.env.DB, Number(context.params.id), Number(context.params.task_id), body)
         return json(result.data, result.status, result.message)
     } catch (error) { return json(null, 500, error instanceof Error ? error.message : '任务更新失败') }
 }

@@ -19,12 +19,12 @@ export function keywordProjection(db:D1Database,websiteId:number,body:KeywordCap
   db.prepare(`UPDATE website_keyword_reports SET page_count=(SELECT COUNT(*) FROM (SELECT page_offset,page_limit FROM website_keyword_snapshots WHERE report_id=website_keyword_reports.id GROUP BY page_offset,page_limit)),updated_at=MAX(updated_at,COALESCE((SELECT saved_at FROM website_keyword_snapshots WHERE id=(${source})),updated_at)) WHERE id=(${lookup})`).bind(websiteId,hash,...identity)
  ]
 }
-export async function backfillKeywordReports(db:D1Database){
+export async function backfillKeywordReports(db:D1Database,maxPages=Infinity){
  let processed=0
  for(;;){
   const rows=(await db.prepare('SELECT website_id,source_url,report_date,captured_at,rows_json,content_hash FROM website_keyword_snapshots WHERE report_id IS NULL ORDER BY id LIMIT 20').all<{website_id:number;source_url:string;report_date:string;captured_at:string;rows_json:string;content_hash:string}>()).results||[]
   if(!rows.length)return processed
-  for(const row of rows){const body={...row,rows:JSON.parse(row.rows_json)};if(!keywordReportTarget(row.source_url))throw new Error('旧关键词来源报告无效，未跳过记录');await db.batch(keywordProjection(db,row.website_id,body,row.content_hash));processed++}
+  for(const row of rows){if(processed>=maxPages)return processed;const body={...row,rows:JSON.parse(row.rows_json)};if(!keywordReportTarget(row.source_url))throw new Error('旧关键词来源报告无效，未跳过记录');await db.batch(keywordProjection(db,row.website_id,body,row.content_hash));processed++}
  }
 }
 

@@ -2,6 +2,8 @@
 
 export interface Env {
     DB: D1Database
+    OPERATIONS_ENABLED?: string
+    ARCHIVE?: R2Bucket
     USER: string
     PASS: string
     API_TOKEN: string

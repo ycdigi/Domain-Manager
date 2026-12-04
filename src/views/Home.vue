@@ -285,7 +285,7 @@
     <WebsiteMetricEditor v-if="metricEdit" :key="`${metricEdit.site.id}-${metricEdit.field}`" :website="metricEdit.site" :field="metricEdit.field" :label="metricLabels[metricEdit.field]" :anchor="metricEdit.anchor" :busy="busy" @save="saveMetric" @cancel="closeMetric" />
     <el-dialog v-model="createVisible" title="新增网站" width="min(560px,94vw)"
       ><el-form label-position="top" @submit.prevent="createSite"
-        ><el-form-item v-for="field in createFields" :key="field.key" :label="field.label"
+        ><el-form-item label="网站归属"><el-select v-model="newSite.ownership" aria-label="网站归属"><el-option v-for="value in ['未分类','自营网站','企业客户网站']" :key="value" :label="value" :value="value" /></el-select></el-form-item><el-form-item v-for="field in createFields" :key="field.key" :label="field.label+(newSite.ownership==='企业客户网站'&&field.key.endsWith('date')?'（选填）':'')"
           ><el-input v-model="newSite[field.key]" :type="field.key.endsWith('date') ? 'date' : 'text'" /></el-form-item
         ><el-button type="primary" :loading="busy" native-type="submit">创建网站</el-button></el-form
       ></el-dialog
@@ -655,6 +655,7 @@ const saveChoice = async (value: ChoiceValue) => {
   const edit = choiceEdit.value
   if (!edit || busy.value) return
   if (value === choiceCurrent.value) { closeChoice(); return }
+  if(edit.field==='stage'&&value==='暂停'&&!window.confirm('暂停将立即清除该站关键词、页面和 GSC 等采集明细，保留人工经营记录。继续？'))return
   busy.value = true
   choiceError.value = ''
   try {
@@ -691,6 +692,7 @@ const saveMetric = (fields: Record<string, unknown>) => {
 }
 const bulk = (fields: Record<string, unknown>) =>
   run(async () => {
+    if((fields.lifecycle==='stopped'||fields.stage==='暂停')&&!window.confirm('将立即清除所选网站的关键词、页面和 GSC 等采集明细，保留人工经营记录。继续？'))return
     await bulkUpdateWebsites([...selectedIds], fields)
     selectedIds.clear()
   })
@@ -705,7 +707,7 @@ const more = async (site: Website, command: string) => {
     if (command === 'delete') {
       await confirmAction(`删除“${site.name}”及全部关联历史？`, '删除网站', { confirmButtonText: '删除网站' })
       await deleteWebsite(site.id)
-    } else await updateWebsite(site.id, { lifecycle: command === 'stop' ? 'stopped' : 'active' })
+    } else { if(command==='stop'&&!window.confirm('停止经营将立即清除该站采集明细，保留人工经营记录。继续？'))return;await updateWebsite(site.id, { lifecycle: command === 'stop' ? 'stopped' : 'active' }) }
   })
 }
 const assignSelectedBatch = (payload: BatchAssignmentPayload) =>
@@ -752,12 +754,12 @@ const createFields = [
   { key: 'registrar_date', label: '注册日期' },
   { key: 'expiry_date', label: '到期日期' }
 ] as const
-const newSite = reactive({ name: '', domain: '', registrar: '', registrar_date: '', expiry_date: '' })
+const newSite = reactive({ ownership: '未分类', name: '', domain: '', registrar: '', registrar_date: '', expiry_date: '' })
 const createSite = () =>
   run(async () => {
-    await createWebsite({ name: newSite.name, domain: { ...newSite, service_type: '网站' } })
+    await createWebsite({ name: newSite.name, ownership:newSite.ownership as Website['ownership'], domain: { name:newSite.name,domain:newSite.domain,registrar:newSite.registrar,registrar_date:newSite.registrar_date,expiry_date:newSite.expiry_date, service_type: '网站' } })
     createVisible.value = false
-    Object.assign(newSite, { name: '', domain: '', registrar: '', registrar_date: '', expiry_date: '' })
+    Object.assign(newSite, { ownership:'未分类', name: '', domain: '', registrar: '', registrar_date: '', expiry_date: '' })
   })
 useVisibleRefresh(() => load(), 300000, () => nextCachedRefresh(['/api/websites', '/api/resources/accounts', '/api/batches'], 300000))
 onActivated(() => {

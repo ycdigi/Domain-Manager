@@ -248,6 +248,8 @@ CREATE TABLE IF NOT EXISTS website_tasks (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     article_request_id TEXT,
+    seo_evidence_json TEXT,
+    target_url TEXT,
     FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE,
     FOREIGN KEY (review_of_task_id) REFERENCES website_tasks(id) ON DELETE CASCADE
 );
@@ -603,3 +605,244 @@ CREATE TRIGGER IF NOT EXISTS keyword_entry_removed AFTER DELETE ON website_keywo
  UPDATE website_keyword_reports SET keyword_count=keyword_count-1 WHERE id=OLD.report_id;
 END;
 CREATE INDEX IF NOT EXISTS idx_keyword_snapshot_report ON website_keyword_snapshots(report_id,page_offset,page_limit);
+
+-- Collection retention: database guards cover single, bulk and concurrent writes.
+
+CREATE TRIGGER IF NOT EXISTS clear_inactive_collections
+AFTER UPDATE OF stage,lifecycle ON websites
+WHEN (NEW.stage='暂停' OR NEW.lifecycle='stopped')
+BEGIN
+ DELETE FROM website_keyword_snapshots WHERE website_id=NEW.id;
+ DELETE FROM website_keyword_reports WHERE website_id=NEW.id;
+ DELETE FROM website_top_page_snapshots WHERE website_id=NEW.id;
+ DELETE FROM website_search_snapshots WHERE website_id=NEW.id;
+ DELETE FROM domain_seo_snapshots WHERE domain_id IN (SELECT id FROM domains WHERE website_id=NEW.id);
+END;
+
+CREATE TRIGGER IF NOT EXISTS guard_website_keyword_snapshots_insert
+BEFORE INSERT ON website_keyword_snapshots
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=NEW.website_id AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS guard_website_keyword_snapshots_update
+BEFORE UPDATE ON website_keyword_snapshots
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=NEW.website_id AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS guard_website_keyword_reports_insert
+BEFORE INSERT ON website_keyword_reports
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=NEW.website_id AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS guard_website_keyword_reports_update
+BEFORE UPDATE ON website_keyword_reports
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=NEW.website_id AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS guard_website_top_page_snapshots_insert
+BEFORE INSERT ON website_top_page_snapshots
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=NEW.website_id AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS guard_website_top_page_snapshots_update
+BEFORE UPDATE ON website_top_page_snapshots
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=NEW.website_id AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS guard_website_search_snapshots_insert
+BEFORE INSERT ON website_search_snapshots
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=NEW.website_id AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS guard_website_search_snapshots_update
+BEFORE UPDATE ON website_search_snapshots
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=NEW.website_id AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS guard_domain_seo_snapshots_insert
+BEFORE INSERT ON domain_seo_snapshots
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=(SELECT website_id FROM domains WHERE id=NEW.domain_id) AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS guard_domain_seo_snapshots_update
+BEFORE UPDATE ON domain_seo_snapshots
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=(SELECT website_id FROM domains WHERE id=NEW.domain_id) AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS guard_website_keyword_entries_insert
+BEFORE INSERT ON website_keyword_entries
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=(SELECT website_id FROM website_keyword_reports WHERE id=NEW.report_id) AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS guard_website_keyword_entries_update
+BEFORE UPDATE ON website_keyword_entries
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=(SELECT website_id FROM website_keyword_reports WHERE id=NEW.report_id) AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+
+CREATE TRIGGER IF NOT EXISTS deduplicate_gsc_days_insert
+AFTER INSERT ON website_top_page_snapshots
+WHEN NEW.gsc_json IS NOT NULL
+BEGIN
+ UPDATE website_top_page_snapshots
+ SET gsc_json=json_set(gsc_json,'$.daily',json(COALESCE((
+  SELECT json_group_array(json(day.value)) FROM json_each(website_top_page_snapshots.gsc_json,'$.daily') day
+  WHERE NOT EXISTS(SELECT 1 FROM website_top_page_snapshots newer, json_each(newer.gsc_json,'$.daily') recent
+   WHERE newer.website_id=website_top_page_snapshots.website_id
+    AND json_extract(newer.gsc_json,'$.property')=json_extract(website_top_page_snapshots.gsc_json,'$.property')
+    AND (newer.gsc_saved_at>website_top_page_snapshots.gsc_saved_at OR newer.gsc_saved_at=website_top_page_snapshots.gsc_saved_at AND newer.recorded_date>website_top_page_snapshots.recorded_date)
+    AND json_extract(recent.value,'$.date')=json_extract(day.value,'$.date'))),'[]')))
+ WHERE website_id=NEW.website_id AND gsc_json IS NOT NULL AND EXISTS(
+  SELECT 1 FROM json_each(website_top_page_snapshots.gsc_json,'$.daily') day,website_top_page_snapshots newer,json_each(newer.gsc_json,'$.daily') recent
+  WHERE newer.website_id=website_top_page_snapshots.website_id
+   AND json_extract(newer.gsc_json,'$.property')=json_extract(website_top_page_snapshots.gsc_json,'$.property')
+   AND (newer.gsc_saved_at>website_top_page_snapshots.gsc_saved_at OR newer.gsc_saved_at=website_top_page_snapshots.gsc_saved_at AND newer.recorded_date>website_top_page_snapshots.recorded_date)
+   AND json_extract(day.value,'$.date')=json_extract(recent.value,'$.date'));
+END;
+
+CREATE TRIGGER IF NOT EXISTS deduplicate_gsc_days_update
+AFTER UPDATE OF gsc_json ON website_top_page_snapshots
+WHEN NEW.gsc_json IS NOT NULL
+BEGIN
+ UPDATE website_top_page_snapshots
+ SET gsc_json=json_set(gsc_json,'$.daily',json(COALESCE((
+  SELECT json_group_array(json(day.value)) FROM json_each(website_top_page_snapshots.gsc_json,'$.daily') day
+  WHERE NOT EXISTS(SELECT 1 FROM website_top_page_snapshots newer, json_each(newer.gsc_json,'$.daily') recent
+   WHERE newer.website_id=website_top_page_snapshots.website_id
+    AND json_extract(newer.gsc_json,'$.property')=json_extract(website_top_page_snapshots.gsc_json,'$.property')
+    AND (newer.gsc_saved_at>website_top_page_snapshots.gsc_saved_at OR newer.gsc_saved_at=website_top_page_snapshots.gsc_saved_at AND newer.recorded_date>website_top_page_snapshots.recorded_date)
+    AND json_extract(recent.value,'$.date')=json_extract(day.value,'$.date'))),'[]')))
+ WHERE website_id=NEW.website_id AND gsc_json IS NOT NULL AND EXISTS(
+  SELECT 1 FROM json_each(website_top_page_snapshots.gsc_json,'$.daily') day,website_top_page_snapshots newer,json_each(newer.gsc_json,'$.daily') recent
+  WHERE newer.website_id=website_top_page_snapshots.website_id
+   AND json_extract(newer.gsc_json,'$.property')=json_extract(website_top_page_snapshots.gsc_json,'$.property')
+   AND (newer.gsc_saved_at>website_top_page_snapshots.gsc_saved_at OR newer.gsc_saved_at=website_top_page_snapshots.gsc_saved_at AND newer.recorded_date>website_top_page_snapshots.recorded_date)
+   AND json_extract(day.value,'$.date')=json_extract(recent.value,'$.date'));
+END;
+
+CREATE TABLE IF NOT EXISTS collection_retention (
+ id INTEGER PRIMARY KEY CHECK(id=1), next_run_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_top_pages_retention ON website_top_page_snapshots(recorded_date);
+CREATE INDEX IF NOT EXISTS idx_keyword_snapshots_retention ON website_keyword_snapshots(report_date);
+CREATE INDEX IF NOT EXISTS idx_site_search_retention ON website_search_snapshots(saved_at);
+CREATE INDEX IF NOT EXISTS idx_domain_seo_retention ON domain_seo_snapshots(saved_at);
+-- GSC query samples retain their exact report scope, independently of daily summaries.
+CREATE TABLE IF NOT EXISTS website_gsc_query_reports (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ website_id INTEGER NOT NULL REFERENCES websites(id) ON DELETE CASCADE,
+ scope TEXT NOT NULL,
+ property TEXT NOT NULL,
+ period_start TEXT NOT NULL,
+ period_end TEXT NOT NULL,
+ search_type TEXT NOT NULL CHECK(search_type='web'),
+ country TEXT NOT NULL DEFAULT '',
+ device TEXT NOT NULL DEFAULT '',
+ page TEXT,
+ page_filter TEXT,
+ coverage TEXT NOT NULL CHECK(coverage='partial'),
+ captured_at TEXT NOT NULL,
+ UNIQUE(website_id,scope)
+);
+CREATE TABLE IF NOT EXISTS website_gsc_query_entries (
+ report_id INTEGER NOT NULL REFERENCES website_gsc_query_reports(id) ON DELETE CASCADE,
+ query TEXT NOT NULL,
+ clicks INTEGER NOT NULL CHECK(clicks>=0),
+ impressions INTEGER NOT NULL CHECK(impressions>=clicks),
+ position REAL CHECK(position>0),
+ captured_at TEXT NOT NULL,
+ PRIMARY KEY(report_id,query)
+);
+CREATE INDEX IF NOT EXISTS idx_gsc_queries_site ON website_gsc_query_reports(website_id,period_end DESC,id DESC);
+CREATE INDEX IF NOT EXISTS idx_gsc_queries_retention ON website_gsc_query_reports(period_end);
+CREATE TRIGGER IF NOT EXISTS clear_inactive_gsc_queries AFTER UPDATE OF stage,lifecycle ON websites
+WHEN NEW.stage='暂停' OR NEW.lifecycle='stopped'
+BEGIN DELETE FROM website_gsc_query_reports WHERE website_id=NEW.id; END;
+CREATE TRIGGER IF NOT EXISTS guard_gsc_queries_insert BEFORE INSERT ON website_gsc_query_reports
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=NEW.website_id AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+CREATE TRIGGER IF NOT EXISTS guard_gsc_queries_update BEFORE UPDATE ON website_gsc_query_reports
+WHEN EXISTS(SELECT 1 FROM websites WHERE id=NEW.website_id AND (stage='暂停' OR lifecycle='stopped'))
+BEGIN SELECT RAISE(ABORT,'collection_disabled'); END;
+-- Operational control plane only; business rows and existing retention guards remain intact.
+CREATE TABLE IF NOT EXISTS service_state (
+ name TEXT PRIMARY KEY,
+ last_started_at TEXT,
+ last_completed_at TEXT,
+ last_activity_at TEXT,
+ last_error TEXT,
+ next_run_at TEXT,
+ lease_token TEXT,
+ lease_until TEXT
+);
+CREATE TABLE IF NOT EXISTS jobs (
+ id TEXT PRIMARY KEY,
+ type TEXT NOT NULL CHECK(type IN ('monitor_check','favicon_refresh','domain_check','archive','export_backup','keyword_backfill','notification')),
+ owner TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','running','retry','succeeded','dead')),
+ priority INTEGER NOT NULL DEFAULT 2 CHECK(priority BETWEEN 0 AND 6),
+ dedupe_key TEXT NOT NULL UNIQUE,
+ resource_key TEXT NOT NULL,
+ retry_of TEXT REFERENCES jobs(id) ON DELETE SET NULL,
+ payload_json TEXT NOT NULL CHECK(json_valid(payload_json)),
+ result_json TEXT CHECK(result_json IS NULL OR json_valid(result_json)),
+ available_at TEXT NOT NULL,
+ next_dispatch_at TEXT NOT NULL,
+ lease_token TEXT,
+ lease_until TEXT,
+ attempt_count INTEGER NOT NULL DEFAULT 0,
+ max_attempts INTEGER NOT NULL DEFAULT 5 CHECK(max_attempts BETWEEN 1 AND 5),
+ trace_id TEXT NOT NULL,
+ last_error TEXT,
+ created_at TEXT NOT NULL,
+ started_at TEXT,
+ finished_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_live_resource ON jobs(resource_key) WHERE status IN ('queued','running','retry');
+CREATE INDEX IF NOT EXISTS idx_jobs_dispatch ON jobs(next_dispatch_at,priority,created_at) WHERE status IN ('queued','running','retry');
+CREATE INDEX IF NOT EXISTS idx_jobs_retry ON jobs(retry_of) WHERE retry_of IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_jobs_retention ON jobs(finished_at) WHERE status IN ('succeeded','dead');
+CREATE TABLE IF NOT EXISTS job_attempts (
+ job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+ attempt INTEGER NOT NULL,
+ lease_token TEXT NOT NULL,
+ started_at TEXT NOT NULL,
+ finished_at TEXT,
+ outcome TEXT CHECK(outcome IN ('succeeded','retry','dead','expired')),
+ error_code TEXT,
+ duration_ms INTEGER,
+ PRIMARY KEY(job_id,attempt)
+);
+CREATE INDEX IF NOT EXISTS idx_job_attempts_retention ON job_attempts(finished_at);
+CREATE TABLE IF NOT EXISTS job_locks (
+ resource TEXT PRIMARY KEY,
+ lease_token TEXT NOT NULL,
+ lease_until TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ops_incidents (
+ id TEXT PRIMARY KEY,
+ dedupe_key TEXT NOT NULL,
+ severity TEXT NOT NULL CHECK(severity IN ('info','warning','critical')),
+ opened_at TEXT NOT NULL,
+ last_seen_at TEXT NOT NULL,
+ resolved_at TEXT,
+ read_at TEXT,
+ notified_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_open ON ops_incidents(dedupe_key) WHERE resolved_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_ops_history ON ops_incidents(opened_at DESC,id);
+CREATE TABLE IF NOT EXISTS archive_objects (
+ object_key TEXT PRIMARY KEY,
+ source TEXT NOT NULL,
+ checksum TEXT NOT NULL,
+ row_count INTEGER NOT NULL,
+ bytes INTEGER NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('pending','verified')),
+ created_at TEXT NOT NULL,
+ expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_archive_expiry ON archive_objects(expires_at);
+CREATE INDEX IF NOT EXISTS idx_monitor_incidents_site ON website_monitor_incidents(website_id,opened_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS idx_tasks_followup ON website_tasks(due_at,id) WHERE status='待跟进';
+CREATE INDEX IF NOT EXISTS idx_tasks_review_due ON website_tasks(due_at,id) WHERE task_type='SEO复查' AND status<>'已完成' AND due_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_site_search_receipt ON website_search_snapshots(website_id,saved_at);
+CREATE INDEX IF NOT EXISTS idx_keyword_reports_retention ON website_keyword_reports(report_date);

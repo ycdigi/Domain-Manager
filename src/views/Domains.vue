@@ -27,8 +27,8 @@
         <el-form-item label="所属网站"><el-select v-model="form.website_id" clearable :placeholder="editingId ? '未分配' : '自动新建对应网站'"><el-option v-for="site in websites" :key="site.id" :label="site.name" :value="site.id" /></el-select></el-form-item>
         <el-form-item label="注册商" required><el-input v-model="form.registrar" /></el-form-item>
         <el-form-item label="注册商链接"><el-input v-model="form.registrar_link" /></el-form-item>
-        <el-form-item label="注册日期" required><el-date-picker v-model="form.registrar_date" type="date" value-format="YYYY-MM-DD" /></el-form-item>
-        <el-form-item label="到期日期" required><el-date-picker v-model="form.expiry_date" type="date" value-format="YYYY-MM-DD" /></el-form-item>
+        <el-form-item label="注册日期" :required="!optionalDates"><el-date-picker v-model="form.registrar_date" type="date" value-format="YYYY-MM-DD" /></el-form-item>
+        <el-form-item label="到期日期" :required="!optionalDates"><el-date-picker v-model="form.expiry_date" type="date" value-format="YYYY-MM-DD" /></el-form-item>
         <el-form-item label="DNS 设置"><el-input v-model="form.dns_config" aria-label="DNS 设置" type="textarea" :rows="2" maxlength="2000" placeholder="注册商显示的 DNS 模式或名称服务器；不是实时解析记录" /></el-form-item>
         <el-form-item label="续费报价"><el-input v-model="form.renewal_price" aria-label="续费报价" inputmode="decimal" placeholder="未识别则留空，0 表示免费" /></el-form-item>
         <el-form-item label="报价币种"><el-input v-model="form.renewal_currency" aria-label="报价币种" maxlength="3" placeholder="USD / CNY / EUR" /></el-form-item>
@@ -69,6 +69,7 @@ const websites = ref<Website[]>([])
 const loading = ref(false); const saving = ref(false); const error = ref(''); const dialogVisible = ref(false); const editingId = ref<number>(); const checkingId = ref<number | null>(null)
 const emptyForm = () => ({ website_id: undefined as number | undefined, domain: '', registrar: '', registrar_link: '', registrar_date: '', expiry_date: '', service_type: '网站', domain_role: '备用域名', status: '离线', memo: '', dns_config:'', renewal_price:'', renewal_currency:'', renewal_period_months:'' })
 const form = reactive(emptyForm())
+const optionalDates=computed(()=>websites.value.find(site=>site.id===form.website_id)?.ownership==='企业客户网站')
 const load = async (force = false) => {
   loading.value = true; error.value = ''
   try {

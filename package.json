@@ -1,7 +1,7 @@
 {
   "name": "Domain-Manager",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.47.0",
   "type": "module",
   "scripts": {
     "db:migrate:v1.41.0": "node scripts/migrate-keyword-reports.mjs --remote",
@@ -72,7 +72,19 @@
     "deploy:preview": "npm run build && npm run db:verify:preview && wrangler pages deploy dist --project-name domain-manager --branch preview",
     "build:extension": "vue-tsc --noEmit -p extension/tsconfig.json && node scripts/build-extension.mjs",
     "test:extension": "node --test --test-concurrency=1 tests/gsc-extension.test.mjs tests/top-pages.test.mjs tests/extension-workbench.test.mjs tests/domain-renewal.test.mjs tests/extension-markdown.test.mjs tests/extension-panel-settings.test.mjs tests/website-articles.test.mjs tests/ahrefs.test.mjs tests/ahrefs-keywords.test.mjs tests/keyword-reports.test.mjs tests/keyword-automation.test.mjs tests/api-response.test.mjs tests/api-routes.test.mjs",
-    "check:extension-service": "node scripts/check-extension-service.mjs"
+    "check:extension-service": "node scripts/check-extension-service.mjs",
+    "cache:install": "node scripts/install-local-cache.mjs",
+    "test:cache": "python3 tests/local-cache-service.test.py && node --test --test-concurrency=1 tests/local-cache.test.mjs tests/collection-retention.test.mjs",
+    "test:operations": "node --test --test-concurrency=1 tests/operations.test.mjs tests/background-job.test.mjs tests/operations-native.test.mjs",
+    "typecheck:extension": "vue-tsc --noEmit -p extension/tsconfig.json",
+    "check:service": "node scripts/check-service-schema.mjs",
+    "deploy:jobs": "wrangler deploy --config wrangler.jobs.jsonc --env production",
+    "deploy:watchdog": "wrangler deploy --config wrangler.watchdog.jsonc --env production",
+    "deploy:logs": "wrangler deploy --config wrangler.logs.jsonc --env production",
+    "db:migrate:v1.44.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.44.0.sql --yes",
+    "db:migrate:v1.45.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.45.0.sql --yes",
+    "db:migrate:v1.46.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.46.0.sql --yes",
+    "db:migrate:v1.47.0": "wrangler d1 execute domains-db --remote --config wrangler.monitor.jsonc --env production --file=./scripts/migrations/schema-migration-v1.47.0.sql --yes"
   },
   "dependencies": {
     "element-plus": "^2.9.7",

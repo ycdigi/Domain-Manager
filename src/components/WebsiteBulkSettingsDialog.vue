@@ -80,6 +80,7 @@ const loadOptions=async()=>{
 }
 const save=async()=>{
   if(saving.value || loading.value || loadError.value || !changed.value || !props.websites.length)return
+  if((updates.value.lifecycle==='stopped'||updates.value.stage==='暂停')&&!window.confirm('将立即清除所选网站的采集明细，保留人工经营记录。继续？'))return
   saving.value=true;saveError.value=''
   try{
     const relations:WebsiteBulkRelations={}

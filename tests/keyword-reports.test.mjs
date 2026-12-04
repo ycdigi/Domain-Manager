@@ -83,3 +83,51 @@ test('legacy snapshots backfill idempotently and backup roundtrips derived repor
   assert.equal((await restoreBackup(store.db,invalid)).status,400)
  }finally{store.close()}
 })
+test('library defaults to latest scope reports, deduplicates overlaps and computes totals before pagination',async()=>{
+ const {store,pages,ctx}=await setup()
+ try{
+  await pages.onRequestPost(ctx(capture(0,60)))
+  await pages.onRequestPost(ctx(capture(0,1,0,{source_url:source+'&keywordRules=boat',captured_at:'2026-12-03T02:00:00Z',rows:[{...row(0),position:25,url:'https://example.test/other/'}]})))
+  await pages.onRequestPost(ctx(capture(100,1,0,{report_date:'2026-12-02'})))
+  const endpoint=await server.ssrLoadModule('/functions/api/keywords.ts')
+  const get=async query=>(await (await endpoint.onRequestGet(ctx(undefined,'?view=library'+query))).json()).data
+  const data=await get('');assert.equal(data.items.length,50);assert.equal(data.summary.keywords,60);assert.equal(data.summary.pages,2);assert.equal(data.summary.top10_pages,1);assert.equal(data.countries[0].value,60);assert.equal(data.items[0].primary_domain,'example.test');assert.deepEqual(data.dates,[])
+  const more=await get('&cursor='+encodeURIComponent(data.next_cursor));assert.equal(more.items.length,10);assert.equal(more.summary.keywords,60)
+  const historical=await get('&website_id=1&date=2026-12-02');assert.equal(historical.summary.keywords,1);assert.equal(historical.items[0].keyword,'keyword 100')
+  const absent=await get('&country=de&q=missing');assert.equal(absent.summary.keywords,0);assert.deepEqual(absent.country_options,['us'])
+  const filtered=await get('&q=keyword%200');assert.equal(filtered.summary.keywords,1);assert.equal(filtered.summary.top10_pages,0)
+  assert.equal((await endpoint.onRequestGet(ctx(undefined,'?view=library&date=2026-12-03'))).status,400)
+ }finally{store.close()}
+})
+
+test('library keeps same keywords on different sites distinct and joins primary domains',async()=>{
+ const {store,pages,ctx}=await setup()
+ try{
+  await pages.onRequestPost(ctx(capture(0,1)))
+  const second=capture(0,1,0,{source_url:source.replace('example.test','other.test'),rows:[{...row(0),url:'https://other.test/page/',position:12}]})
+  assert.equal((await pages.onRequestPost(ctx(second,'','2'))).status,201)
+  const {onRequestGet}=await server.ssrLoadModule('/functions/api/keywords.ts')
+  const data=(await (await onRequestGet(ctx(undefined,'?view=library'))).json()).data
+  assert.equal(data.summary.keywords,2);assert.equal(data.summary.pages,2);assert.equal(data.summary.top10_pages,1)
+  assert.deepEqual(data.items.map(item=>item.primary_domain),['example.test','other.test'])
+  const single=(await (await onRequestGet(ctx(undefined,'?view=library&website_id=2'))).json()).data
+  assert.equal(single.items.length,1);assert.equal(single.items[0].website_id,2)
+ }finally{store.close()}
+})
+test('page aggregation groups full URLs and page detail filters exactly without losing keywords',async()=>{
+ const {store,pages,ctx}=await setup()
+ try{
+  await pages.onRequestPost(ctx(capture(0,60)))
+  await pages.onRequestPost(ctx(capture(60,1,100,{rows:[{...row(60),url:'https://example.test/page/?variant=1',position:19}]})))
+  const {onRequestGet}=await server.ssrLoadModule('/functions/api/keywords.ts')
+  const get=async suffix=>(await (await onRequestGet(ctx(undefined,'?view=library'+suffix))).json()).data
+  const grouped=await get('&group=pages');assert.equal(grouped.items.length,2)
+  assert.equal(grouped.items[0].keyword_count,60);assert.equal(grouped.items[0].top10_keywords,60)
+  assert.equal(grouped.items[1].top10_keywords,0);assert.equal(grouped.items[1].best_position,19)
+  const detail=await get('&website_id=1&url='+encodeURIComponent('https://example.test/page/'))
+  assert.equal(detail.summary.keywords,60);assert.equal(detail.items.length,50)
+  assert.ok(detail.items.every(item=>item.url==='https://example.test/page/'))
+  const second=await get('&website_id=1&url='+encodeURIComponent('https://example.test/page/')+'&cursor='+encodeURIComponent(detail.next_cursor))
+  assert.equal(second.items.length,10)
+ }finally{store.close()}
+})

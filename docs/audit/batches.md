@@ -209,3 +209,48 @@ GitHub 原生 Pages 集成已存在，因此数据库先迁移、验证，再推
 ## 数据与发布的未验证项
 
 源码退出按当前版本唯一契约执行，不再等待 Profile 清单。Profile 1 已确认并取得受保护投影，原输入不变；其他 Profile 未进行数据回写。D1 用户明确暂无完整 SQL，真实数据迁移和冲突裁定未验证：[待补充:受保护完整 SQL 导出与相应加密配置]。这不恢复旧接口或运行时转换。生产 D1、网站与 Worker 发布不在本轮执行范围。
+
+## 2026-12-04 四批逐项交叉验收
+
+此表替代“有实现即整批完成”的判断；本地通过、部署配置、真实 Preview 和生产分开验收。四批尚未全部完成，不能据此开启生产开关。
+
+| 批次／要求 | 源码、接口与验证入口 | 本次结论 |
+| --- | --- | --- |
+| 一：固定 v1.45 源码、schema、迁移 | Git HEAD `eba44d542f0f2d2dc9270d15c463a341aa0f3440`；current-inventory.csv；v1.44–v1.47 SQL | **未完成历史冻结**：v1.45 文件尚未纳入该提交，没有完整 v1.45 源码 tag／commit；不能把当前 v1.47 工作树伪称 v1.45。仅现行文件哈希与本地升级链可复核。 |
+| 一：同步版本、架构、数据库、命令 | package.json／package-lock.json 1.47.0；check:service；architecture.md／database-structure.md | 本地一致：45 表、67 显式索引、26 触发器。插件 0.4.42 是独立产品版本，不与 schema 混用。现有 migrate:v1.45／46／47 命令指向对应 SQL；既有库仅运行缺失版本。 |
+| 一：Trace ID、结构化日志、统一错误码 | api/_middleware.ts；observability.ts；operations.test.mjs | 本地通过。业务 API JSON 错误补 error_code／trace_id，未知 500 屏蔽数据库错误文本；日志不采集头、正文、查询参数。保留成功响应及已知校验提示。 |
+| 一：Worker 心跳、队列指标 | service_state；operations/overview；watchdog | 本地通过。支持任务状态数、积压与心跳；租约过期 running 也计入积压，空闲不误报。未接自动 CPU／账户额度时序。真实平台指标未验证。 |
+| 一：业务行为保持 | 全量 Node、监控 UI、本机缓存；显式 OPERATIONS_ENABLED | 原监控频率、采集 180 自然日、暂停／停止立即清退、人工资料保留继续回归。开关默认路径与开启后的异步路径分开验收。 |
+| 二：jobs／job_attempts／ops_incidents | schema.sql；v1.47 SQL；operations-native.test.mjs | 本地建库、增量重跑和原生 D1／Queue／R2 通过，不代表远程表已存在。 |
+| 二：favicon、采集清理 | queueFavicon；archive jobs；job-runner | 本地通过；修复图标重试受旧 24 小时门槛阻挡、死信归档源阻塞其他来源。未恢复的死信源停留待人工处理，其他源继续。 |
+| 二：批量检查 | POST /api/jobs：type=domain_check，domain_ids | 本地通过；一次最多五个去重域名 ID，整组预检后入队，顺序执行、返回逐项结果；最多约 50 秒外部检查预算，适配 120 秒租约。超过五个须由调用方分组，未新增批量操作界面。 |
+| 二：租约／重试／幂等／死信 | operations.test.mjs；background-job.test.mjs；原生队列验收 | 本地通过；409 冲突不再误报为输入 400；自动监控先排除已有任务再 LIMIT，避免前四站占满调度。 |
+| 二：监控 | automatic/manual monitor_check、原监控状态机 | 本地通过；真实旧 Cron 停用／新 Cron 切换尚未执行。 |
+| 二：大型导出 | export_backup → exportBackup → R2 gzip | **部分实现**：已脱离 HTTP 请求并支持下载，但仍全表组装到内存、原文上限 20 MiB。不能验收为可续传／分片的大型导出；需补持久检查点、分片一致性和大数据验收。 |
+| 三：站内事件、邮件适配器 | ops_incidents／OperationsStatus／Resend adapter | 本地事件、模拟邮件通过；真实发信域名／收件人／授权投递未验证，邮件开关关闭。 |
+| 三：去重／恢复／冷却 | setIncident；固定 provider idempotency key | 本地重复故障、恢复、按小时去重通过；真实提供商回执及恢复投递未验证。 |
+| 三：对象存储归档 | archives.ts；archive_objects；R2 绑定配置 | 本地 gzip、回读 SHA-256、逐列比较删除、故障保留原行通过。绑定文件不等同云端 bucket 已创建。 |
+| 三：监控／日志／采集冷热分层 | 多来源 archive、Tail 白名单、到期删除 | 本地通过；修复运行事件冷存误为 365 天，改为约定 90 天。归档按到期列排序，实际监控扫描计划命中 retention 索引。JSON 日级裁剪仍需检查 JSON，不宣称索引消除所有扫描。 |
+| 三：Preview 演练再生产分批启用 | 下方发布／回滚步骤 | **未执行**：Miniflare 和 deploy --dry-run 均不是远程 Preview。R2／Queue 创建、Tail 接线、真实邮件、恢复演练及生产分批开关均缺环境证据。此项是生产发布门槛。 |
+| 四：总表摘要／详情拆分 | GET /api/websites?view=summary；GET /api/websites/:id；website-read.ts | 本地 API／浏览器通过。总表不取近期收入明细、每周投入及域名长备注／DNS；保留列表需要的经营字段与收入累计。域名分区按需读取单站详情；财务等子接口仍独立。旧无 view／view=page 接口保持兼容。 |
+| 四：游标分页 | summary&limit<=100&cursor；readWebsitePages | 本地 300 网站全量遍历无重复、D1 绑定预算通过。客户端仍汇总分页后筛选，不宣称前端行虚拟化。 |
+| 四：高频索引 | v1.47 索引、实际归档 SQL 的 EXPLAIN QUERY PLAN | 本地计划验证通过；真实 300 网站并发、Rows read／P95／全天额度未验证。 |
+| 四：入口／XLSX 分块 | Vite manualChunks、路由动态 import、现有 XLSX 动态 import | 构建分块通过。XLSX 按需加载并非本批首次引入；Element Plus 仍为约 930 kB 的首屏依赖，不能把改块名当作消除大包。插件 PDF 大块也保持风险记录。 |
+| 四：两端五分钟缓存 | workspaceCache、Native Messaging、插件 read cache | 本机 10 项及浏览器通过；新摘要／详情沿用五分钟，监控一分钟、财务凭据备份新鲜读取。真实已安装 Native Host 未更新。 |
+
+本次功能修复与实际命令结果见 execution.md 末节。完成本地审查不越过发布门槛：历史 v1.45 冻结证据、大型导出完整实现、远程 Preview／生产验收均不得标为通过。调度采用每分钟 Cron＋D1 到期索引；当前受控单执行器保障 D1 写入预算，不是自适应扩容或自研时间轮，也没有高并发容量实测证明。
+
+## v1.47 后台服务发布批次
+
+本批本地源码实现，生产资源／套餐／邮件未变更。先读取当前生产结构确认 v1.44、v1.45、v1.46 实际状态；只执行缺失迁移。不要依据文件版本重复运行 ALTER。v1.47 为新增控制表和索引，可重复执行；先在受保护完整 SQL 的本地副本演练，再授权生产。保留现有业务触发器。
+
+1. 本地 `npm run check:service`、`npm run test:operations`、全量 Node、Python 本机服务、两端构建、Functions／Worker 类型、lint 和维护引用；真实 D1／Queue／R2 使用 Miniflare，不创建生产夹具。
+2. 在 Preview 创建私有 `domain-manager-archive-preview` 和 Queue `domain-manager-jobs-preview`；按 `wrangler.jobs.jsonc` 绑定。绑定不等同已创建。不得开公共 bucket URL。验证 R2 回读校验、死信、恢复、暂停写入守卫和备份下载。配置日志 prefix `logs/` 的 90 天生命周期、`archives/backups/` 的 7 天生命周期；其他对象按 manifest 到期清理。
+3. 邮件选择 Resend：Secret `RESEND_API_KEY`；变量 `ALERT_FROM` 为已验证发信域名地址，`ALERT_TO` 为明确接收地址；`ALERT_EMAIL_ENABLED=true` 才发信。jobs 与 watchdog 使用一致配置。无真实地址／凭据时保留禁用状态，不用测试地址冒充投递验收。
+4. 生产先完整备份与 v1.47 演练／迁移。Pages 原项目补 `ARCHIVE` R2 绑定和 `OPERATIONS_ENABLED`，先保持 false。日志 Worker 用 wrangler.logs.jsonc 部署，按平台实际可用能力连接 Tail；jobs 配置添加该 Tail consumer 后验证日志落盘。Pages 日志导出能力按项目配置核对，不声称 Worker Tail 自动覆盖 Pages。
+5. 暂停旧 monitor Cron（原配置的 production triggers.crons 改为 [] 后显式发布；旧 Worker 源码保留用于回滚），部署 jobs 与 watchdog，然后 Pages 设置 OPERATIONS_ENABLED=true 并发布配套网站／插件。只允许一个监控调度源。不要开启 jobs 同时继续运行旧 Cron。
+6. 验收任务创建响应时间、队列等待、重复消息、5xx／429、邮件故障与恢复、独立调度停机报警、02:00–05:00 与活跃请求让出、R2 归档／恢复、300 网站列表分页和完整 UTC 日预算。功能结果和平台资源分开记录。
+
+回滚先将 Pages OPERATIONS_ENABLED=false，停止新任务 Cron 和 Queue consumer，等待正在执行任务结束或租约到期，再恢复旧监控 Cron 及配套客户端。不删除新表、队列或私有 R2 对象，不恢复整库覆盖并发业务数据。任务和归档保留供核对；新服务退回前需评估旧保留策略会直接删除已到期采集明细。运行态回滚不采用 DROP 表或重复复制构建。
+
+当前容量目标为方案指标，未经生产 300 网站实测不宣称查询 P95、排队 P95 或免费配额达标。独立看门狗与队列处于同一个 Cloudflare 账户，不能覆盖整个 Cloudflare 平台失联；平台外合成探测属于后续运维配置。

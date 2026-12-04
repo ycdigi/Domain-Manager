@@ -1,3 +1,4 @@
+import {articleUrlBelongs} from '../../../../../shared/article-development'
 import type { Env } from '../../../../types'
 import { checkAuth } from '../../../../utils/auth'
 import { isValidDate } from '../../../../utils/domain-validation'
@@ -37,10 +38,21 @@ export const onRequestPost: PagesFunction<Env> = async context => {
             const error = type !== 'SEO' ? '只有 SEO 任务可提供点击基线' : validateWindow(body.baseline as never, Number(windowDays))
             if (error) return json(null, 400, error)
         }
+        let evidence:string|null=null,targetUrl:string|null=null
+        if(body.query_source!==undefined){
+            const source=body.query_source as {report_id?:number;query?:string}
+            if(type!=='SEO'||!source||!Number.isSafeInteger(source.report_id)||typeof source.query!=='string'||typeof body.target_url!=='string')return json(null,400,'Query 任务来源无效')
+            const domains=(await context.env.DB.prepare('SELECT domain FROM domains WHERE website_id=?').bind(websiteId).all<{domain:string}>()).results
+            if(!articleUrlBelongs(body.target_url,domains.map(row=>row.domain)))return json(null,400,'目标页面不属于当前网站')
+            const report=await context.env.DB.prepare('SELECT * FROM website_gsc_query_reports WHERE website_id=? AND id=?').bind(websiteId,source.report_id).first()
+            const row=report?await context.env.DB.prepare('SELECT query,clicks,impressions,position FROM website_gsc_query_entries WHERE report_id=? AND query=?').bind(source.report_id,source.query).first():null
+            if(!report||!row)return json(null,404,'Query 来源已失效，请重新读取报告')
+            evidence=JSON.stringify({source:'gsc_query',report,row});targetUrl=body.target_url
+        }
         const result = await context.env.DB.prepare(`
-            INSERT INTO website_tasks (website_id, task_type, title, description, due_at, review_delay_days, review_window_days)
-            VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *
-        `).bind(websiteId, type, title, description || null, body.due_at || null, reviewDays, windowDays).run<Record<string, unknown>>()
+            INSERT INTO website_tasks (website_id, task_type, title, description, due_at, review_delay_days, review_window_days,seo_evidence_json,target_url)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *
+        `).bind(websiteId, type, title, description || null, body.due_at || null, reviewDays, windowDays,evidence,targetUrl).run<Record<string, unknown>>()
         const task = result.results?.[0]
         if (task && body.baseline !== undefined) await insertSnapshot(context.env.DB, Number(task.id), 'before', body.baseline as never).run()
         return json(task || null, 201, '任务已创建')

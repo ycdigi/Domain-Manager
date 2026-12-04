@@ -1,3 +1,4 @@
+import { collectionCutoff } from '../../../../domain/collection-retention'
 import type {Env} from '../../../../types'
 import {checkAuth} from '../../../../utils/auth'
 import {ahrefsKeywordTarget,keywordCaptureHash,validateKeywordCapture,type KeywordCapture} from '../../../../../shared/ahrefs-keywords'
@@ -21,6 +22,7 @@ export const onRequestPost:PagesFunction<Env>=async context=>{
  try{
   const body=await context.request.json() as KeywordCapture,validation=validateKeywordCapture(body)
   if(validation)return json(null,400,validation)
+  if(body.report_date<collectionCutoff())return json(null,400,'仅保留最近 180 天的关键词报告')
   if(Object.keys(body).some(key=>!['source_url','report_date','captured_at','rows'].includes(key)))return json(null,400,'关键词采集包含不支持的字段')
   if(Date.parse(body.captured_at)>Date.now()+300000||body.report_date>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date()))return json(null,400,'报告或采集时间不能在未来')
   const target=ahrefsKeywordTarget(body.source_url)!,hash=await keywordCaptureHash(body)
@@ -32,5 +34,5 @@ export const onRequestPost:PagesFunction<Env>=async context=>{
   const inserted=Boolean(results[0].results?.length),existing=results[results.length-1].results?.[0]
   if(!existing)return json(null,409,'报告域名与目标网站不一致，请刷新网站资料后重新读取')
   return json({...existing,created:Boolean(inserted)},inserted?201:200,inserted?'关键词快照已保存':'此页已保存')
- }catch(error){return json(null,error instanceof SyntaxError?400:500,error instanceof SyntaxError?'JSON 格式无效':'关键词保存失败，请确认已应用 v1.41 迁移')}
+ }catch(error){if(String(error).includes('collection_disabled'))return json(null,409,'网站已暂停或停止经营，不能保存采集明细');return json(null,error instanceof SyntaxError?400:500,error instanceof SyntaxError?'JSON 格式无效':'关键词保存失败，请确认已应用 v1.41 迁移')}
 }

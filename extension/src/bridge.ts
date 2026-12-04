@@ -1,3 +1,5 @@
+import {readGscQueries} from './gsc-query-reader'
+import { createNativeCache } from './native-cache'
 import {siteSearchTarget} from '../../shared/site-search'
 import {isPerplexityPage} from './tool-bindings'
 import { websiteStages } from '../../shared/website-classification'
@@ -20,6 +22,7 @@ const pageAccessMessage='当前网页尚未授权读取。请在该网页点击 
 
 // Browser API and fetch are the two external boundaries; UI messages never receive tokens.
 export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
+ const nativeCache=createNativeCache(browser)
  const store=browser.storage.local
  const state=()=>store.get(['connection','sites','cooldowns','pendingCapture','draft','cache','toolDrafts','draftOwner','ahrefsReceipts'])
  let storageQueue=Promise.resolve()
@@ -30,8 +33,9 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
  const verifyPage=async(message:BridgeRequest,tab:any)=>{const [current]=await activeTab(message);if(current?.id!==tab.id||current.url!==tab.url)throw new Error('当前页面已变化，请重新读取')}
  let generation=0
  const inFlight=new Map<string,Promise<any>>()
- const cached=async(key:string,ttl:number,force:boolean,load:()=>Promise<any>,format?:number)=>{
+ const cached=async(key:string,ttl:number,force:boolean,load:(force?:boolean)=>Promise<any>,format?:number)=>{
   const {connection,cache={}}=await state();if(!connection?.token)throw new Error('请先登录')
+  if(await nativeCache.status())return load(force)
   const entry=cache[key]
   if(!force&&entry?.origin===connection.origin&&entry.format===format&&Date.now()-entry.saved_at<ttl)return entry.value
   const version=generation,flightKey=connection.token+'|'+version+'|'+key
@@ -48,27 +52,28 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   const dates=values.filter(value=>typeof value==='string'&&Number.isFinite(Date.parse(value))).sort()
   return dates.length?dates[dates.length-1]:values.includes(null)?null:undefined
  }
- const readGscStatus=(id:number,force=false)=>cached(`gsc:${id}`,86400000,force,async()=>{
-  const data=await api(`/api/websites/${id}/extension-context?view=gsc`)
+ const readGscStatus=(id:number,force=false)=>cached(`gsc:${id}`,86400000,force,async(force)=>{
+  const data=await api(`/api/websites/${id}/extension-context?view=gsc`,'GET',undefined,force)
   if(!data||!Object.prototype.hasOwnProperty.call(data,'gsc_saved_at')||data.gsc_saved_at!==null&&(typeof data.gsc_saved_at!=='string'||!Number.isFinite(Date.parse(data.gsc_saved_at))))throw new Error('GSC 更新时间格式不匹配，请更新网站管理服务')
   return data
  })
- const api=async(path:string,method='GET',body?:unknown)=>{
+ const api=async(path:string,method='GET',body?:unknown,force=false):Promise<any>=>{
   const {connection}=await state();if(!connection?.token)throw new Error('请先登录网站管理系统')
   const route=method+' '+path
   const articleRoute=/^(GET \/api\/websites\/\d+\/articles(?:\/\d+|\?before=\d+)?|POST \/api\/websites\/\d+\/articles)$/.test(route)
   const keywordRoute=/^(GET \/api\/websites\/\d+\/ahrefs-keywords(?:\/\d+|\?before=\d+)?|POST \/api\/websites\/\d+\/ahrefs-keywords)$/.test(route)
   const renewalRoute=route==='POST /api/domains/sync'
   const promptDelete=method==='DELETE'&&/^\/api\/prompts\/\d+$/.test(path),articleTasks=method==='POST'&&/^\/api\/websites\/\d+\/article-tasks$/.test(path)
-  if(!articleRoute&&!keywordRoute&&!renewalRoute&&!promptDelete&&!articleTasks&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources|missing-github)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
+  if(route!=='POST /api/jobs'&&!/^GET \/api\/jobs\/[a-f0-9-]{36}$/.test(route)&&!/^(GET|POST) \/api\/websites\/\d+\/gsc-queries$/.test(route)&&!articleRoute&&!keywordRoute&&!renewalRoute&&!promptDelete&&!articleTasks&&!/^(GET \/api\/domain-seo\?ids=\d+(?:,\d+)*|POST \/api\/domain-seo|GET \/api\/websites\?view=extension|GET \/api\/prompts\/\d+|GET \/api\/prompts\?[^#]*|PATCH \/api\/prompts\/\d+|GET \/api\/extension-catalog\?kind=(domains|accounts|adsense|resources|missing-github)|PATCH \/api\/domains\/\d+|GET \/api\/websites\/\d+\/(site-search|extension-context(?:\?view=gsc)?|income(?:\?view=extension)?)|GET \/api\/adsense\/income\?account_id=\d+|POST \/api\/adsense\/income|PUT \/api\/websites\/\d+\/tasks\/\d+|POST \/api\/(prompts|websites|domains)|POST \/api\/websites\/\d+\/(top-pages|work-records|tasks|ai-notes|extension-resource|income|site-search)|PATCH \/api\/websites\/\d+)$/.test(route))throw new Error('不支持的接口')
   const id=path.match(/^\/api\/websites\/(\d+)\/top-pages$/)?.[1]
-  if(method==='POST'&&id&&(body as any)?.gsc){
+  if(method==='POST'&&id&&(body as any)?.gsc&&!await nativeCache.status()){
    const local=await state(),{cooldowns}=local;let saved=storedGscReceipt(local,Number(id))
    if(saved===undefined&&!(cooldowns?.[id]&&Date.now()<Date.parse(cooldowns[id])))saved=(await readGscStatus(Number(id))).gsc_saved_at
    const next=[gscNextUpdate(saved),cooldowns?.[id]].filter(Boolean).sort().pop()
    if(!gscCanUpdate(saved)||next&&Date.now()<Date.parse(next))throw new Error('GSC 距上次更新须超过 20 天，下次可更新：'+next)
   }
-  const response=await fetcher(serviceOrigin(connection.origin)+path,{method,headers:{Authorization:`Bearer ${connection.token}`,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(20000)})
+  const localResponse=await nativeCache.status()?await nativeCache.send({origin:serviceOrigin(connection.origin),path,method,token:connection.token,...(body===undefined?{}:{body:JSON.stringify(body)}),force}):null
+  const response=localResponse?new Response(localResponse.body,{status:localResponse.status,headers:{'Content-Type':'application/json'}}):await fetcher(serviceOrigin(connection.origin)+path,{method,headers:{Authorization:`Bearer ${connection.token}`,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(20000)})
   if(response.status===401){await change(async latest=>{if(latest.connection?.token===connection.token){generation++;await store.remove(['connection','cache','sites','cooldowns'])}});throw new Error('登录状态无效，请重新登录')}
   const result=await readApiResponse<any>(response,path)
   if(!response.ok||(result.status??0)>=400){
@@ -109,13 +114,18 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
  }
  return async(input:unknown):Promise<any>=>{
   const message=readBridgeRequest(input)
-  if(message.type==='STATE'){await storageQueue;const data=await state();return {origin:data.connection?.origin||defaultOrigin,owner:data.draftOwner??null,authenticated:Boolean(data.connection?.token),pendingCapture:data.pendingCapture||null,draft:data.draft||null}}
+  if(message.type==='STATE'){await storageQueue;const data=await state();return {origin:data.connection?.origin||defaultOrigin,owner:data.draftOwner??null,authenticated:Boolean(data.connection?.token),sharedCache:await nativeCache.status(),sharedCacheError:nativeCache.error(),pendingCapture:data.pendingCapture||null,draft:data.draft||null}}
   if(message.type==='LOGIN'){
    const origin=serviceOrigin(message.origin)
    if(!await browser.permissions.contains({origins:[origin+'/*']}))throw new Error('请先允许访问此服务地址')
    const response=await fetcher(origin+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:message.username,password:message.password}),redirect:'error',signal:AbortSignal.timeout(20000)})
    const result=await readApiResponse<{token:string}>(response,'/api/login');if(!response.ok||(result.status??0)>=400||!result.data?.token)throw new Error(result.message||'登录失败')
    const token=result.data.token
+   if(browser.scripting?.registerContentScripts&&origin!==defaultOrigin){
+    const scripts=await browser.scripting.getRegisteredContentScripts({ids:['domain-manager-cache']})
+    const config={id:'domain-manager-cache',matches:[origin+'/*'],js:['cache-page.js'],runAt:'document_start'}
+    if(scripts.length)await browser.scripting.updateContentScripts([config]);else await browser.scripting.registerContentScripts([config])
+   }
    generation++;await change(async previous=>{
     const owner=previous.draftOwner,identity=origin+'|'+message.username
     if(owner&&owner!==identity)await store.remove(['toolDrafts','draft','pendingCapture','ahrefsReceipts','promptLibrary'])
@@ -202,6 +212,12 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    return {watching:true,...permission}
   }
   if(message.type==='GSC_STATUS'){
+   if(await nativeCache.status()){
+    if(!message.localOnly)return readGscStatus(message.id,Boolean(message.force))
+    const {connection}=await state();if(!connection?.token)return {known:false}
+    const response=await nativeCache.send({origin:connection.origin,path:`/api/websites/${message.id}/extension-context?view=gsc`,method:'GET',token:connection.token,localOnly:true})
+    return response.status===200?{known:true,...JSON.parse(response.body).data}:{known:false}
+   }
    const local=await state(),{cooldowns={}}=local,saved=storedGscReceipt(local,message.id)
    const cooldown=Date.parse(cooldowns[message.id]||'')
    if(!message.force&&Date.now()<cooldown&&(!saved||Date.parse(saved)<cooldown-gscIntervalMs-1))return {...(message.localOnly?{known:true}:{}),gsc_saved_at:new Date(cooldown-gscIntervalMs-1).toISOString()}
@@ -214,19 +230,27 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    return Math.min(300000,...message.keys.map((key:string)=>{const item=key==='sites'?local.sites:local.cache?.[key];return item?.origin===local.connection.origin?Math.max(0,item.saved_at+300000-Date.now()):300000}))
   }
   if(message.type==='CONTEXT'){
-   return cached(`context:${message.id}`,5*60000,Boolean(message.force),()=>api(`/api/websites/${message.id}/extension-context`),4)
+   return cached(`context:${message.id}`,5*60000,Boolean(message.force),force=>api(`/api/websites/${message.id}/extension-context`,'GET',undefined,force),4)
   }
   if(message.type==='CATALOG'){
-   if(message.localOnly){const local=await state();if(!local.connection?.token)throw new Error('请先登录');const entry=local.cache?.[`catalog:${message.kind}`];return entry?.origin===local.connection.origin?entry.value:message.kind==='domains'?Object.entries(local.ahrefsReceipts||{}).map(([id,receipt]:[string,any])=>({id:Number(id),domain:receipt.domain})):[]}
-   return cached(`catalog:${message.kind}`,5*60000,Boolean(message.force),()=>api(`/api/extension-catalog?kind=${message.kind}`),message.kind==='domains'?1:undefined)
+   if(message.localOnly){const local=await state();if(!local.connection?.token)throw new Error('请先登录');if(await nativeCache.status()){const response=await nativeCache.send({origin:local.connection.origin,path:`/api/extension-catalog?kind=${message.kind}`,method:'GET',token:local.connection.token,localOnly:true});return response.status===200?JSON.parse(response.body).data:[]}const entry=local.cache?.[`catalog:${message.kind}`];return entry?.origin===local.connection.origin?entry.value:message.kind==='domains'?Object.entries(local.ahrefsReceipts||{}).map(([id,receipt]:[string,any])=>({id:Number(id),domain:receipt.domain})):[]}
+   return cached(`catalog:${message.kind}`,5*60000,Boolean(message.force),force=>api(`/api/extension-catalog?kind=${message.kind}`,'GET',undefined,force),message.kind==='domains'?1:undefined)
   }
   if(message.type==='REFERENCE'){
    const path=message.kind==='site-search'?`/api/websites/${message.id}/site-search`:message.kind==='website-income'?`/api/websites/${message.id}/income?view=extension`:`/api/adsense/income?account_id=${message.id}`
-   return cached(`reference:${message.kind}:${message.id}`,5*60000,Boolean(message.force),async()=>{const rows=await api(path);if(!Array.isArray(rows))throw new Error('历史资料格式无效，请重试');return rows})
+   return cached(`reference:${message.kind}:${message.id}`,5*60000,Boolean(message.force),async force=>{const rows=await api(path,'GET',undefined,force);if(!Array.isArray(rows))throw new Error('历史资料格式无效，请重试');return rows})
   }
   if(message.type==='PROMPT_LIBRARY'){
    const local=await state(),connection=local.connection,owner=local.draftOwner,{promptLibrary}=await store.get('promptLibrary')
    if(!connection?.token||!owner)throw new Error('请先登录')
+   if(await nativeCache.status()){
+    const response=await nativeCache.send({origin:connection.origin,path:'/api/prompts?view=extension-sync',method:'GET',token:connection.token,force:Boolean(message.force),localOnly:Boolean(message.localOnly)})
+    if(response.status===204)return null
+    const result=JSON.parse(response.body)
+    if(response.status!==200||!Array.isArray(result.data?.items))throw new Error(result.message||'提示词读取失败')
+    if((await state()).connection?.token!==connection.token)throw new Error('工作区已切换')
+    return {version:1,owner,revision:result.data.revision,checked_at:Date.now(),items:result.data.items}
+   }
    const previous:LocalPromptLibrary|null=promptLibrary?.version===1&&promptLibrary.owner===owner?promptLibrary:null
    if(message.localOnly)return previous
    if(!message.force&&previous&&Date.now()-previous.checked_at<300000)return previous
@@ -261,6 +285,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
   if(message.type==='CONSUME_CAPTURE'){let consumed=false;await change(async latest=>{if(!message.id||latest.pendingCapture?.id!==message.id)return;await store.remove('pendingCapture');consumed=true});return consumed}
   if(message.type==='SITES'){
    const {sites,connection}=await state();if(!connection?.token)throw new Error('请先登录')
+   if(await nativeCache.status())return siteOptions(await api('/api/websites?view=extension','GET',undefined,Boolean(message.force)))
    if(!message.force&&sites?.origin===connection.origin&&Date.now()-sites.saved_at<5*60000){
     const items=siteOptions(sites.items)
 
@@ -272,7 +297,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
    inFlight.set(flightKey,pending);try{return await pending}finally{inFlight.delete(flightKey)}
   }
   if(message.type==='API')return api(message.path,message.method,message.body)
-  if(message.type==='CAPTURE_SITE_SEARCH'||message.type==='CAPTURE_GSC'||message.type==='CAPTURE_PAGE'||message.type==='CAPTURE_TEXT'||message.type==='CAPTURE_RENEWAL'||message.type==='CAPTURE_COUNTS'){
+  if(message.type==='CAPTURE_GSC_QUERIES'||message.type==='CAPTURE_SITE_SEARCH'||message.type==='CAPTURE_GSC'||message.type==='CAPTURE_PAGE'||message.type==='CAPTURE_TEXT'||message.type==='CAPTURE_RENEWAL'||message.type==='CAPTURE_COUNTS'){
    const [tab]=await activeTab(message);if(!tab?.id)throw new Error('未找到当前标签页')
    if(message.expectedPage&&(message.expectedPage.tabId!==tab.id||message.expectedPage.url!==(tab.url||'')))throw new Error('当前页面已变化，请重新读取')
    if(!tab.url)throw new Error(pageAccessMessage)
@@ -283,7 +308,7 @@ export const createBridge=(browser:any,fetcher:typeof fetch=fetch)=>{
      await browser.scripting.executeScript({target:{tabId:tab.id},files:['site-search-reader.js']})
      await verifyPage(message,tab)
     }
-    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_RENEWAL'?{args:[renewalColumnPatterns]}:{}),...(message.type==='CAPTURE_GSC'?{args:[(message.daily===undefined?['date','day'].includes(new URL(tab.url).searchParams.get('breakdown')||''):message.daily)?'daily':'pages']}:{}),func:message.type==='CAPTURE_SITE_SEARCH'?()=>((globalThis as any).__dmSiteSearch?.()):message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:message.type==='CAPTURE_RENEWAL'?readRenewalPage:()=>({title:document.title,heading:document.querySelector('h1')?.innerText||'',url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
+    const result=await browser.scripting.executeScript({target:{tabId:tab.id},...(message.type==='CAPTURE_RENEWAL'?{args:[renewalColumnPatterns]}:{}),...(message.type==='CAPTURE_GSC'?{args:[(message.daily===undefined?['date','day'].includes(new URL(tab.url).searchParams.get('breakdown')||''):message.daily)?'daily':'pages']}:{}),func:message.type==='CAPTURE_GSC_QUERIES'?readGscQueries:message.type==='CAPTURE_SITE_SEARCH'?()=>((globalThis as any).__dmSiteSearch?.()):message.type==='CAPTURE_GSC'?readGscPage:message.type==='CAPTURE_COUNTS'?readContentCounts:message.type==='CAPTURE_RENEWAL'?readRenewalPage:()=>({title:document.title,heading:document.querySelector('h1')?.innerText||'',url:location.href,text:window.getSelection()?.toString()||'',visible_text:document.body.innerText.slice(0,100000)})})
     await verifyPage(message,tab)
     if(!result[0]?.result)throw new Error('页面未返回可识别内容');if(result[0].result.error)throw new Error(result[0].result.error);return result[0].result
    }catch(error){const detail=error instanceof Error?error.message:String(error);throw new Error(/Cannot access contents|permission to access|Missing host permission/i.test(detail)?pageAccessMessage:detail)}
